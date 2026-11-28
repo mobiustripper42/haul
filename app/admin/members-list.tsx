@@ -119,7 +119,8 @@ export function MembersList({ rows, text, language }: { rows: MemberRow[]; text:
           id: person.current.subscriptionId,
           cells: [
             person.earlier.length > 0 ? (
-              <div className="flex flex-col items-start">
+              // -mb-3: the toggle's 44px touch box takes back the cell's bottom padding, so the earlier lines sit close under it.
+              <div className="-mb-3 flex flex-col items-start">
                 {nameOf(person)}
                 {toggleOf(person)}
               </div>
