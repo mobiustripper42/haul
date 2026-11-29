@@ -33,7 +33,7 @@ import { SiteBar } from "../components/ui/site-bar";
 import { Wordmark } from "../components/ui/wordmark";
 import { addSupperClub } from "./admin/subscribers-fixture";
 import { emptyRequest } from "./next-headers-fake";
-import { ACCOUNT_PATH, ADMIN_LISTS_PATH, ADMIN_MENUS_PATH, ADMIN_PATH, ADMIN_WEEKS_PATH } from "./paths";
+import { ACCOUNT_PATH, ADMIN_HANDBOOK_PATH, ADMIN_LISTS_PATH, ADMIN_MENUS_PATH, ADMIN_PATH, ADMIN_WEEKS_PATH } from "./paths";
 import { attributesOf, findAll, textsOf } from "./screen-test-helpers";
 import { SiteHeader } from "./site-header";
 import { signOut } from "./sign-in/actions";
@@ -94,14 +94,14 @@ const WEEKS_PATH = "/account/weeks";
 const HISTORY_PATH = "/account/weeks#history";
 /** The account links' destinations, in order: the bar's and the drawer's. Issue 219: Your details went into Your account. */
 const LINKS = [ACCOUNT_PATH, WEEKS_PATH, HISTORY_PATH];
-/** Issue 159, AC2: the admin links' destinations, in order: Members, Menus, Weeks, Weekly lists. */
-const ADMIN_LINKS = [ADMIN_PATH, ADMIN_MENUS_PATH, ADMIN_WEEKS_PATH, ADMIN_LISTS_PATH];
+/** Issue 159, AC2: the admin links' destinations, in order: Members, Menus, Weeks, Weekly lists, and Handbook (issue 147). */
+const ADMIN_LINKS = [ADMIN_PATH, ADMIN_MENUS_PATH, ADMIN_WEEKS_PATH, ADMIN_LISTS_PATH, ADMIN_HANDBOOK_PATH];
 /** Sign out, in a sequence of buttons: the one with no destination, a submit. */
 const SIGN_OUT = "submit";
 const LANGUAGE_NAMES: string[] = Object.values(LANGUAGES).map((language) => language.name);
 
 type Account = "none" | "sign-in" | "sign-in-current";
-type Current = "supper-club" | "menu" | "account" | "weeks" | "admin-members" | "admin-menus" | "admin-weeks" | "admin-lists";
+type Current = "supper-club" | "menu" | "account" | "weeks" | "admin-members" | "admin-menus" | "admin-weeks" | "admin-lists" | "admin-handbook";
 
 /**
  * Components read as themselves; every other function component is called through, so what it draws is read too.
@@ -243,7 +243,7 @@ describe("AC5 (issue 97) — signed in as an admin", () => {
     expect(forms.map((form) => form.props.action)).toEqual([signOut]);
   });
 
-  it("AC5: on an admin page the bar holds menu links to Members, Menus, Weeks and Weekly lists, outside any group", async () => {
+  it("AC5: on an admin page the bar holds menu links to Members, Menus, Weeks, Weekly lists and Handbook, outside any group", async () => {
     const { buttons, groups } = await header("none", "admin-menus");
     expect(groups).toEqual([]);
     expect(buttons.slice(0, ADMIN_LINKS.length).map((button) => [button.props.kind, button.props.href])).toEqual(ADMIN_LINKS.map((href) => ["menu", href]));
@@ -574,14 +574,14 @@ describe("issue 260 — the header links of a member with no active subscription
 
 // ---------------------------------------------------------------------------------------------
 // Issue 266: an admin sees one interface at a time. The page's `current` decides: one starting `admin-` shows an admin the
-// Admin interface (the four admin links, then a switch to Your account); any other, or none, the Member interface (the
+// Admin interface (the five admin links, then a switch to Your account); any other, or none, the Member interface (the
 // member links as issue 260 left them, then a switch to the admin's page). The switch is read by where it goes, never its
 // words (the `Proof` slot); in the bar it is the link just before Sign out, in the drawer the link at its foot.
 describe("issue 266 — an admin's two interfaces", () => {
   const SUPPER_CLUB = "/supper-club";
   const MENU = "/menu";
   const FIVE = [SUPPER_CLUB, MENU, ...LINKS];
-  const ADMIN_MARKS = ["admin-members", "admin-menus", "admin-weeks", "admin-lists"] as const;
+  const ADMIN_MARKS = ["admin-members", "admin-menus", "admin-weeks", "admin-lists", "admin-handbook"] as const;
   const MEMBER_MARKS = [undefined, "supper-club", "menu", "account", "weeks"] as const;
   /** The member pages' links an admin page's bar must not hold. */
   const MEMBER_PAGES = [WEEKS_PATH, HISTORY_PATH, SUPPER_CLUB, MENU];
@@ -610,14 +610,14 @@ describe("issue 266 — an admin's two interfaces", () => {
   };
 
   describe("AC1 — the Admin interface's bar", () => {
-    it.each(ADMIN_MARKS)("AC1: an admin, with current %s: the bar holds Members, Menus, Weeks, Weekly lists, then the switch to ACCOUNT_PATH, then the Sign out form", async (current) => {
+    it.each(ADMIN_MARKS)("AC1: an admin, with current %s: the bar holds Members, Menus, Weeks, Weekly lists, Handbook, then the switch to ACCOUNT_PATH, then the Sign out form", async (current) => {
       admin();
       const { buttons, forms } = await header("none", current);
       expect(sequence(buttons)).toEqual([...ADMIN_LINKS, ACCOUNT_PATH, SIGN_OUT]);
       expect(forms.map((form) => form.props.action)).toEqual([signOut]);
     });
 
-    it.each(ADMIN_MARKS)("AC1: an admin, with current %s: the four admin links are menu Buttons, and the bar has no MenuGroup", async (current) => {
+    it.each(ADMIN_MARKS)("AC1: an admin, with current %s: the five admin links are menu Buttons, and the bar has no MenuGroup", async (current) => {
       admin();
       const { buttons, groups } = await header("none", current);
       expect(buttons.slice(0, ADMIN_LINKS.length).map((button) => [button.props.kind, button.props.href])).toEqual(ADMIN_LINKS.map((href) => ["menu", href]));
@@ -753,5 +753,26 @@ describe("issue 266 — an admin's two interfaces", () => {
     it("AC6: signed out, with current admin-members: the farm's name links to /", async () => {
       expect(wordmarkHref((await header("sign-in", "admin-members")).element)).toEqual(["/"]);
     });
+  });
+});
+
+// Issue 147: Handbook is the fifth admin link. The order of all five is the ADMIN_LINKS tests above, and the drawer's links
+// equalling the bar's is issue 266's AC4; here, the last admin link's destination, and Handbook marked on its own page.
+describe("issue 147 — Handbook in the Admin interface", () => {
+  beforeEach(() => {
+    session.member = { role: "admin" };
+  });
+
+  it("AC3: in the Admin interface, the last admin link, in the bar and in the drawer, goes to /admin/handbook", async () => {
+    const { buttons, drawer } = await header("none", "admin-members");
+    expect(sequence(buttons).slice(0, -2).at(-1)).toBe("/admin/handbook");
+    expect(sequence(drawer.links.buttons).at(-1)).toBe("/admin/handbook");
+  });
+
+  it('AC4: an admin, with current "admin-handbook": Handbook alone is marked as the page showing, in the bar and in the drawer', async () => {
+    const { buttons, drawer } = await header("none", "admin-handbook");
+    for (const found of [buttons, drawer.buttons]) {
+      expect(found.filter((button) => button.props.current).map((button) => button.props.href)).toEqual(["/admin/handbook"]);
+    }
   });
 });

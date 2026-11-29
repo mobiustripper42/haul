@@ -5,7 +5,8 @@
 // the stand-in test, and the legal text is the catalog's. AC9, the pages against their mockups, is by hand.
 // SiteHeader is faked: its own markup is the header's tests'; here it is read as the call the page makes.
 // AC2's opening paragraph standing before the first heading is `parseLegalDocument`'s
-// (src/legal-documents.test.ts). The date line is a `Hint` because issue 63's design names it.
+// (src/legal-documents.test.ts). The date line is a `Hint` because issue 63's design names it. Issue 147: the date
+// line is the caller's `hint`, which Terms and Privacy pass; LegalPage given none draws none.
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -118,7 +119,7 @@ describe("AC1 — LegalPage, the one layout", () => {
   const element = () => LegalPage({ title: "A title", text: TEXT });
 
   it("AC1: it lays out the title and text it is given, the blocks in order", async () => {
-    expect(textsOf(mainOf(renderToStaticMarkup(await element())))).toEqual(["A title", expect.any(String), "Before the first.", "One", "A line.", "Two", "Three"]);
+    expect(textsOf(mainOf(renderToStaticMarkup(await element())))).toEqual(["A title", "Before the first.", "One", "A line.", "Two", "Three"]);
   });
 
   it("AC1: a heading is Heading level 2, the section type style", async () => {
