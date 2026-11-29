@@ -10,6 +10,7 @@ import {
   ACCOUNT_HISTORY_PATH,
   ACCOUNT_PATH,
   ACCOUNT_WEEKS_PATH,
+  ADMIN_HANDBOOK_PATH,
   ADMIN_LISTS_PATH,
   ADMIN_MENUS_PATH,
   ADMIN_PATH,
@@ -21,7 +22,16 @@ import { getSignedInMember } from "./session";
 import { signOut } from "./sign-in/actions";
 import { PANE_SIGN_IN_PAGES, SUPPER_CLUB_PATH } from "./supper-club/paths";
 
-type Current = "supper-club" | "menu" | "account" | "weeks" | "admin-members" | "admin-menus" | "admin-weeks" | "admin-lists";
+export type Current =
+  | "supper-club"
+  | "menu"
+  | "account"
+  | "weeks"
+  | "admin-members"
+  | "admin-menus"
+  | "admin-weeks"
+  | "admin-lists"
+  | "admin-handbook";
 
 /** `current` is the page the link marks; History has none, for the server never sees the part of its address after `#` (issue 243). */
 type NavLink = { current?: Current; href: string; label: MessageKey };
@@ -45,6 +55,7 @@ const ADMIN_LINKS: readonly NavLink[] = [
   { current: "admin-menus", href: ADMIN_MENUS_PATH, label: "admin.nav.menus" },
   { current: "admin-weeks", href: ADMIN_WEEKS_PATH, label: "admin.nav.weeks" },
   { current: "admin-lists", href: ADMIN_LISTS_PATH, label: "admin.nav.lists" },
+  { current: "admin-handbook", href: ADMIN_HANDBOOK_PATH, label: "admin.nav.handbook" },
 ];
 
 /** The Sign out form: a menu entry, the one that is a `<button>`, so it reads muted (issue 159). In the bar it is set apart from the links, by `apart`, unless the switch before it does that; at the drawer's foot it is a full row. */
@@ -73,7 +84,7 @@ function SwitchLink({ href, label, inBar }: { href: string; label: string; inBar
  * itself and is one bar (issue 159): at 1024px and wider the member links (Your account, Upcoming weeks,
  * History, and, for a member with no active subscription, Supper Club and This week's menu before them, issue 260), and Sign out; below it all of
  * it is in a drawer from the right, with Sign out at its foot. An admin sees one interface at a time (issue 266): on a page whose
- * `current` starts `admin-` the Admin interface, Members, Menus, Weeks and Weekly lists, and on every other page the member links,
+ * `current` starts `admin-` the Admin interface, Members, Menus, Weeks, Weekly lists and Handbook, and on every other page the member links,
  * each followed by a switch to the other interface, right before Sign out. `current` names the page showing: its link is marked
  * in both. Signed out, `account` adds
  * a link after the name: "sign-in" a secondary Sign in to the Supper Club's sign-in pane,

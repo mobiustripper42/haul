@@ -134,6 +134,49 @@ export const en = {
   "admin.nav.menus": "Menus",
   "admin.nav.weeks": "Weeks",
   "admin.nav.lists": "Weekly lists",
+  "admin.nav.handbook": "Handbook",
+  "admin.handbook.title": "Handbook",
+  // Issue 147: the admin's handbook, in `parseLegalDocument`'s format. A change to an admin screen or to a chore the app
+  // leaves to a person updates this text in the same pull request: no test can catch a stale step, since a check never
+  // asserts wording. Screens are named by their menu label, steps are bullets in order, and there are no links or numbers.
+  "admin.handbook.text": `This is how the Supper Club runs, and what the app leaves to you. Each screen named here is in the menu.
+
+## Every week
+- Make the week's menu under Menus, with New menu, or Duplicate an old one and change it.
+- Assign it to the week under Weeks, with Assign menu. Members get it by email on its usual day once the week has a menu, and it shows on the menu page.
+- If a week coming up has no menu or no note yet, you get an email reminding you.
+- At the end of the cutoff day, every member who hasn't skipped is charged. Weeks shows each week's cutoff.
+- Until the cutoff, members skip and switch for themselves, so the counts on Weekly lists change. After it, they're final.
+
+## Packing and pickup
+- Open Weekly lists and pick the week. Meals to make is what to cook.
+- Download pick list gives the same counts as a spreadsheet. Download skips lists who skipped.
+- Print pickup list gives the sheet for the pickup table, with a Picked up box for each name.
+
+## Notes to members
+- On Weeks, Add note puts a note on a week. It goes out with that week's menu email and shows on the menu page.
+
+## Closing a week
+- On Weeks, Close week means no pickup and no charge that week. Members due that week get an email, and the note you write goes in it.
+- Closed before the cutoff: nobody is charged, and members who paid for that week at signup get a week credit.
+- Closed after the cutoff: everyone charged gets a week credit, which means their next meal is made and not charged. This can't be undone.
+- You can Reopen a week until its cutoff. Its week credits are taken back.
+- Reopening emails nobody. Download the spreadsheet under Members and send everyone a message that pickup is back on.
+
+## Moving pickup days
+- On Weeks, Move days changes a week's pickup days. The cutoff stays where it was. Put back returns the usual days.
+
+## Members
+- Members lists everyone who has subscribed. Search by name, email or phone, and download the list as a spreadsheet.
+- Card declined: the meal is still made. The member got an email asking them to update their card, and saving a new card charges the weeks that were declined. Their subscription keeps running until it's cancelled.
+- Refund owed: they cancelled while holding a week credit. Refund one week in Square.
+- To cancel for a member, open them and use Cancel for this member. Do it only when they asked. Their last paid pickup still happens.
+- No subscription yet lists people who made an account and never paid.
+
+## What the app leaves to you
+- Every refund is done in Square. The app never refunds.
+- A name twice on the pickup list means a member cancelled and joined again in the same week, and that week was charged twice. Refund one week in Square.
+- A member who cancelled by accident can't undo it. Call Eric, who restores it.`,
   "admin.lists.title": "Weekly lists",
   "admin.lists.hint": "Counts are final after the week's cutoff. Before it, they change as members skip and switch.",
   "admin.lists.week": "Week",

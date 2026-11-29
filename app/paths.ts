@@ -51,6 +51,9 @@ export const adminSkipsCsvPath = (week: string): string => `${ADMIN_LISTS_SKIPS_
 /** The printable pickup list for a week. */
 export const adminPickupPrintPath = (week: string): string => `${ADMIN_LISTS_PRINT_PATH}${weekQuery(week)}`;
 
+/** The admin's handbook (issue 147): plain instructions for running a week. */
+export const ADMIN_HANDBOOK_PATH = "/admin/handbook";
+
 /** The admin's menu library (issue 140). */
 export const ADMIN_MENUS_PATH = "/admin/menus";
 /** New menu. */
