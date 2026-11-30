@@ -1,17 +1,26 @@
 # Production Runbook
 
-How production was stood up in task 1.8 (issue 60), how to redo it, and the January cutover. Written
-2026-11-15, the night it was done. A step marked **pending** has not been done yet.
+How production was stood up in task 1.8 (issue 60) and taken live in task 1.9 (issue 61), how to
+redo it, and the January cutover. Written 2026-11-15, the night it was stood up; the go-live steps
+added 2026-11-30, the day they were done.
 
 ## What production is
 
-- **App:** Vercel, Eric's personal account. Builds the `production` branch only. Address today:
-  `haul-blond.vercel.app`; `members.ohiocityfarm.com` once the DNS step is done.
+- **App:** Vercel, Eric's personal account. Builds the `production` branch only. Public at
+  `members.ohiocityfarm.com` since 2026-11-30; `haul-blond.vercel.app` still serves the same deploy.
+  The link to it from the farm's Wix site is the farm's to make, not the developer's (Eric,
+  2026-11-30).
 - **Database:** Crunchy Bridge, the farm's team (Ohio City Farm), database `haul`. TLS is verified
   against the team's root, committed as `CRUNCHY_TEAM_CA` in `src/adapters/pg-connect.ts` (DEC-001).
-- **Email:** Resend, Eric's personal account, sending as `lenny@ohiocityfarm.com`. Domain records
-  live in Wix DNS.
-- **Payments:** Square **sandbox** until task 1.9 (issue 61). No real money moves until then.
+- **Email:** Resend, Eric's personal account. `EMAIL_FROM` is `Ohio City Farm <lenny@ohiocityfarm.com>`:
+  without the name in front, Gmail shows the sender as "lenny". Domain records live in Wix DNS.
+  The From address must stay on `ohiocityfarm.com`, the one domain verified in Resend: on any other
+  domain Resend refuses every send, sign-in codes included, so nobody can sign up or sign in.
+  `lenny@ohiocityfarm.com` is not Lenny's inbox, which is `lenny@resourcecleveland.org`, and the app
+  sets no Reply-To, so a member's reply reaches him only through a forwarder at the farm's mail host
+  (asked for 2026-11-30).
+- **Payments:** Square **production**, the farm's own Square account, since 2026-11-30 (task 1.9).
+  Real money moves.
 - **No Cloudflare proxy, for now.** `members.` points straight at Vercel. DEC-002 and
   `.claude/CLAUDE-context.md` still describe Vercel behind Cloudflare's proxy; skipping it was Eric's
   call on 2026-11-14 (session 6), and the proxy is revisited with the final hosts.
@@ -117,20 +126,65 @@ checkmark. API key: API Keys → Create, Sending access, domain `ohiocityfarm.co
 ### 6. Smoke test
 
 Sign up through the app first: signing in with an address that has no account sends nothing, by
-design. Then sign in with the emailed code, take a Supper Club subscription with a test card, and
-check the payment in Square's dashboard and the subscription on the account page.
+design. Then sign in with the emailed code, take a Supper Club subscription, and check the payment
+in Square's dashboard and the subscription on the account page.
 
-### 7. DNS: `members.ohiocityfarm.com` — **pending**
+Since Square went to production (step 8) that means a real card and a real charge. The first one,
+2026-11-30, was $42 as `mobius5kcrypto@gmail.com`; it shows in the farm's Square account, at the
+farm's location, as "Custom Amount" (issue 297 names it). It was left standing by Eric's call. To
+undo a test charge: refund it by hand in Square's dashboard, then delete that one member's
+subscription rows as the owner, or it keeps holding a spot. Never step 8's block: it empties the
+tables, every real member's subscription with them. Scoped to one address (lowercase), in one
+transaction; not yet run on production, so look at the rows first:
+
+```
+psql "$OWNER_URL" -1 -v ON_ERROR_STOP=1 -c "delete from ledger where subscription_id in (select s.id from subscriptions s join members m on m.id = s.member_id where m.email = '<email>')" -c "delete from subscription_options where subscription_id in (select s.id from subscriptions s join members m on m.id = s.member_id where m.email = '<email>')" -c "delete from subscriptions where member_id = (select id from members where email = '<email>')"
+```
+
+### 7. DNS: `members.ohiocityfarm.com` — done 2026-11-30
 
 Vercel → Settings → Domains → add `members.ohiocityfarm.com` to Production, then add the CNAME
 Vercel shows to Wix DNS, host `members`. `SITE_URL` already names it, so sign-in links work as soon
-as the domain is green. This is the step that makes production public.
+as the domain is green. This is the step that made production public.
 
-### 8. Square production — **pending, task 1.9 (issue 61)**
+### 8. Square production — done 2026-11-30, task 1.9 (issue 61)
 
-First delete every subscription, ledger row and Square-customer link made under sandbox (issue 61's
-note), then switch the five Square variables to production and redeploy. The developer app must
-belong to the farm's Square account, or the money lands in someone else's (spec open question 18).
+The developer app must belong to the farm's Square account, or the money lands in someone else's
+(spec open question 18).
+
+1. **Clear what sandbox left**, as the owner. Count first, look at the rows, then delete in one
+   block that refuses unless the counts match. On 2026-11-30 that was 2 subscriptions, 4
+   subscription options, 2 ledger rows and 2 Square-customer links, all Eric's sandbox signups from
+   task 1.8. Members stay; only their Square link goes:
+
+```
+psql "$OWNER_URL" -c "select (select count(*) from subscriptions) as subscriptions, (select count(*) from subscription_options) as subscription_options, (select count(*) from ledger) as ledger, (select count(*) from members where square_customer_id is not null) as square_linked_members"
+```
+
+```
+psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c 'do $$ declare n int; begin delete from ledger; get diagnostics n = row_count; if n <> 2 then raise exception $e$ledger: % rows, expected 2$e$, n; end if; delete from subscription_options; get diagnostics n = row_count; if n <> 4 then raise exception $e$subscription_options: % rows, expected 4$e$, n; end if; delete from subscriptions; get diagnostics n = row_count; if n <> 2 then raise exception $e$subscriptions: % rows, expected 2$e$, n; end if; update members set square_customer_id = null where square_customer_id is not null; get diagnostics n = row_count; if n <> 2 then raise exception $e$members: % rows, expected 2$e$, n; end if; raise notice $e$sandbox cleared$e$; end $$'
+```
+
+   The expected numbers are that night's; a rerun uses the counts it just took.
+
+2. **Switch the five Square variables**, Production scope: `SQUARE_ENVIRONMENT=production`,
+   `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID`, `NEXT_PUBLIC_SQUARE_APPLICATION_ID` and
+   `NEXT_PUBLIC_SQUARE_LOCATION_ID`, all from the app's **Production** credentials. Set
+   `FARM_CONTACT_EMAIL` at the same time: unset, the sold-out card leaves out its "Questions?" line.
+   Redeploy by hand (step 4).
+
+## Admins
+
+The role is one column, `member` or `admin`, set by SQL as the owner; nothing in the app grants it.
+On 2026-11-30 `eric@stoffer.net`, `lenny@resourcecleveland.org` and `gavin@resourcecleveland.org`
+were made admins. The member signs in once first, so the row exists. Addresses are stored
+lowercase, so type it lowercase:
+
+```
+psql "$OWNER_URL" -c "update members set role = 'admin' where email = '<email>'"
+```
+
+It should print `UPDATE 1`; `UPDATE 0` means no member has that address yet.
 
 ## Comping a member
 
@@ -189,5 +243,14 @@ commit;
   `drop database if exists haul with (force)` then `create database haul`. After launch that
   destroys production. The `haul_app` role survives either way, being cluster-wide.
 - **A pasted password** goes into whatever transcript holds the paste. Rotate it at once.
+- **`connection to server on socket "/var/run/postgresql/.s.PGSQL.5432" failed`** means
+  `OWNER_URL` is empty: `read -rs` shows nothing, so an Enter with no paste looks the same as one
+  with. `echo ${#OWNER_URL}` prints its length without printing it.
+- **`relation "subscriptions" does not exist`** means the URL ends in `/postgres`, not `/haul`.
+  `select current_database()` says which.
+- **"Something went wrong and nothing was charged"** on Join is `payError=error`: the signup failed
+  before the charge. Vercel → Logs, search `signup step failed`; its `step` and `code` say which call
+  failed. On 2026-11-30 it was `prepare` with Square's `UNAUTHORIZED`: `SQUARE_ACCESS_TOKEN` was not
+  the Production token of the farm's app. Pasting the Production token again and redeploying fixed it.
 - **"You already have a Supper Club subscription"** after a payment means a second submit,
   refused before any charge (`src/signup.ts`).
