@@ -2,7 +2,8 @@
 
 **Start date:** 2026-10-24
 **Target:** Supper Club on sale December 1, 2026 (Phase 1); running unattended before the first
-January 2027 pickup (Phase 2); every CSA function by May 1, 2027 (Phases 3–6).
+January 2027 pickup (Phase 2); summer 2027 CSA shares on sale before January 1, 2027 (Phase 3);
+every CSA function by May 1, 2027 (Phases 4–7).
 **Critical path:** from the farm — Square production credentials, DNS for
 `members.ohiocityfarm.com`, their existing legal text, and whether a member can hold several
 subscriptions (spec open questions 13 and 17). Each has lead time code cannot make up.
@@ -14,6 +15,9 @@ subscriptions (spec open questions 13 and 17). Each has lead time code cannot ma
 Fibonacci scale (2, 3, 5, 8, 13). See `VELOCITY_AND_POKER_GUIDE.md` for definitions.
 All estimates from planning poker between Eric and Claude, 2026-10-24/25. Where we disagreed, the
 higher number won.
+Phase 3 was pokered between Eric and Claude on 2026-11-29: tasks 3.1–3.13 in the planning chat, one
+task per turn, and tasks 3.14 and 3.15 in a Claude Code session. Phases 4–7 carry draft numbers
+only and are pokered at each phase's start.
 Tests are baked into every task estimate — no separate testing tasks.
 Every screen is two designs, desktop and mobile, and the points include both.
 Hours for pricing, and how they were derived: `docs/ESTIMATE-2026-10-25.md` (a dated snapshot).
@@ -116,19 +120,106 @@ nobody touching it.
 
 ---
 
-## Phases 3–6 (proposal level, not estimated)
+## Phase 3: CSA on sale
 
-All four are due by May 1, 2027 — every CSA function, ahead of the ~June 1 season start.
+A member can buy a summer 2027 share and Lenny can see who bought one. Due before January 1, 2027.
+Built on the branch `feature/csa-build` (Eric, 2026-11-29).
 
-- **Phase 3 — Product builder and CSA on sale.** Admin product builder, CSA seasons, shares sold up
-  front, sales page, pickup locations, shares and donate-a-share in the account pages, season
-  exports, Square member and order import. As soon as possible after Phase 2: summer shares go on
-  sale ~Jan 1.
-- **Phase 4 — Delivery.**
-- **Phase 5 — Pickup check-in.** iPad, last-name lookup.
-- **Phase 6 — Reports.**
+| # | Task | Points | Notes |
+|---|------|--------|-------|
+| 3.1 | How a prepaid share sits on subscriptions and the ledger; season fields on products | 5 | **@architect pass.** Decides where the up-front payment is recorded so history and the charge run still read the ledger. Settles whether a season is a product (`docs/SPEC.md` §6.2 reads that way, and the admin's product list assumes it). Must cover: whether a season's sales close at its first pickup (late joins, `docs/FUTURE_IDEAS.md` 2026-10-24); that a bouquet season fits the season fields without code (`docs/FUTURE_IDEAS.md` 2026-11-06); a member holding one product as the main case and both as the rare one (Lenny told Eric most members will hold a share or a Supper Club subscription, not both) |
+| 3.2 | Pickup days per product | 5 | `pickupWeek` in `src/pickup-week.ts` takes no product and returns Sunday and Monday. Six files call it: `src/ledger-charge.ts`, both repository adapters, `app/admin/weeks/actions.ts`, `app/admin/weeks/page.tsx`, `app/supper-club/page.tsx`. `src/pickup-week.ts` is a blast-radius trigger. The existing tests hold the Supper Club's weeks unchanged. Unknown: the cutoff arithmetic counts from the week's Sunday (DEC-031) when a product's pickup day is not Sunday |
+| 3.3 | Summer 2027 seeded: sizes, prices, cap, season dates | 3 | SQL and seeds only (DEC-007). The production seed "refuses unless `products` is empty" (`db/seed.ts`); that guard becomes per product. **Blocked on Lenny's answers**: size names and prices, the cap and whether it is per season or per size, the first pickup date, the number of weeks and the day sales open. Task 1.1 was pokered 5 and shipped as 3 |
+| 3.4 | CSA sales page: info, photos, sizes, sold out | 5 | The size pickers and the sold-out card reuse the Supper Club page's. Photos are new: the app has no `public/` folder and no image under `app/` or `components/`, so this adds the first image component, its lint rule (DEC-024) and where photos are stored. Copy and photos wait on Lenny: the current Wix CSA page's, or new ones |
+| 3.5 | Buy a share: account, card, one charge, cap | 8 | Reuses `src/signup.ts`, the charge-then-save-card path (DEC-053) and the cap's reserve, confirm, release. New: the flow's pages for a second product, the one-time consent wording, "you already hold this share", sales not yet open or closed. The stand-in terms already say a share is paid in full and can't be cancelled or refunded (`src/messages/legal-terms.en.ts`, "CSA shares"). **Re-point after 3.1**: if the up-front payment needs its own record, this reads as 13 and splits. Eric expects it to be mostly component reuse |
+| 3.6 | Purchase confirmation email | 2 | One template beside the Supper Club's in `src/signup-email.ts`, doubling as the receipt; Spanish by hand (DEC-044). Fold candidate with 3.5. Task 1.6 was a 2 |
+| 3.7 | Your share on the account page, for a member with a share only | 5 | The new card: size, season dates, pickup day and place. Split with 3.8 and 3.9 from one row on 2026-11-29: Claude said 8, Eric said 13 |
+| 3.8 | The other account pages for a share-only member | 5 | Upcoming weeks, Update your card, Cancel and the header links. Each assumes a Supper Club subscription today (`app/account/subscriber.ts` calls `requireSupperClub`); a share has no weeks until Phase 4 and no cancel. DEC-055's `revisit_if` names this case ("the farm sells a second product"); its notice is `app/account/no-supper-club-notice.tsx` |
+| 3.9 | A member holding both products | 3 | Both show on every account page, built plain because it is rare: the design must work for both and is built for one (Eric, 2026-11-29). The second-product half of "A member adds another subscription" (`docs/FUTURE_IDEAS.md` 2026-11-02); a second box of the same product stays on hold |
+| 3.10 | Admin per product: the product list, the Supper Club's screens under their product, the header | 8 | One admin per product, and the list of products is how an admin switches (Eric, 2026-11-29: "it might seem goofy with 2 items, but built for expansion"). The product list is the admin's first page, current products on top and ended ones folded under "Past" (`components/ui/disclosure.tsx`). Members, Menus, Weeks and Weekly lists move under their product. The header shows the product's name and only that product's links, which come from what the product has: a share may get a weekly "what's in the box" built on the week's menu, so nothing assumes only the Supper Club has menus. Tapping the name or the farm's name returns to the list. Nothing is stored. A this-week page across products is the "Admin dashboard" idea and stays on hold. Needs a new decision record replacing DEC-056's link list. Seven files under `app/admin/` call `requireSupperClub`: `page.tsx`, `members.csv/route.ts`, `lists/week.ts`, `weeks/calendar.ts`, `menus/actions.ts`, `menus/new/page.tsx`, `members/[subscription]/page.tsx`. Split with 3.11 from "Admin with two products", which read as 13 |
+| 3.11 | A season's members: list, CSV, admin member page | 5 | On the admin member page for a share holder, Cancel doesn't apply |
+| 3.12 | Member help page, starting with week credits | 3 | `docs/FUTURE_IDEAS.md` 2026-11-12, marked "Wanted (Eric)". One public page of catalog text, laid out like the terms and privacy pages, linked from the account pages. Each answer must match `docs/SPEC.md` §7.2. **Cuttable**: moves to Phase 4 if the deadline is close (Eric) |
+| 3.14 | Landing page at `/`, naming both products | 3 | [#98](https://github.com/mobiustripper42/haul/issues/98) · Before 3.13. `app/home-path.ts` sends a signed-out visitor from `/` to the Supper Club until this page takes `/` back. Also the header's links for a member with no subscription (`NO_SUBSCRIPTION_LINKS` in `app/site-header.tsx`), which name the Supper Club and This week's menu only. Pokered 2026-11-29 |
+| 3.15 | Navigation and sign-in landings: one matrix for the whole app | 3 | [#267](https://github.com/mobiustripper42/haul/issues/267) · After 3.14, before 3.13. The 3 points are the matrix and Eric's decisions from it; the changes it leads to are a row of their own, pointed then (Eric, 2026-11-29). **Cuttable**: moves to Phase 4 |
+| 3.13 | Production: seed the season, Wix link, smoke test, handbook | 3 | After 3.1–3.11, 3.14 and 3.15. Runs 3.3's seed on production, one real purchase refunded by hand in Square, the Wix CSA link, handbook and runbook lines. Tasks 1.9 and 1.10 were 2 each |
 
-See `docs/SPEC.md` §8.
+**Phase 3 total: 66 pts**
+
+Also labelled `phase:3`, unpointed: the phase's UI polish list, issue
+[#234](https://github.com/mobiustripper42/haul/issues/234), pointed at its spec walk.
+
+**Ejection point:** summer shares are on sale at `members.ohiocityfarm.com` and Lenny can see who
+bought one.
+
+---
+
+## Phases 4–7 (draft rows, not pokered)
+
+All four are due by May 1, 2027 — every CSA function, ahead of the ~June 1 season start. The rows
+are Claude's drafts from the planning chat of 2026-11-29, which Eric accepted as a start. Each
+phase is pokered at its start, so the Points cell is `—` and the draft number sits in Notes.
+
+### Phase 4: The CSA through its season
+
+The rest of the CSA, split from Phase 3 at the on-sale line (Eric, 2026-11-29). The phase's name is
+Claude's proposal.
+
+| # | Task | Points | Notes |
+|---|------|--------|-------|
+| 4.1 | Product builder: seasons list, create and edit | — | Draft 8. The farm makes the fall season without the developer (DEC-007) |
+| 4.2 | Product builder: sizes, prices and cap | — | Draft 5 |
+| 4.3 | Pickup locations | — | Draft 3–8. Depends on Lenny's answer: one location or several, and whether the member chooses |
+| 4.4 | Season weeks: enrolled by the run, closed or moved on the admin calendar | — | Draft 8. Touches the charge run. What closing a prepaid week means is decided at spec; waits on 3.1 |
+| 4.5 | A share's upcoming weeks, with donate this week | — | Draft 5. `docs/SPEC.md` §6.2: the app records "donate this week" and needs no donation report |
+| 4.6 | Season lists: pick list by size, pickup list, member list per season | — | Draft 5 |
+| 4.7 | Admin gives a member a credit week | — | Draft 5. `docs/FUTURE_IDEAS.md` 2026-11-18, the one idea ranked HIGH. Approved by Eric. `week_credits.granted_for` must be nullable and `enrolWeek` changes how it picks a credit |
+| 4.10 | Admin marks a cancelled member's week credit refunded | — | [#175](https://github.com/mobiustripper42/haul/issues/175) · No draft number; points at its spec walk. Beside 4.7 because both change `week_credits`. Placed here 2026-11-29 (Eric, 2026-11-13: "not for phase 2, but we do need to get this added") |
+| 4.8 | Admins edit a member's details | — | Draft 5. `docs/FUTURE_IDEAS.md` 2026-11-28. Eric: needed in Phase 4. An admin's email change needs the same re-verify as a member's own (`docs/SPEC.md` §7.6) |
+| 4.9 | Handbook | — | Draft 2 |
+
+Draft total 46–51, plus 4.10. Pending, with no row yet: a weekly "what's in the box" on the week's
+menu, which waits on Lenny; and tasks 3.12 and 3.15 if Phase 3 cuts them.
+
+### Phase 5: Delivery
+
+Starts with another pass over `docs/FUTURE_IDEAS.md` (Eric, 2026-11-29).
+
+| # | Task | Points | Notes |
+|---|------|--------|-------|
+| 5.1 | Member address in account details | — | Draft 3 |
+| 5.2 | Geocoding port: fake and real adapter, zone as settings | — | Draft 5. Adapter chosen late (DEC-010) |
+| 5.3 | Add delivery to a share: zone check, first week charged, recurring-charge consent | — | Draft 8 |
+| 5.4 | Weekly delivery charge on the charge run, with declines | — | Draft 8. @architect. Waits on Lenny's answer: does a delivery go out when its charge is declined |
+| 5.5 | Skip a delivery week; switch between pickup and delivery until cutoff | — | Draft 5 |
+| 5.6 | Address change re-checks the zone | — | Draft 3 |
+| 5.7 | Delivery list CSV: names and addresses per week | — | Draft 3 |
+| 5.8 | Handbook | — | Draft 2 |
+
+Draft total 37.
+
+### Phase 6: Pickup check-in
+
+| # | Task | Points | Notes |
+|---|------|--------|-------|
+| 6.1 | Picked-up record: one tick per box per week, with undo | — | Draft 3 |
+| 6.2 | Check-in screen: first letters of the last name, the matches, one big tick | — | Draft 8. Supper Club and shares on the same screen. The iPad uses the mobile design (`docs/SPEC.md` §2) |
+| 6.3 | A check-in role, so the iPad isn't signed in as a full admin | — | Draft 3–5 |
+| 6.4 | Not-picked-up list at the end of the window | — | Draft 3. Least certain row: Lenny said the farm crew tracks uncollected shares when they pack (`docs/sources/2026-10-24-lenny-answers.md`, answer 7) |
+| 6.5 | Handbook | — | Draft 2 |
+
+Draft total 19–21.
+
+### Phase 7: Reports
+
+A placeholder with no rows and no points (Eric, 2026-11-29). Scoped once the farm says which
+reports it wants that Square does not already give it. Eric's note: reports as screens may be an
+outdated idea; it may be a read-only API or an MCP server that people query for whatever report
+they want.
+
+`docs/SPEC.md` and two active decision records still carry the phase numbers from before
+2026-11-29, and this plan is the newer word: `grep -n "Phase [3-6]" docs/SPEC.md` (§2, §3, §6.2,
+§6.3, §7.2, §7.11 and §8.3–8.6), and "the Phase 3 product builder" in DEC-007 and DEC-027. The
+product builder is now task 4.1. Correcting them is a task of its own, not yet planned.
 
 ---
 
@@ -168,3 +259,5 @@ At the end of every phase:
 |------|------------------|---------|
 | 2.14 | Menus can go out in English with browser translation as the fallback | Phase 3 |
 | 2.10 printable list | The pick-list counts are what the kitchen needs; the binder can survive a few weeks | Phase 3 |
+| 3.12 | The help page sells no share; the close-week email already tells a member they hold a week credit | Phase 4 |
+| 3.15 | The matrix sells no share; each Phase 3 screen still decides its own sign-in landing at spec | Phase 4 |
