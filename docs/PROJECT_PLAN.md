@@ -157,7 +157,8 @@ bought one.
 
 All four are due by May 1, 2027 — every CSA function, ahead of the ~June 1 season start. The rows
 are Claude's drafts from the planning chat of 2026-11-29, which Eric accepted as a start. Each
-phase is pokered at its start, so the Points cell is `—` and the draft number sits in Notes.
+phase is pokered at its start, so the Points cell is `—` and the draft number sits in Notes. See
+`docs/SPEC.md` §8, and DEC-062 for the split of the CSA into Phases 3 and 4.
 
 ### Phase 4: The CSA through its season
 
@@ -171,7 +172,7 @@ Claude's proposal.
 | 4.3 | Pickup locations | — | Draft 3–8. Depends on Lenny's answer: one location or several, and whether the member chooses |
 | 4.4 | Season weeks: enrolled by the run, closed or moved on the admin calendar | — | Draft 8. Touches the charge run. What closing a prepaid week means is decided at spec; waits on 3.1 |
 | 4.5 | A share's upcoming weeks, with donate this week | — | Draft 5. `docs/SPEC.md` §6.2: the app records "donate this week" and needs no donation report |
-| 4.6 | Season lists: pick list by size, pickup list, member list per season | — | Draft 5 |
+| 4.6 | Season lists: pick list by size, pickup list | — | Draft 5, set when the row still held the member list per season, which is task 3.11 |
 | 4.7 | Admin gives a member a credit week | — | Draft 5. `docs/FUTURE_IDEAS.md` 2026-11-18, the one idea ranked HIGH. Approved by Eric. `week_credits.granted_for` must be nullable and `enrolWeek` changes how it picks a credit |
 | 4.10 | Admin marks a cancelled member's week credit refunded | — | [#175](https://github.com/mobiustripper42/haul/issues/175) · No draft number; points at its spec walk. Beside 4.7 because both change `week_credits`. Placed here 2026-11-29 (Eric, 2026-11-13: "not for phase 2, but we do need to get this added") |
 | 4.8 | Admins edit a member's details | — | Draft 5. `docs/FUTURE_IDEAS.md` 2026-11-28. Eric: needed in Phase 4. An admin's email change needs the same re-verify as a member's own (`docs/SPEC.md` §7.6) |
@@ -215,11 +216,6 @@ A placeholder with no rows and no points (Eric, 2026-11-29). Scoped once the far
 reports it wants that Square does not already give it. Eric's note: reports as screens may be an
 outdated idea; it may be a read-only API or an MCP server that people query for whatever report
 they want.
-
-`docs/SPEC.md` and two active decision records still carry the phase numbers from before
-2026-11-29, and this plan is the newer word: `grep -n "Phase [3-6]" docs/SPEC.md` (§2, §3, §6.2,
-§6.3, §7.2, §7.11 and §8.3–8.6), and "the Phase 3 product builder" in DEC-007 and DEC-027. The
-product builder is now task 4.1. Correcting them is a task of its own, not yet planned.
 
 ---
 

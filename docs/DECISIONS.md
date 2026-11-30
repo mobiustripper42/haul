@@ -69,6 +69,8 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-046 — A comp is a subscription column, written by db:comp
 - DEC-049 — Settings are rows in one key-value table, not product columns or env
 - DEC-054 — A member sees a week's menu once the farm assigns it, marked Proposed
+- DEC-061 — The Square member and order import is not built
+- DEC-062 — The CSA is two phases, split where shares go on sale
 
 ### Interface
 - DEC-008 — Every screen has a desktop and a mobile design, both first class
