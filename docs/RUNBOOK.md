@@ -2,7 +2,7 @@
 
 How production was stood up in task 1.8 (issue 60) and taken live in task 1.9 (issue 61), how to
 redo it, and the January cutover. Written 2026-11-15, the night it was stood up; the go-live steps
-added 2026-11-30, the day they were done. A step marked **pending** has not been done yet.
+added 2026-11-30, the day they were done.
 
 ## What production is
 
@@ -132,8 +132,14 @@ in Square's dashboard and the subscription on the account page.
 Since Square went to production (step 8) that means a real card and a real charge. The first one,
 2026-11-30, was $42 as `mobius5kcrypto@gmail.com`; it shows in the farm's Square account, at the
 farm's location, as "Custom Amount" (issue 297 names it). It was left standing by Eric's call. To
-undo a test charge: refund it by hand in Square's dashboard, then look at its rows and delete them
-the way step 8 did, or it keeps holding a spot.
+undo a test charge: refund it by hand in Square's dashboard, then delete that one member's
+subscription rows as the owner, or it keeps holding a spot. Never step 8's block: it empties the
+tables, every real member's subscription with them. Scoped to one address (lowercase), in one
+transaction; not yet run on production, so look at the rows first:
+
+```
+psql "$OWNER_URL" -1 -v ON_ERROR_STOP=1 -c "delete from ledger where subscription_id in (select s.id from subscriptions s join members m on m.id = s.member_id where m.email = '<email>')" -c "delete from subscription_options where subscription_id in (select s.id from subscriptions s join members m on m.id = s.member_id where m.email = '<email>')" -c "delete from subscriptions where member_id = (select id from members where email = '<email>')"
+```
 
 ### 7. DNS: `members.ohiocityfarm.com` — done 2026-11-30
 
@@ -171,7 +177,8 @@ psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c 'do $$ declare n int; begin delete from 
 
 The role is one column, `member` or `admin`, set by SQL as the owner; nothing in the app grants it.
 On 2026-11-30 `eric@stoffer.net`, `lenny@resourcecleveland.org` and `gavin@resourcecleveland.org`
-were made admins. The member signs in once first, so the row exists:
+were made admins. The member signs in once first, so the row exists. Addresses are stored
+lowercase, so type it lowercase:
 
 ```
 psql "$OWNER_URL" -c "update members set role = 'admin' where email = '<email>'"
