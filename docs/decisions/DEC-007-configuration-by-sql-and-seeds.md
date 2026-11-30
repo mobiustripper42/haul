@@ -16,5 +16,5 @@ revisit_if: "Configuration requests from the farm arrive weekly, or the develope
 
 Every admin edit screen is a screen to design twice, build and test. Most of this configuration
 changes a few times a year. The screens that exist are the ones where waiting for the developer
-would fail the farm: the menu builder (weekly), closing an unexpected week, and from Phase 3 the
-product builder for CSA seasons. Audit by trigger (DEC-009) records SQL edits too.
+would fail the farm: the menu builder (weekly), closing an unexpected week, and the product
+builder for CSA seasons. Audit by trigger (DEC-009) records SQL edits too.

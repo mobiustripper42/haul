@@ -216,10 +216,7 @@ reports it wants that Square does not already give it. Eric's note: reports as s
 outdated idea; it may be a read-only API or an MCP server that people query for whatever report
 they want.
 
-`docs/SPEC.md` and two active decision records still carry the phase numbers from before
-2026-11-29, and this plan is the newer word: `grep -n "Phase [3-6]" docs/SPEC.md` (§2, §3, §6.2,
-§6.3, §7.2, §7.11 and §8.3–8.6), and "the Phase 3 product builder" in DEC-007 and DEC-027. The
-product builder is now task 4.1. Correcting them is a task of its own, not yet planned.
+See `docs/SPEC.md` §8, and DEC-062 for the split.
 
 ---
 
