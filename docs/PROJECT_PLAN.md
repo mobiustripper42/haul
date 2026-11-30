@@ -172,7 +172,7 @@ Claude's proposal.
 | 4.3 | Pickup locations | — | Draft 3–8. Depends on Lenny's answer: one location or several, and whether the member chooses |
 | 4.4 | Season weeks: enrolled by the run, closed or moved on the admin calendar | — | Draft 8. Touches the charge run. What closing a prepaid week means is decided at spec; waits on 3.1 |
 | 4.5 | A share's upcoming weeks, with donate this week | — | Draft 5. `docs/SPEC.md` §6.2: the app records "donate this week" and needs no donation report |
-| 4.6 | Season lists: pick list by size, pickup list, member list per season | — | Draft 5 |
+| 4.6 | Season lists: pick list by size, pickup list | — | Draft 5, set when the row still held the member list per season, which is task 3.11 |
 | 4.7 | Admin gives a member a credit week | — | Draft 5. `docs/FUTURE_IDEAS.md` 2026-11-18, the one idea ranked HIGH. Approved by Eric. `week_credits.granted_for` must be nullable and `enrolWeek` changes how it picks a credit |
 | 4.10 | Admin marks a cancelled member's week credit refunded | — | [#175](https://github.com/mobiustripper42/haul/issues/175) · No draft number; points at its spec walk. Beside 4.7 because both change `week_credits`. Placed here 2026-11-29 (Eric, 2026-11-13: "not for phase 2, but we do need to get this added") |
 | 4.8 | Admins edit a member's details | — | Draft 5. `docs/FUTURE_IDEAS.md` 2026-11-28. Eric: needed in Phase 4. An admin's email change needs the same re-verify as a member's own (`docs/SPEC.md` §7.6) |
