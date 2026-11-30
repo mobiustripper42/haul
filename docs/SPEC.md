@@ -371,12 +371,13 @@ backups, the admin handbook, and a rehearsal week in production.
 ### 8.3 Phase 3 — CSA on sale
 The summer 2027 season seeded by SQL, pickup days per product, the sales page, a share bought up
 front with its confirmation email, a share in the account pages, the admin per product with a
-season's members, a member help page, the landing page, and production. Due before January 1, 2027.
+season's members, a member help page, the landing page, the navigation and sign-in matrix, and
+production. Due before January 1, 2027.
 
 ### 8.4 Phase 4 — The CSA through its season
 Admin product builder, pickup locations, season weeks on the admin calendar, a share's upcoming
-weeks with donate-a-share, season lists and exports, an admin's credit week for a member, and
-admins editing a member's details.
+weeks with donate-a-share, season lists and exports, an admin's credit week for a member, a
+cancelled member's week credit marked refunded, and admins editing a member's details.
 
 ### 8.5 Phase 5 — Delivery
 Geocoding port, zone check, weekly delivery charge on the Phase 2 run, skips, pickup↔delivery

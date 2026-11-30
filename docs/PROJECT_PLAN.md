@@ -157,7 +157,8 @@ bought one.
 
 All four are due by May 1, 2027 — every CSA function, ahead of the ~June 1 season start. The rows
 are Claude's drafts from the planning chat of 2026-11-29, which Eric accepted as a start. Each
-phase is pokered at its start, so the Points cell is `—` and the draft number sits in Notes.
+phase is pokered at its start, so the Points cell is `—` and the draft number sits in Notes. See
+`docs/SPEC.md` §8, and DEC-062 for the split of the CSA into Phases 3 and 4.
 
 ### Phase 4: The CSA through its season
 
@@ -215,8 +216,6 @@ A placeholder with no rows and no points (Eric, 2026-11-29). Scoped once the far
 reports it wants that Square does not already give it. Eric's note: reports as screens may be an
 outdated idea; it may be a read-only API or an MCP server that people query for whatever report
 they want.
-
-See `docs/SPEC.md` §8, and DEC-062 for the split.
 
 ---
 
