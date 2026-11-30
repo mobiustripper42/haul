@@ -5,7 +5,7 @@ title: "Product, option type and option names are data"
 topic: "Data model"
 status: "active"
 date: "2026-11-03"
-ruling: "Product, option type and option names are data: a name column on each row, in the farm's words, edited with SQL until the Phase 3 product builder. They are translated as admin-written text is (§7.5), not through the message catalog."
+ruling: "Product, option type and option names are data: a name column on each row, in the farm's words, edited with SQL until the product builder. They are translated as admin-written text is (§7.5), not through the message catalog."
 claims:
   - kind: "spec"
     target: "§7.1"
@@ -22,7 +22,7 @@ amends_spec:
 ## DEC-027: Product, option type and option names are data
 
 Eric, 2026-11-02: "words are data". The Supper Club's sizes and preferences are the farm's words,
-and the Phase 3 product builder will let the farm change them, so they live on the rows (`products`,
+and the product builder will let the farm change them, so they live on the rows (`products`,
 `option_types`, `options`) rather than in `src/messages/`. A name is English until stored
 translations exist (task 2.14, or the product builder), as menus are (§7.5). A blank name is
 refused by the `nonblank_text` domain.
