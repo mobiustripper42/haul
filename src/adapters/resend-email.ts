@@ -12,12 +12,14 @@ export type FetchLike = (
 export class ResendEmail implements EmailPort {
   private readonly apiKey: string;
   private readonly from: string;
+  private readonly replyTo: string | undefined;
   private readonly fetch: FetchLike;
   private readonly now: () => Date;
 
-  constructor(options: { apiKey: string; from: string; fetch?: FetchLike; now?: () => Date }) {
+  constructor(options: { apiKey: string; from: string; replyTo?: string; fetch?: FetchLike; now?: () => Date }) {
     this.apiKey = options.apiKey;
     this.from = options.from;
+    this.replyTo = options.replyTo;
     this.fetch = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
     this.now = options.now ?? (() => new Date());
   }
@@ -27,7 +29,13 @@ export class ResendEmail implements EmailPort {
     const response = await this.fetch(RESEND_ENDPOINT, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: this.from, to: [message.to], subject: message.subject, text: message.text }),
+      body: JSON.stringify({
+        from: this.from,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+        ...(this.replyTo === undefined ? {} : { reply_to: this.replyTo }),
+      }),
     });
     const body = await response.text().catch(() => "");
     if (!response.ok) throw new EmailSendError("Resend", response.status, body);
