@@ -209,7 +209,7 @@ export function isMoved(week: PickupWeek): boolean {
 }
 
 /** A date as its month and day, as the locale writes them: "January 17", "17 de enero". */
-function monthDay(date: string, language: Language): string {
+export function monthDay(date: string, language: Language): string {
   return held(new Date(`${date}T00:00:00Z`).toLocaleDateString(LANGUAGES[language].locale, { month: "long", day: "numeric", timeZone: "UTC" }));
 }
 

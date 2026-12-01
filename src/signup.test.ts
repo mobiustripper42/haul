@@ -9,9 +9,10 @@ import { FakePayments } from "./adapters/fake-payments.js";
 import { InMemoryRepository } from "./adapters/in-memory-repository.js";
 import { runCharges } from "./charge-run.js";
 import { customerIdempotencyKey, sha256Key } from "./customer-match.js";
+import { chargeLine, orderKey } from "./ledger-charge.js";
 import type { Member } from "./members.js";
 import { IDEMPOTENCY_KEY_MAX, IdempotencyKeyReusedError, PaymentsError } from "./ports/payments.js";
-import { AUDIT_EVENT_KINDS, SignupRefusedError, type PendingSignupInput, type Repository } from "./ports/repository.js";
+import { AUDIT_EVENT_KINDS, SignupRefusedError, type PendingSignup, type PendingSignupInput, type Repository } from "./ports/repository.js";
 import type { ProductWithOptions } from "./products.js";
 import { signUp } from "./signup.js";
 
@@ -160,6 +161,12 @@ const otherTabBinds = async () => {
   const row = await pending();
   await repo.startSignupCharge(row?.subscriptionId ?? "no row", NOW);
   return { ledgerId: row?.ledgerId ?? "no row" };
+};
+
+/** Issue 297: what a row's charge carries besides the payment: the line chargeLine gives the row, and the key orderKey gives for it. */
+const sentFor = (row: PendingSignup) => {
+  const line = chargeLine(product.name, row);
+  return { line, orderKey: orderKey(row, line) };
 };
 
 /** Every source a card was saved from, in order. */
@@ -932,7 +939,9 @@ describe("AC11 — a second tab lands between this tab's steps", () => {
     overtakenBeforeBind(async () => {
       const { ledgerId } = await otherTabBinds();
       const customerId = (await stored())?.squareCustomerId ?? "no customer";
-      await payments.charge({ customerId, sourceId: OTHER_SOURCE, amountCents: 5000, idempotencyKey: `${ledgerId}:1`, referenceId: ledgerId, customerInitiated: true });
+      const row = await pending();
+      if (!row) throw new Error("the other tab's row is gone");
+      await payments.charge({ customerId, sourceId: OTHER_SOURCE, amountCents: 5000, idempotencyKey: `${ledgerId}:1`, referenceId: ledgerId, customerInitiated: true, ...sentFor(row) });
     });
     expect((await submit()).outcome).toBe("paid");
     expect(payments.charges).toHaveLength(1);
@@ -966,7 +975,8 @@ describe("AC11 — a second tab lands between this tab's steps", () => {
     chargeGetsNoAnswer(2);
     await submit();
     const row = await pending();
-    const ledgerId = row?.ledgerId ?? "no row";
+    if (!row) throw new Error("the signup's row is gone");
+    const ledgerId = row.ledgerId;
     await payments.charge({
       customerId: (await stored())?.squareCustomerId ?? "no customer",
       sourceId: SOURCE,
@@ -974,6 +984,7 @@ describe("AC11 — a second tab lands between this tab's steps", () => {
       idempotencyKey: "an earlier run",
       referenceId: ledgerId,
       customerInitiated: true,
+      ...sentFor({ ...row, amountCents: 8000 }),
     });
 
     expect((await again()).outcome).toBe("unknown");
@@ -1352,13 +1363,16 @@ describe("issue 254 — charge the token, then save the card", () => {
   it("AC1 (issue 254): Pay charges the card token, buyer-started, under ledgerId:attempt with the ledger id as its reference, before any card is saved", async () => {
     const real = payments.charge.bind(payments);
     const atCharge: Array<{ ledgerId: string | undefined; cards: number }> = [];
+    let charged: PendingSignup | null = null;
     vi.spyOn(payments, "charge").mockImplementation(async (input) => {
-      atCharge.push({ ledgerId: (await pending())?.ledgerId, cards: payments.cards.length });
+      charged = await pending();
+      atCharge.push({ ledgerId: charged?.ledgerId, cards: payments.cards.length });
       return real(input);
     });
     await submit();
     const [seen] = atCharge;
     expect(atCharge).toEqual([{ ledgerId: expect.any(String), cards: 0 }]);
+    if (!charged) throw new Error("no row was read at the charge");
     expect(payments.charges).toEqual([
       {
         customerId: payments.customers[0]?.id,
@@ -1367,6 +1381,7 @@ describe("issue 254 — charge the token, then save the card", () => {
         idempotencyKey: `${seen?.ledgerId}:1`,
         referenceId: seen?.ledgerId,
         customerInitiated: true,
+        ...sentFor(charged),
         result: { outcome: "paid", paymentId: expect.any(String) },
       },
     ]);
@@ -1731,5 +1746,40 @@ describe("AC23 (issue 254) — a signup is never charged twice", () => {
     expect(await run(minutesOn(1))).toMatchObject({ paid: 1 });
     expect(taken()).toEqual([[SOURCE, "1", "paid"]]);
     expect(await active()).not.toBeNull();
+  });
+});
+
+// Issue 297: the signup's charge reaches Square as an order whose line names the product, the picks and the week. The
+// line's parts are chargeLine's (src/ledger-charge.test.ts), and the row's picks the repository's
+// (src/adapters/signup-contract.ts): here the charge the fake records carries them, on a first submit and on one over a
+// charge that is out.
+describe("AC3 (issue 297) — the signup's charge names what it pays for", () => {
+  /** The row Ada's signup at 3–4 people and Vegan saves: January 3, 8500 cents. */
+  const rowOf = (ledgerId: string) => ({
+    ledgerId,
+    amountCents: 8500,
+    pickupDate: "2027-01-03",
+    options: [
+      { typeName: "How many people?", optionName: "3–4 people" },
+      { typeName: "Which menu?", optionName: "Vegan" },
+    ],
+  });
+
+  it("AC3: the first charge carries the line chargeLine gives the row this submit saved, and the key orderKey gives for it", async () => {
+    expect((await submit({ choices: picks(1, 1) })).outcome).toBe("paid");
+    const [charge] = payments.charges;
+    const row = rowOf(charge?.referenceId ?? "no charge");
+    const line = chargeLine("Supper Club", row);
+    expect(payments.charges).toMatchObject([{ line, orderKey: orderKey(row, line) }]);
+  });
+
+  it("AC3: a submit over a charge that is out sends the same line and key for the row", async () => {
+    chargeGetsNoAnswer(2);
+    expect((await submit({ choices: picks(1, 1) })).outcome).toBe("unknown");
+    expect((await again()).outcome).toBe("paid");
+    const [charge] = payments.charges;
+    const row = rowOf(charge?.referenceId ?? "no charge");
+    const line = chargeLine("Supper Club", row);
+    expect(payments.charges).toMatchObject([{ sourceId: OTHER_SOURCE, line, orderKey: orderKey(row, line) }]);
   });
 });

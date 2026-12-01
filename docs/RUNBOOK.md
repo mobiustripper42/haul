@@ -191,3 +191,7 @@ commit;
 - **A pasted password** goes into whatever transcript holds the paste. Rotate it at once.
 - **"You already have a Supper Club subscription"** after a payment means a second submit,
   refused before any charge (`src/signup.ts`).
+- **Open, unpaid orders in Square.** Square holds an open, unpaid order for each charge that was
+  declined and never retried, and for each row that changed before it was paid. They are left there
+  on purpose: they show in neither Square's transaction list nor its item sales report (issue 297's
+  sandbox trial, 2026-11-30).

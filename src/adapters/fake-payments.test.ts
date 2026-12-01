@@ -3,7 +3,7 @@
 // test handles (AC17).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as PortModule from "../ports/payments.js";
-import { checkPaymentsInput, IdempotencyKeyReusedError, PaymentsError } from "../ports/payments.js";
+import { checkPaymentsInput, IdempotencyKeyReusedError, OrderAlreadyPaidError, PaymentsError } from "../ports/payments.js";
 import { FakePayments } from "./fake-payments.js";
 import {
   callPayments,
@@ -31,6 +31,8 @@ afterEach(() => {
 runPaymentsContract("fake", () => new FakePayments());
 
 const CREATED = new Date("2026-10-01T12:00:00.000Z");
+/** Issue 297: the line a charge's order carries. Each charge here names its own order key, unless it is a row's next attempt. */
+const LINE = VALID_PAYMENTS_INPUTS.charge.line;
 const UPDATED = new Date("2026-10-15T12:00:00.000Z");
 
 async function customerWithCard(fake: FakePayments, n = 1): Promise<{ customerId: string; cardId: string }> {
@@ -47,7 +49,7 @@ describe("AC8 (issue 54) — FakePayments records a retried charge once", () => 
   it("AC8: a charge retried with the same idempotencyKey and input leaves one entry in charges", async () => {
     const fake = new FakePayments();
     const { customerId, cardId } = await customerWithCard(fake);
-    const input = { customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false };
+    const input = { customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" };
     const first = await fake.charge({ ...input });
     const second = await fake.charge({ ...input });
     expect(first.outcome).toBe("paid");
@@ -98,7 +100,7 @@ describe("AC16 (issue 54) — FakePayments refuses what Square refuses", () => {
     const { cardId } = await customerWithCard(fake, 1);
     const other = await fake.createCustomer({ email: "grace@example.com", idempotencyKey: "customer-other" });
     const error = await rejectionOf(
-      fake.charge({ customerId: other.id, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false }),
+      fake.charge({ customerId: other.id, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" }),
     );
     expect(error).toBeInstanceOf(PaymentsError);
     expect(fake.charges).toHaveLength(0);
@@ -108,7 +110,7 @@ describe("AC16 (issue 54) — FakePayments refuses what Square refuses", () => {
     const fake = new FakePayments();
     const customer = await fake.createCustomer({ email: "ada@example.com", idempotencyKey: "customer-1" });
     const error = await rejectionOf(
-      fake.charge({ customerId: customer.id, sourceId: "ccof:never-saved", amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false }),
+      fake.charge({ customerId: customer.id, sourceId: "ccof:never-saved", amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" }),
     );
     expect(error).toBeInstanceOf(PaymentsError);
   });
@@ -121,6 +123,8 @@ describe("AC16 (issue 54) — FakePayments refuses what Square refuses", () => {
       amountCents: 5000,
       idempotencyKey: "charge-1",
       customerInitiated: false,
+      line: LINE,
+      orderKey: "order-1",
     });
     expect(result).toEqual({ outcome: "paid", paymentId: expect.any(String) });
     expect(result.paymentId).not.toBe("");
@@ -134,6 +138,8 @@ describe("AC16 (issue 54) — FakePayments refuses what Square refuses", () => {
       amountCents: 5000,
       idempotencyKey: "charge-1",
       customerInitiated: false,
+      line: LINE,
+      orderKey: "order-1",
     });
     expect(result).toMatchObject({ outcome: "declined", code: "GENERIC_DECLINE" });
   });
@@ -234,9 +240,9 @@ describe("AC17 (issue 54) — FakePayments' test handles", () => {
   it("AC17: charges holds one entry per distinct idempotency key, and changing what it returns changes nothing stored", async () => {
     const fake = new FakePayments();
     const { customerId, cardId } = await customerWithCard(fake);
-    await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false });
-    await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-2", customerInitiated: false });
-    await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false });
+    await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" });
+    await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-2", customerInitiated: false, line: LINE, orderKey: "order-2" });
+    await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" });
     const returned = fake.charges;
     expect(returned).toHaveLength(2);
     returned.length = 0;
@@ -251,13 +257,15 @@ describe("AC17 (issue 54) — FakePayments' test handles", () => {
       amountCents: 5000,
       idempotencyKey: "charge-1",
       customerInitiated: false,
+      line: LINE,
+      orderKey: "order-1",
     });
     expect(declined.outcome).toBe("declined");
     await rejectionOf(
-      fake.charge({ customerId: "NEVER_MADE", sourceId: "ccof:never-saved", amountCents: 5000, idempotencyKey: "charge-2", customerInitiated: false }),
+      fake.charge({ customerId: "NEVER_MADE", sourceId: "ccof:never-saved", amountCents: 5000, idempotencyKey: "charge-2", customerInitiated: false, line: LINE, orderKey: "order-2" }),
     );
     await rejectionOf(
-      fake.charge({ customerId: "NEVER_MADE", sourceId: SQUARE_SANDBOX_VALUES.cardOnFileOk, amountCents: 0, idempotencyKey: "charge-3", customerInitiated: false }),
+      fake.charge({ customerId: "NEVER_MADE", sourceId: SQUARE_SANDBOX_VALUES.cardOnFileOk, amountCents: 0, idempotencyKey: "charge-3", customerInitiated: false, line: LINE, orderKey: "order-3" }),
     );
     expect(fake.charges).toHaveLength(1);
   });
@@ -266,8 +274,8 @@ describe("AC17 (issue 54) — FakePayments' test handles", () => {
     const fake = new FakePayments();
     const { customerId, cardId } = await customerWithCard(fake);
     fake.declineCard(cardId, "INSUFFICIENT_FUNDS");
-    const first = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false });
-    const second = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-2", customerInitiated: false });
+    const first = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" });
+    const second = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-2", customerInitiated: false, line: LINE, orderKey: "order-2" });
     expect(first).toMatchObject({ outcome: "declined", code: "INSUFFICIENT_FUNDS" });
     expect(second).toMatchObject({ outcome: "declined", code: "INSUFFICIENT_FUNDS" });
   });
@@ -277,7 +285,7 @@ describe("AC17 (issue 54) — FakePayments' test handles", () => {
     const declining = await customerWithCard(fake, 1);
     const paying = await customerWithCard(fake, 2);
     fake.declineCard(declining.cardId, "INSUFFICIENT_FUNDS");
-    const result = await fake.charge({ customerId: paying.customerId, sourceId: paying.cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false });
+    const result = await fake.charge({ customerId: paying.customerId, sourceId: paying.cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" });
     expect(result.outcome).toBe("paid");
   });
 
@@ -305,9 +313,9 @@ describe("AC17 (issue 54) — FakePayments' test handles", () => {
     const fake = new FakePayments();
     const { customerId, cardId } = await customerWithCard(fake);
     fake.failNext(new Error("outage"));
-    await rejectionOf(fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false }));
+    await rejectionOf(fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" }));
     expect(fake.charges).toHaveLength(0);
-    const result = await fake.charge({ customerId, sourceId: cardId, amountCents: 5100, idempotencyKey: "charge-1", customerInitiated: false });
+    const result = await fake.charge({ customerId, sourceId: cardId, amountCents: 5100, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-2" });
     expect(result.outcome).toBe("paid");
     expect(fake.charges).toHaveLength(1);
   });
@@ -315,8 +323,8 @@ describe("AC17 (issue 54) — FakePayments' test handles", () => {
   it("AC17: a charge rejected for its input stores no key", async () => {
     const fake = new FakePayments();
     const { customerId, cardId } = await customerWithCard(fake);
-    await rejectionOf(fake.charge({ customerId, sourceId: cardId, amountCents: 0, idempotencyKey: "charge-1", customerInitiated: false }));
-    const result = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false });
+    await rejectionOf(fake.charge({ customerId, sourceId: cardId, amountCents: 0, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-1" }));
+    const result = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", customerInitiated: false, line: LINE, orderKey: "order-2" });
     expect(result.outcome).toBe("paid");
   });
 });
@@ -351,7 +359,7 @@ describe("issue 56 — FakePayments' new methods", () => {
   it("AC10: findPaymentByReference ignores since, because FakeCharge has no time", async () => {
     const fake = new FakePayments();
     const { customerId, cardId } = await customerWithCard(fake);
-    const paid = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", referenceId: "ledger-1", customerInitiated: false });
+    const paid = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "charge-1", referenceId: "ledger-1", customerInitiated: false, line: LINE, orderKey: "order-1" });
     const found = await fake.findPaymentByReference({ referenceId: "ledger-1", since: new Date("2099-01-01T00:00:00.000Z") });
     expect(found).toEqual({ paymentId: paid.paymentId, amountCents: 5000 });
   });
@@ -359,8 +367,8 @@ describe("issue 56 — FakePayments' new methods", () => {
   it("AC10: of a declined attempt and a paid one under one referenceId, it finds the paid one", async () => {
     const fake = new FakePayments();
     const { customerId, cardId } = await customerWithCard(fake);
-    await fake.charge({ customerId, sourceId: SQUARE_SANDBOX_VALUES.cardOnFileDeclined, amountCents: 5000, idempotencyKey: "ledger-1:1", referenceId: "ledger-1", customerInitiated: false });
-    const paid = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "ledger-1:2", referenceId: "ledger-1", customerInitiated: false });
+    await fake.charge({ customerId, sourceId: SQUARE_SANDBOX_VALUES.cardOnFileDeclined, amountCents: 5000, idempotencyKey: "ledger-1:1", referenceId: "ledger-1", customerInitiated: false, line: LINE, orderKey: "order-1" });
+    const paid = await fake.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: "ledger-1:2", referenceId: "ledger-1", customerInitiated: false, line: LINE, orderKey: "order-1" });
     expect(await fake.findPaymentByReference({ referenceId: "ledger-1", since: CREATED })).toEqual({ paymentId: paid.paymentId, amountCents: 5000 });
   });
 
@@ -412,15 +420,17 @@ describe("issue 156 — FakePayments' setCustomerEmail", () => {
 describe("issue 254 — FakePayments charges a token, and saves a card from its payment", () => {
   const TOKEN = "cnon:any-token";
   const customerOf = (fake: FakePayments, email = "ada@example.com") => fake.addCustomer({ email, createdAt: CREATED, updatedAt: UPDATED }).id;
-  const pay = (fake: FakePayments, customerId: string, over: { sourceId?: string; customerInitiated?: boolean; idempotencyKey?: string } = {}) =>
-    fake.charge({ customerId, sourceId: TOKEN, amountCents: 5000, idempotencyKey: "charge-1", referenceId: "ledger-1", customerInitiated: true, ...over });
+  const pay = (fake: FakePayments, customerId: string, over: { sourceId?: string; customerInitiated?: boolean; idempotencyKey?: string; orderKey?: string } = {}) =>
+    fake.charge({ customerId, sourceId: TOKEN, amountCents: 5000, idempotencyKey: "charge-1", referenceId: "ledger-1", customerInitiated: true, line: LINE, orderKey: "order-1", ...over });
 
   it("AC16: any cnon: token pays, and charges holds it with its source and who started it", async () => {
     const fake = new FakePayments();
     const customerId = customerOf(fake);
     const result = await pay(fake, customerId);
     expect(result).toEqual({ outcome: "paid", paymentId: expect.any(String) });
-    expect(fake.charges).toEqual([{ customerId, sourceId: TOKEN, amountCents: 5000, idempotencyKey: "charge-1", referenceId: "ledger-1", customerInitiated: true, result }]);
+    expect(fake.charges).toEqual([
+      { customerId, sourceId: TOKEN, amountCents: 5000, idempotencyKey: "charge-1", referenceId: "ledger-1", customerInitiated: true, line: LINE, orderKey: "order-1", result },
+    ]);
     expect(fake.cards).toEqual([]);
   });
 
@@ -429,7 +439,7 @@ describe("issue 254 — FakePayments charges a token, and saves a card from its 
     const customerId = customerOf(fake);
     fake.declineCard(TOKEN, "INSUFFICIENT_FUNDS");
     expect(await pay(fake, customerId, { sourceId: SQUARE_SANDBOX_VALUES.cardNonceDeclined })).toMatchObject({ outcome: "declined", code: "GENERIC_DECLINE" });
-    expect(await pay(fake, customerId, { idempotencyKey: "charge-2" })).toMatchObject({ outcome: "declined", code: "INSUFFICIENT_FUNDS" });
+    expect(await pay(fake, customerId, { idempotencyKey: "charge-2", orderKey: "order-2" })).toMatchObject({ outcome: "declined", code: "INSUFFICIENT_FUNDS" });
   });
 
   it("AC16: a charge on a source that is no token and no card of the customer's rejects with NOT_FOUND and records no charge", async () => {
@@ -454,7 +464,7 @@ describe("issue 254 — FakePayments charges a token, and saves a card from its 
     const paid = await pay(fake, customerId);
     const card = await fake.saveCard({ customerId, sourceId: paid.paymentId ?? "no payment", idempotencyKey: "card-1" });
     expect(fake.cards).toEqual([card]);
-    expect((await pay(fake, customerId, { sourceId: card.id, idempotencyKey: "charge-2", customerInitiated: false })).outcome).toBe("paid");
+    expect((await pay(fake, customerId, { sourceId: card.id, idempotencyKey: "charge-2", customerInitiated: false, orderKey: "order-2" })).outcome).toBe("paid");
   });
 
   it("AC16: saveCard from an unknown source, a declined payment's, or a card-on-file payment's id rejects with NOT_FOUND and saves nothing", async () => {
@@ -462,7 +472,7 @@ describe("issue 254 — FakePayments charges a token, and saves a card from its 
     const customerId = customerOf(fake);
     const onFile = await pay(fake, customerId, { sourceId: SQUARE_SANDBOX_VALUES.cardOnFileOk, customerInitiated: false });
     fake.declineCard("cnon:declines", "GENERIC_DECLINE");
-    const declined = await pay(fake, customerId, { sourceId: "cnon:declines", idempotencyKey: "charge-2" });
+    const declined = await pay(fake, customerId, { sourceId: "cnon:declines", idempotencyKey: "charge-2", orderKey: "order-2" });
     expect([onFile.outcome, declined.outcome]).toEqual(["paid", "declined"]);
     for (const [at, sourceId] of ["not-a-source", "PAYMENT_404", onFile.paymentId ?? "no payment", declined.paymentId ?? "no payment"].entries()) {
       const error = await rejectionOf(fake.saveCard({ customerId, sourceId, idempotencyKey: `card-${at}` }));
@@ -470,5 +480,19 @@ describe("issue 254 — FakePayments charges a token, and saves a card from its 
       expect(error).toMatchObject({ code: "NOT_FOUND" });
     }
     expect(fake.cards).toEqual([]);
+  });
+});
+
+// Issue 297: the fake keeps Square's orders, one per order key, open or paid. A repeated order key returns the first order
+// whatever its line, as Square's did in the sandbox trial. The rest of what the fake does with orders is the contract's.
+describe("issue 297 — FakePayments keeps orders", () => {
+  it("AC6: a payment under a new key against an order key whose order is paid, with another line, rejects with OrderAlreadyPaidError and records no charge", async () => {
+    const fake = new FakePayments();
+    const { customerId, cardId } = await customerWithCard(fake);
+    const row = { customerId, sourceId: cardId, amountCents: 5000, referenceId: "ledger-1", customerInitiated: false, orderKey: "order-1" };
+    expect((await fake.charge({ ...row, idempotencyKey: "ledger-1:1", line: LINE })).outcome).toBe("paid");
+    const error = await rejectionOf(fake.charge({ ...row, idempotencyKey: "ledger-1:2", line: { ...LINE, variation: "3–4 people · Vegan" } }));
+    expect(error).toBeInstanceOf(OrderAlreadyPaidError);
+    expect(fake.charges).toHaveLength(1);
   });
 });

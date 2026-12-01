@@ -176,6 +176,35 @@ export function runSignupContract(
       });
     });
 
+    // Issue 297, AC2: a pending signup's reads carry its picks for its row's week, named, in option-type order, for the
+    // first charge's Square line. The edges of "in effect for a week" are findOptionsForWeek's
+    // (src/adapters/week-credit-contract.ts); each read here takes one case.
+    describe("AC2 (issue 297) — the picks on a pending signup", () => {
+      /** The picks at `size` and `menu`, named, in option-type order. */
+      const named = (size: number, menu: number): { typeName: string; optionName: string }[] => {
+        const [sizes, menus] = product.optionTypes;
+        return [
+          { typeName: sizes?.name ?? "no size type", optionName: sizes?.options[size]?.name ?? "no such size" },
+          { typeName: menus?.name ?? "no menu type", optionName: menus?.options[menu]?.name ?? "no such menu" },
+        ];
+      };
+
+      it("AC2: savePendingSignup gives back its row with the picks named, in option-type order, whatever order the choices came in", async () => {
+        const [sizes, menus] = product.optionTypes;
+        const choices = {
+          [menus?.id ?? "no menu type"]: menus?.options[1]?.id ?? "no such menu",
+          [sizes?.id ?? "no size type"]: sizes?.options[1]?.id ?? "no such size",
+        };
+        expect((await saved({ choices, firstChargeCents: 8000, weeklyCents: 8000 })).options).toEqual(named(1, 1));
+      });
+
+      it("AC2: findPendingSignup gives its row the picks in effect for the row's week, not a set that starts later", async () => {
+        const signup = await saved({ choices: picks(0, 0) });
+        expect(await repo.switchPicks(signup.subscriptionId, picks(1, 1), "2027-01-24", 8000)).toBe("switched");
+        expect((await pending())?.options).toEqual(named(0, 0));
+      });
+    });
+
     describe("AC8 — confirming", () => {
       it('AC8: confirmSignupRows returns "confirmed", then "already"', async () => {
         const signup = await saved();

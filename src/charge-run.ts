@@ -1,5 +1,6 @@
 import { renderEmail } from "./email-templates.js";
 import {
+  chargeLine,
   logStepFailure,
   recordDecline,
   recordOutcomeUnknown,
@@ -16,7 +17,7 @@ import type { Member } from "./members.js";
 import type { EmailPort } from "./ports/email.js";
 import { PaymentsError, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, AuditEventDetail, PendingCharge, Repository } from "./ports/repository.js";
-import { requireSupperClub } from "./products.js";
+import { requireSupperClub, type ProductWithOptions } from "./products.js";
 import { deliverSignupConfirmation } from "./signup-email.js";
 
 /**
@@ -105,7 +106,7 @@ async function chargeRunBody(deps: ChargeRunDeps): Promise<ChargeRunReport> {
   }
   for (const row of await repo.listPendingCharges(product.id)) {
     try {
-      await settle(deps, product.id, row, report);
+      await settle(deps, product, row, report);
     } catch (error) {
       logFailure("row", error);
     }
@@ -125,8 +126,9 @@ function logFailure(step: string, error: unknown): void {
  * confirmed, a found payment of a card the member entered saving its card as the member's own charge would; a decline is recorded; anything else
  * leaves the row `pending` and records that the outcome is unknown.
  */
-async function settle(deps: ChargeRunDeps, productId: string, row: PendingCharge, report: ChargeRunReport): Promise<void> {
+async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: PendingCharge, report: ChargeRunReport): Promise<void> {
   const { repo, payments, clock } = deps;
+  const productId = product.id;
   const stranded = row.subscriptionStatus === "pending";
   try {
     let paymentId: string;
@@ -153,7 +155,7 @@ async function settle(deps: ChargeRunDeps, productId: string, row: PendingCharge
       await declineAndEmail(deps, productId, row, "NO_CARD", report);
       return;
     } else {
-      const result = await sendCharge(payments, { row, sourceId: row.cardId, customerId: row.customerId, customerInitiated: false });
+      const result = await sendCharge(payments, { row, line: chargeLine(product.name, row), sourceId: row.cardId, customerId: row.customerId, customerInitiated: false });
       if (result.outcome === "declined") {
         await declineAndEmail(deps, productId, row, result.code, report);
         return;

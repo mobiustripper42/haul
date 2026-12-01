@@ -1,8 +1,10 @@
 import {
   checkPaymentsInput,
   IdempotencyKeyReusedError,
+  OrderAlreadyPaidError,
   PaymentsError,
   type Card,
+  type ChargeLine,
   type ChargeResult,
   type Customer,
   type PaymentsPort,
@@ -18,6 +20,8 @@ export type FakeCharge = {
   idempotencyKey: string;
   referenceId: string | undefined;
   customerInitiated: boolean;
+  line: ChargeLine;
+  orderKey: string;
   result: ChargeResult;
 };
 
@@ -37,6 +41,8 @@ export class FakePayments implements PaymentsPort {
   private readonly cardList: { customerId: string; card: Card }[] = [];
   private readonly chargeList: FakeCharge[] = [];
   private readonly declined = new Map<string, string>();
+  /** Issue 297: Square's orders, one per order key, open until a payment against one is paid. */
+  private readonly orders = new Map<string, { state: "OPEN" | "COMPLETED" }>();
   private readonly seen = new Map<string, { fingerprint: string; result: unknown }>();
   private nextFailure: Error | undefined;
   private sequence = 0;
@@ -133,12 +139,22 @@ export class FakePayments implements PaymentsPort {
     idempotencyKey: string;
     referenceId?: string;
     customerInitiated: boolean;
+    line: ChargeLine;
+    orderKey: string;
   }): Promise<ChargeResult> {
     this.begin("charge", input);
-    const { customerId, sourceId, amountCents, idempotencyKey, referenceId, customerInitiated } = input;
-    return this.idempotent("charge", idempotencyKey, { customerId, sourceId, amountCents, referenceId, customerInitiated }, () => {
+    const { customerId, sourceId, amountCents, idempotencyKey, referenceId, customerInitiated, line, orderKey } = input;
+    // The same payment key is replayed before its order is looked at, as Square returns the first payment.
+    return this.idempotent("charge", idempotencyKey, { customerId, sourceId, amountCents, referenceId, customerInitiated, orderKey }, () => {
+      // A repeated order key returns the first order, whatever its line.
+      const order = this.orders.get(orderKey) ?? { state: "OPEN" as const };
+      this.orders.set(orderKey, order);
+      if (order.state === "COMPLETED") {
+        throw new OrderAlreadyPaidError({ status: 400, category: "INVALID_REQUEST_ERROR", code: "BAD_REQUEST", detail: "The order is already paid." });
+      }
       const result = this.chargeResult(customerId, sourceId);
-      this.chargeList.push({ customerId, sourceId, amountCents, idempotencyKey, referenceId, customerInitiated, result });
+      if (result.outcome === "paid") order.state = "COMPLETED";
+      this.chargeList.push({ customerId, sourceId, amountCents, idempotencyKey, referenceId, customerInitiated, line, orderKey, result });
       return result;
     });
   }

@@ -265,6 +265,7 @@ export class InMemoryRepository implements Repository {
       pickupDate: ledger.pickupDate,
       createdAt: new Date(subscription.createdAt),
       optionIds: Object.values(this.newestSet(subscription)?.optionIds ?? {}),
+      options: this.optionsInEffect(subscription, ledger.pickupDate),
     };
   }
 
@@ -769,6 +770,7 @@ export class InMemoryRepository implements Repository {
           createdAt: new Date(subscription.createdAt),
           closed: changed?.closedAt != null,
           lastPickupDay: pickupWeek(row.pickupDate, changed).lastDay,
+          options: this.optionsInEffect(subscription, row.pickupDate),
         };
       });
   }
@@ -1260,6 +1262,11 @@ export class InMemoryRepository implements Repository {
   /** The newest set: the one with the latest `fromWeek`, whatever week it starts from. */
   private newestSet(subscription: StoredSubscription): StoredSet | undefined {
     return [...subscription.sets].sort((a, b) => b.fromWeek.localeCompare(a.fromWeek))[0];
+  }
+
+  /** Issue 297: the picks of the set in effect for `weekOf`, named, in option-type position order; none when no set starts on or before it. */
+  private optionsInEffect(subscription: StoredSubscription, weekOf: string): Subscriber["options"] {
+    return this.optionsNamed(subscription, this.setInEffect(subscription.id, weekOf)?.optionIds ?? {});
   }
 
   /** The options of a set, named, in option-type position order. */

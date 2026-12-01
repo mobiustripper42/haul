@@ -81,6 +81,8 @@ export type PendingSignup = {
   pickupDate: string;
   createdAt: Date;
   optionIds: string[];
+  /** Issue 297: the picks in effect for `pickupDate`, named, in option-type order: the charge's Square line. */
+  options: { typeName: string; optionName: string }[];
 };
 
 /** `savePendingSignup` refuses a save: the member already holds the box, or a card is bound to the pending row. */
@@ -224,6 +226,8 @@ export type PendingCharge = {
   createdAt: Date;
   closed: boolean;
   lastPickupDay: string;
+  /** Issue 297: the picks in effect for `pickupDate`, named, in option-type order: the charge's Square line. */
+  options: { typeName: string; optionName: string }[];
 };
 
 /**

@@ -13,6 +13,7 @@ import { runCharges } from "./charge-run.js";
 import { sha256Key } from "./customer-match.js";
 import { renderEmail } from "./email-templates.js";
 import { createTranslator } from "./i18n.js";
+import { chargeLine, orderKey } from "./ledger-charge.js";
 import type { Member } from "./members.js";
 import { formatUsdWhole } from "./money.js";
 import { clevelandDate, formatPickupDate, pickupWeek, weekTitle, type PickupWeek } from "./pickup-week.js";
@@ -100,6 +101,19 @@ async function subscriber() {
   if (!member) throw new Error("the member just saved is gone");
   return { member, customerId, subscriptionId: signup.subscriptionId };
 }
+
+/** Issue 297: Ada's picks, the first option of each type, named, in option-type order. */
+const ADA_PICKS = [
+  { typeName: "How many people?", optionName: "2 people" },
+  { typeName: "Which menu?", optionName: "Standard" },
+];
+
+/** Issue 297: what Ada's row's charge carries besides the payment: the line chargeLine gives the row, and the key orderKey gives for it. */
+const sentFor = (row: { ledgerId: string; amountCents: number; pickupDate: string }) => {
+  const named = { ...row, options: ADA_PICKS };
+  const line = chargeLine(product.name, named);
+  return { line, orderKey: orderKey(named, line) };
+};
 
 /** A declined row for `week`, as a charge run's decline leaves it: attempt 1. Its id. */
 const declined = (week: string = JAN_17, cents = 5000): Promise<string> => repo.addLedgerRow(ada.subscriptionId, week, "declined", cents);
@@ -231,7 +245,16 @@ describe("AC5 — the claim, then the charge", () => {
     await update();
     expect(atCharge).toEqual([OLD_ON_FILE, [], [[jan17, 2]], [[jan17, 2, PAID_AT]]]);
     expect(payments.charges).toEqual([
-      { customerId: ada.customerId, sourceId: SOURCE, amountCents: 8000, idempotencyKey: `${jan17}:2`, referenceId: jan17, customerInitiated: true, result: { outcome: "paid", paymentId: expect.any(String) } },
+      {
+        customerId: ada.customerId,
+        sourceId: SOURCE,
+        amountCents: 8000,
+        idempotencyKey: `${jan17}:2`,
+        referenceId: jan17,
+        customerInitiated: true,
+        ...sentFor({ ledgerId: jan17, amountCents: 8000, pickupDate: JAN_17 }),
+        result: { outcome: "paid", paymentId: expect.any(String) },
+      },
     ]);
   });
 });
@@ -351,7 +374,16 @@ describe("AC9 — saving again while the charge is out", () => {
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(lookup.mock.invocationCallOrder[0]).toBeLessThan(charge.mock.invocationCallOrder[0] ?? 0);
     expect(payments.charges).toEqual([
-      { customerId: ada.customerId, sourceId: OTHER_SOURCE, amountCents: 5000, idempotencyKey: `${jan17}:2`, referenceId: jan17, customerInitiated: true, result: { outcome: "paid", paymentId: expect.any(String) } },
+      {
+        customerId: ada.customerId,
+        sourceId: OTHER_SOURCE,
+        amountCents: 5000,
+        idempotencyKey: `${jan17}:2`,
+        referenceId: jan17,
+        customerInitiated: true,
+        ...sentFor({ ledgerId: jan17, amountCents: 5000, pickupDate: JAN_17 }),
+        result: { outcome: "paid", paymentId: expect.any(String) },
+      },
     ]);
     expect(await paidWeeks()).toEqual([
       [FIRST, 5000],
@@ -833,5 +865,18 @@ describe("AC23 (issue 254) — a declined week is never charged twice", () => {
     expect(charge).not.toHaveBeenCalled();
     expect(taken()).toEqual([[SOURCE, "2", "paid"]]);
     await paidOnce();
+  });
+});
+
+// Issue 297: the card update's charge reaches Square as an order whose line names the product, the picks and the week.
+// The line's parts are chargeLine's (src/ledger-charge.test.ts), and the claimed row's picks the repository's
+// (src/adapters/charge-run-contract.ts): here the charge the fake records carries them.
+describe("AC3 (issue 297) — the card update's charge names what it pays for", () => {
+  it("AC3: the declined week's charge carries the line chargeLine gives its row, its own week's, and the key orderKey gives for it", async () => {
+    const jan17 = await declined(JAN_17, 8000);
+    expect(await update()).toEqual({ outcome: "paid", ledgerId: jan17 });
+    const row = { ledgerId: jan17, amountCents: 8000, pickupDate: JAN_17, options: ADA_PICKS };
+    const line = chargeLine("Supper Club", row);
+    expect(payments.charges).toMatchObject([{ line, orderKey: orderKey(row, line) }]);
   });
 });

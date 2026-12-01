@@ -19,11 +19,21 @@
  */
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { IdempotencyKeyReusedError, PaymentsError, type Customer, type PaymentsPort } from "../ports/payments.js";
+import {
+  IdempotencyKeyReusedError,
+  isRefusedCharge,
+  OrderAlreadyPaidError,
+  PaymentsError,
+  type ChargeLine,
+  type Customer,
+  type PaymentsPort,
+} from "../ports/payments.js";
 import { SQUARE_SANDBOX_VALUES } from "./square-payments.js";
 
 const freshEmail = (): string => `haul-sandbox-${randomUUID()}@example.com`;
 const freshKey = (): string => randomUUID();
+/** Issue 297: the line every contract charge's order carries; each charge names its own order key. */
+const LINE: ChargeLine = { name: "Contract box", variation: "2 people · Standard", note: "Week of January 17" };
 
 /** What a promise rejected with; a resolution comes back as an Error saying so, which fails any instanceof check. */
 export async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
@@ -160,7 +170,7 @@ export function runPaymentsContract(
     it("AC6: charge of 5000 cents on the card saveCard saved resolves to { outcome: \"paid\", paymentId }", { timeout }, async () => {
       const payments = await make();
       const { customerId, cardId } = await customerWithCard(payments);
-      const result = await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: false });
+      const result = await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: false, line: LINE, orderKey: freshKey() });
       expect(result).toEqual({ outcome: "paid", paymentId: expect.any(String) });
       expect(result.paymentId).not.toBe("");
     });
@@ -177,6 +187,8 @@ export function runPaymentsContract(
           amountCents: 5000,
           idempotencyKey: freshKey(),
           customerInitiated: false,
+          line: LINE,
+          orderKey: freshKey(),
         });
         expect(result.outcome).toBe("declined");
         const code = result.outcome === "declined" ? result.code : undefined;
@@ -188,7 +200,7 @@ export function runPaymentsContract(
     it("AC8: charge retried with the same idempotencyKey and input resolves to the same paymentId", { timeout }, async () => {
       const payments = await make();
       const { customerId, cardId } = await customerWithCard(payments);
-      const input = { customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: false };
+      const input = { customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: false, line: LINE, orderKey: freshKey() };
       const first = await payments.charge({ ...input });
       const second = await payments.charge({ ...input });
       expect(first.outcome).toBe("paid");
@@ -203,8 +215,11 @@ export function runPaymentsContract(
         const payments = await make();
         const { customerId, cardId } = await customerWithCard(payments);
         const idempotencyKey = freshKey();
-        await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey, customerInitiated: false });
-        const error = await rejectionOf(payments.charge({ customerId, sourceId: cardId, amountCents: 5100, idempotencyKey, customerInitiated: false }));
+        await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey, customerInitiated: false, line: LINE, orderKey: freshKey() });
+        // Issue 297: a changed amount is a changed row, so the second send carries its own order key (its AC5).
+        const error = await rejectionOf(
+          payments.charge({ customerId, sourceId: cardId, amountCents: 5100, idempotencyKey, customerInitiated: false, line: LINE, orderKey: freshKey() }),
+        );
         expect(error).toBeInstanceOf(IdempotencyKeyReusedError);
       },
     );
@@ -246,7 +261,7 @@ export function runPaymentsContract(
       const payments = await make();
       const { customerId, cardId } = await customerWithCard(payments);
       const referenceId = randomUUID();
-      const paid = await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), referenceId, customerInitiated: false });
+      const paid = await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), referenceId, customerInitiated: false, line: LINE, orderKey: freshKey() });
       expect(paid.outcome).toBe("paid");
       expect(await paymentUntilFound(payments, referenceId)).toEqual({ paymentId: paid.paymentId, amountCents: 5000 });
     });
@@ -254,7 +269,7 @@ export function runPaymentsContract(
     it("AC10 (issue 56): findPaymentByReference returns null for a referenceId no payment has", { timeout }, async () => {
       const payments = await make();
       const { customerId, cardId } = await customerWithCard(payments);
-      await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), referenceId: randomUUID(), customerInitiated: false });
+      await payments.charge({ customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: freshKey(), referenceId: randomUUID(), customerInitiated: false, line: LINE, orderKey: freshKey() });
       const since = new Date(Date.now() - 5 * 60_000);
       expect(await payments.findPaymentByReference({ referenceId: randomUUID(), since })).toBeNull();
     });
@@ -270,6 +285,8 @@ export function runPaymentsContract(
         idempotencyKey: freshKey(),
         referenceId,
         customerInitiated: false,
+        line: LINE,
+        orderKey: freshKey(),
       });
       expect(declined.outcome).toBe("declined");
       const since = new Date(Date.now() - 5 * 60_000);
@@ -280,7 +297,7 @@ export function runPaymentsContract(
       const payments = await make();
       const { customerId, cardId } = await customerWithCard(payments);
       const referenceId = randomUUID();
-      const input = { customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: `${referenceId}:1`, referenceId, customerInitiated: false };
+      const input = { customerId, sourceId: cardId, amountCents: 5000, idempotencyKey: `${referenceId}:1`, referenceId, customerInitiated: false, line: LINE, orderKey: freshKey() };
       const first = await payments.charge({ ...input });
       const second = await payments.charge({ ...input });
       expect(second).toEqual(first);
@@ -290,7 +307,7 @@ export function runPaymentsContract(
     // Issue 254: the member-present order: the token charged, then the card saved from the payment.
     const memberPays = async (payments: PaymentsPort, sourceId: string) => {
       const customer = await payments.createCustomer({ email: freshEmail(), idempotencyKey: freshKey() });
-      const result = await payments.charge({ customerId: customer.id, sourceId, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: true });
+      const result = await payments.charge({ customerId: customer.id, sourceId, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: true, line: LINE, orderKey: freshKey() });
       return { customerId: customer.id, result };
     };
 
@@ -311,7 +328,7 @@ export function runPaymentsContract(
       const card = await payments.saveCard({ customerId, sourceId: result.paymentId ?? "no payment", idempotencyKey: freshKey() });
       expect(card.id).not.toBe("");
       expect(card.last4).toMatch(/^\d{4}$/);
-      const later = await payments.charge({ customerId, sourceId: card.id, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: false });
+      const later = await payments.charge({ customerId, sourceId: card.id, amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: false, line: LINE, orderKey: freshKey() });
       expect(later.outcome).toBe("paid");
     });
 
@@ -319,11 +336,39 @@ export function runPaymentsContract(
       const payments = await make();
       const customer = await payments.createCustomer({ email: freshEmail(), idempotencyKey: freshKey() });
       const error = await rejectionOf(
-        payments.charge({ customerId: customer.id, sourceId: "ccof:never-saved", amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: true }),
+        payments.charge({ customerId: customer.id, sourceId: "ccof:never-saved", amountCents: 5000, idempotencyKey: freshKey(), customerInitiated: true, line: LINE, orderKey: freshKey() }),
       );
       expect(error).toBeInstanceOf(PaymentsError);
       expect((error as PaymentsError).code).toBe("NOT_FOUND");
     });
+
+    // Issue 297: every charge is a payment against an order made under the order key, one order per key.
+    it(
+      "AC6 (issue 297): a charge under a new payment key against an order an earlier payment completed rejects with OrderAlreadyPaidError, which isRefusedCharge is false for",
+      { timeout },
+      async () => {
+        const payments = await make();
+        const { customerId, cardId } = await customerWithCard(payments);
+        const row = { customerId, sourceId: cardId, amountCents: 5000, customerInitiated: false, line: LINE, orderKey: freshKey() };
+        expect((await payments.charge({ ...row, idempotencyKey: freshKey() })).outcome).toBe("paid");
+        const error = await rejectionOf(payments.charge({ ...row, idempotencyKey: freshKey() }));
+        expect(error).toBeInstanceOf(OrderAlreadyPaidError);
+        expect(isRefusedCharge(error)).toBe(false);
+      },
+    );
+
+    it(
+      "AC7 (issue 297): a payment declined against its order resolves declined with a non-empty code, and the order is left for the next attempt to pay",
+      { timeout },
+      async () => {
+        const payments = await make();
+        const { customerId, cardId } = await customerWithCard(payments);
+        const row = { customerId, amountCents: 5000, customerInitiated: false, line: LINE, orderKey: freshKey() };
+        const declined = await payments.charge({ ...row, sourceId: SQUARE_SANDBOX_VALUES.cardOnFileDeclined, idempotencyKey: freshKey() });
+        expect(declined).toMatchObject({ outcome: "declined", code: expect.stringMatching(/./) });
+        expect((await payments.charge({ ...row, sourceId: cardId, idempotencyKey: freshKey() })).outcome).toBe("paid");
+      },
+    );
   });
 }
 
@@ -344,6 +389,8 @@ export const VALID_PAYMENTS_INPUTS = {
     amountCents: 5000,
     idempotencyKey: "key-1",
     customerInitiated: false,
+    line: { name: "Supper Club", variation: "2 people · Standard", note: "Week of January 17" },
+    orderKey: "order-key-1",
   },
 } satisfies Record<PaymentsMethod, object>;
 
@@ -402,4 +449,10 @@ export const PAYMENTS_INPUT_BREACHES: InputBreach[] = [
   breach("charge", "amountCents", "amount_money", "amountCents 1.5", { amountCents: 1.5 }),
   breach("charge", "amountCents", "amount_money", "amountCents NaN", { amountCents: Number.NaN }),
   breach("charge", "amountCents", "amount_money", "amountCents Infinity", { amountCents: Number.POSITIVE_INFINITY }),
+
+  // Issue 297, AC1: the order's line and key are checked as the payment's fields are.
+  breach("charge", "line.name", "line_items", "an empty line.name (issue 297)", { line: { ...VALID_PAYMENTS_INPUTS.charge.line, name: "" } }),
+  breach("charge", "line.variation", "variation_name", "an empty line.variation (issue 297)", { line: { ...VALID_PAYMENTS_INPUTS.charge.line, variation: "" } }),
+  breach("charge", "line.note", "line_items", "an empty line.note (issue 297)", { line: { ...VALID_PAYMENTS_INPUTS.charge.line, note: "" } }),
+  breach("charge", "orderKey", "idempotency_key", "an empty orderKey (issue 297)", { orderKey: "" }),
 ];
