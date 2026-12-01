@@ -30,4 +30,8 @@ back after a refused payment and answers `OrderAlreadyPaidError`, which is never
 the week's payment exists, and the charge run's lookup finds it. Unpaid orders stay open at
 Square on purpose (`docs/RUNBOOK.md`, Gotchas).
 
+How long Square keeps an order's key was not looked up: the sandbox trials repeated a key
+within minutes. Past that, an unchanged row gets a new order, and the charge run's lookup is
+the guard, as it was before.
+
 Honors DEC-004, DEC-010 and DEC-053.
