@@ -16,13 +16,13 @@ Roles:
 
 ## Stack
 
-- **Web** — Next.js (App Router), one app with member and admin route groups
+- **Web** — Next.js (App Router), one app: the admin's pages are under `app/admin`, the member's are plain segments beside it
 - **Domain core** — framework-free TypeScript, consumed by Next (muster's pattern)
 - **Database** — Postgres: local in dev, Crunchy Bridge in production
 - **Hosting/target** — Vercel behind Cloudflare's proxy, at `members.ohiocityfarm.com`
 - **Payments** — Square only (Web Payments SDK, Customers, Cards, Payments)
 - **Email** — Resend, behind a port
-- **Env** — `env.example` names every variable the app reads, and the two only `npm run test:square` reads; git ignores every `.env*` file
+- **Env** — `env.example` names every variable the app reads, and the two only `npm run test:square` and `npm run square:seed` read; git ignores every `.env*` file
 - **Testing** — Vitest (DEC-011); Playwright for browser e2e, CI only (DEC-023)
 - **Bundler** — webpack, not Turbopack (DEC-012)
 - **Styling** — Tailwind v4 through PostCSS; its theme is rebuilt from `design/design-system/tokens.json`, and fonts are vendored in `app/fonts/` (DEC-020)
@@ -45,11 +45,11 @@ npm run build                # next build --webpack
 npm run typecheck            # the core, under tsconfig.core.json
 npm run typecheck:app        # the app, under tsconfig.json
 npm run typecheck:db         # the db/ scripts, under the core's compiler options (tsconfig.db.json)
-npm run lint                 # app/, src/, db/, the project's tests and configs — not jig's scripts/
+npm run lint                 # app/, components/, src/, db/, e2e/, the project's tests and configs — not jig's scripts/
 npm run test                 # vitest run; add a path to run one file. The Postgres suites skip without a database
 npm run test:square          # the payments contract against Square's real sandbox (src/adapters/square-payments.sandbox.ts). By hand, never in verify or CI: needs the network and SQUARE_SANDBOX_ACCESS_TOKEN and SQUARE_SANDBOX_LOCATION_ID in .env.local; deletes the customers it creates, and leaves cards and payments in the sandbox account
 npm run square:seed          # makes the Square sandbox customers task 1.4's by-hand checks need (db/square-sandbox-customers.ts). By hand, never in verify or CI: needs the network and the sandbox variables in .env.local, and leaves customers in the sandbox account
-npm run charge-run [-- --now <ISO instant>] [url]   # fires the charge run once on haul_dev (or the URL given), prints its report and each email; Square when configured, else a fake. By hand, never in verify or CI; the cron route is task 2.3 (db/charge-run.ts)
+npm run charge-run [-- --now <ISO instant>] [url]   # fires the charge run once on haul_dev (or the URL given), prints its report and each email; Square when configured, else a fake. By hand, never in verify or CI; the cron route that fires it on a schedule is app/api/charge-run/route.ts (db/charge-run.ts)
 npm run menu-run [-- --now <ISO instant>] [url]     # fires the menu run once on haul_dev (or the URL given), prints its report and each email, a fake printing to the console; needs MENU_EMAIL_WEEKDAY in .env.local. By hand, never in verify or CI (db/menu-run.ts)
 npm run test:e2e             # playwright test: desktop and mobile on a next dev server on port 4100, over haul_test_e2e. Needs `npm run db:up`; not in verify
 
@@ -63,6 +63,7 @@ npm run db:seed:supper-club    # the Supper Club's product, option types and opt
 npm run db:seed:supper-club -- <url> --production   # production's configuration, written once: refuses unless products is empty (db/seed.ts)
 npm run db:comp <email>        # a real, never-charged Supper Club subscription for an existing member (they sign in once first): no card, the first week paid at 0 cents; local only (db/comp.ts)
 npm run db:comp -- <email> <url> --production   # the same on production, behind the URL and --production, as db:seed supper-club
+npm run db:declined-card [email] [url]   # sets one active subscription's card to the one Square's sandbox and the fake both decline, so the next charge run declines it; for the lock's recipe. By hand, local only, re-runnable (db/declined-card.ts)
 npm run db:seed:week-lists     # the weekly lists' by-hand week: the twelve subscribers' meals, a week credit, a decline and a skip, for the default week and the one before it (runs the subscribers seed first)
 npm run db:reset:dev           # empty every table in haul_dev but the migration ledger
 npm run db:rebuild:dev         # drop and recreate haul_dev (or the URL given) empty, apply every migration; local only, does not seed
@@ -70,6 +71,12 @@ npm run db:rebuild:dev         # drop and recreate haul_dev (or the URL given) e
 # Decision records
 npm run gen:decisions        # regenerate docs/DECISIONS.md after adding a record
 npm run check:decisions
+
+# Dictionary
+npm run gen:dictionary       # regenerate docs/DICTIONARY.md after editing docs/dictionary.yml
+npm run check:dictionary
+
+# Every check:* script runs in `npm run verify`; the `verify` script in package.json is the list
 ```
 
 ## Additional Docs
@@ -82,6 +89,7 @@ npm run check:decisions
 | `docs/DEV_REFERENCE.md` | Deploy + review reference |
 | `docs/RUNBOOK.md` | Production: how it was stood up, the two database users, the January cutover |
 | `docs/FUTURE_IDEAS.md` | Ideas caught but not planned |
+| `docs/DICTIONARY.md` | One name per concept. Generated from `docs/dictionary.yml` by `npm run gen:dictionary`; never edited by hand |
 | `docs/sources/` | The requirements, Lenny's answers and the market scan, verbatim |
 
 ## Workflow Mechanisms
@@ -97,7 +105,7 @@ npm run check:decisions
 |---|---|
 | Every screen is two designs, desktop and mobile, both first class | A competent default builds responsive-from-mobile and calls desktop done. Here a new screen is not specced until both designs are named, and a change says where it goes at both widths; tablet uses mobile |
 | Configuration is edited with SQL and seeds | A default builds admin CRUD for every table. Here an admin screen exists only where the farm must act without the developer (DEC-007) |
-| Refunds and store credit are manual in Square | A default payment flow includes refunds. Here the app builds neither, and a week closed after its cutoff is a week credit, not a refund (DEC-005; `docs/SPEC.md` §7.3) |
+| Refunds and store credit are manual in Square | A default payment flow includes refunds. Here the app builds neither, and a week closed after its cutoff is a week credit, not a refund (DEC-033; `docs/SPEC.md` §7.3) |
 | Every UI string goes through translation files | A default hard-codes English and translates later. Here a bare string fails lint from task 0.4 on |
 | A pull request's "Verify by hand" setup is the dev server | The only written recipe for reaching a screen is `@ui-reviewer`'s (`.claude/ui-context.md` § Reaching a screen: port 4100, the e2e database, an env-variable line), so a default copies it into the plan for Eric (pull request #152). His setup is `npm run db:up`, `npm run db:migrate`, the seeds the task needs, `npm run dev` on port 4000 — no URLs, no env line, no port 4100 |
 | "Verify by hand" means Eric is the admin and the member, in the app, end to end | A default verifies with a seed, a report and a test, and calls it checked. Here a seed makes only the state nobody would click to make: configuration, a calendar, filler members. Everything the task is about, Eric makes with his fingers the way the admin or the member would, through the app's own screens, including any real charge through the sandbox. Then he checks the result where the admin and the member would see it: the app's pages, the emails, and the provider's own records. A step the admin or the member could not see is not a verify-by-hand step. A seed re-run must leave a sandbox customer and card on file standing — only `db:reset:dev` clears them |
@@ -114,8 +122,25 @@ The first money paths, from task 1.2 (the Square port):
 - `src/pickup-week.ts`
 - `src/charge-run.ts`
 - `src/ledger-charge.ts`
+- `src/update-card.ts`
+- `src/products.ts`
+- `src/email-change.ts`
+- `app/api/charge-run/route.ts`
+- `app/api/cron-auth.ts`
+- `app/supper-club/actions.ts`
+- `app/account/card/actions.ts`
+- `app/services.ts`
+- `src/adapters/postgres-repository.ts`, when the diff touches `enrolWeek`, `confirmSignupRows`, `markChargeSent` or `abandonCharge`
 
-Task 1.4 (the signup charge) added `src/signup.ts` and `src/pickup-week.ts`. Task 2.2 (the charge run) added `src/charge-run.ts` and `src/ledger-charge.ts`.
+Task 1.4 (the signup charge) added `src/signup.ts` and `src/pickup-week.ts`. Task 2.2 (the charge run) added `src/charge-run.ts` and `src/ledger-charge.ts`. The Phase 1 retro's review (issue 301) added the nine after `src/ledger-charge.ts`: the card update's charge, the price a signup charges, the Square customer's email, the cron entry and its bearer check, the two actions that start a charge, the choice between Square and the fake, and the four ledger writes. The repository row is those four only, because the whole file changes in most data tasks.
+
+## Never silently
+
+Read at the spec walk's Rarity, risk and burden stop (`.claude/skills/build-task/task-spec.md`). The few things in this project that must never fail unnoticed, each with the fallback that catches it. A case one of these covers takes that fallback without debate, before rarity or burden is weighed. Keep it to a few lines: a long list is a list nobody applies.
+
+One line each: `<what must never fail unnoticed>` → `<who or what catches it, and where that's written down>`.
+
+- **Money in: a payment Square took means a subscription exists, or an admin knows** → the charge run looks the payment up at Square on its next firing and confirms the row (`settle` in `src/charge-run.ts`). The run handles the Supper Club only (`requireSupperClub`), so no other product's payment is caught this way. One it cannot confirm is written to `audit_log` as `charge_outcome_unknown` (`recordOutcomeUnknown` in `src/ledger-charge.ts`). Telling the admins is issue 296; that task rewrites this line when it ships, and until then nobody is told (Eric, 2026-11-30)
 
 ## Migration Protocol (project)
 
@@ -135,7 +160,7 @@ merged migration is fixed by the next file.
 - **Time** — cutoffs and pickup windows are computed in America/New_York
 - **Ports** — every outside service sits behind a port with a permanent fake adapter; the fake is the test substrate
 - **Audit** — every table not on `AUDIT_EXEMPT` in `db/schema-check.ts` carries the audit trigger; a test enforces it (DEC-019)
-- **UI components** — every look a screen uses is one component in `components/ui/` (`ls components/ui/*.tsx`); a button's kind is a TypeScript prop, not a class; lint fails a raw `<button>`, `<input>`, `<label>`, `<h1>`–`<h6>` or `<main>`, and a component's class in a class string, outside that folder (DEC-024)
+- **UI components** — every look a screen uses is one component in `components/ui/` (`ls components/ui/*.tsx`); a button's kind is a TypeScript prop, not a class; lint fails a raw `<a>`, `<button>`, `<input>`, `<label>`, `<h1>`–`<h6>` or `<main>`, and a component's class in a class string, outside that folder (DEC-024; DEC-050 for `<a>`)
 - **UI classes** — token utilities only, from `app/globals.css`; lint fails a raw value, a `style` prop, a low-contrast text colour and a gold fill outside `btn-primary` (DEC-020)
 - **UI strings** — in `src/messages/`, rendered with `t()` from `getTranslator()` in `app/language.ts`; a bare string in a `.tsx` component fails lint (DEC-015)
 - **User-facing text** — src/messages/en.ts
