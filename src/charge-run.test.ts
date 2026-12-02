@@ -20,7 +20,7 @@ import { formatPickupDate, pickupWeek, upcomingWeeks, weekTitle } from "./pickup
 import { EmailSendError } from "./ports/email.js";
 import { PaymentsError } from "./ports/payments.js";
 import type { Actor, PendingCharge, PendingSignup } from "./ports/repository.js";
-import { priceOfChoices, type ProductWithOptions } from "./products.js";
+import { priceOfChoices, type Billing, type ProductWithOptions } from "./products.js";
 import { errorFields } from "./record-event.js";
 import { deliverSignupConfirmation } from "./signup-email.js";
 
@@ -1484,5 +1484,94 @@ describe("AC3 (issue 297) — the run's charge names what it pays for", () => {
     };
     const line = chargeLine("Supper Club", row);
     expect(payments.charges).toMatchObject([{ amountCents: 8500, line, orderKey: orderKey(row, line) }]);
+  });
+});
+
+// Issue 282: the run resolves a lost charge for every product, not the Supper Club's alone (AC7), and the Supper Club's
+// emails go to a weekly product's row only, by its charge type (AC8). Which rows are listed is the repository's
+// (src/adapters/charge-run-contract.ts); here a second product's lost charge is taken through the run.
+describe("issue 282 — a lost charge on another product", () => {
+  const SHARE_FIRST = "2027-06-06";
+  const SHARE_CENTS = 79500;
+
+  /** A second product beside the Supper Club, charged as `billing`, with one size. */
+  const secondProduct = (billing: Billing): ProductWithOptions =>
+    repo.addProduct({
+      name: "Summer Share",
+      cap: 300,
+      firstPickupDate: SHARE_FIRST,
+      cutoffWeekday: 1,
+      cutoffTime: "24:00:00",
+      billing,
+      lastPickupDate: "2027-10-31",
+      optionTypes: [{ name: "Share size", position: 1, options: [{ name: "Full share", priceCents: SHARE_CENTS, position: 1 }] }],
+    });
+
+  /**
+   * A member with a Square customer and a pending subscription to `on` whose one ledger row's charge is out, as a member's
+   * charge leaves it (DEC-053), and the payment Square took for it under the row's ledger id, for the row's amount.
+   */
+  async function lostCharge(on: ProductWithOptions) {
+    const n = ++members;
+    const emailAddress = `member-${n}@example.com`;
+    const saved = await repo.saveAccount({ email: emailAddress, firstName: `Member${n}`, lastName: "Lovelace", phone: "216-555-0100", language: "en" });
+    const customerId = payments.addCustomer({ email: emailAddress, createdAt: SIGNED_UP_AT, updatedAt: SIGNED_UP_AT }).id;
+    await repo.setMemberSquareCustomer(saved.id, customerId);
+    const [size] = on.optionTypes;
+    const signup = await repo.savePendingSignup({
+      memberId: saved.id,
+      productId: on.id,
+      choices: { [size?.id ?? "no size type"]: size?.options[0]?.id ?? "no such size" },
+      firstChargeCents: SHARE_CENTS,
+      weeklyCents: SHARE_CENTS,
+      pickupDate: SHARE_FIRST,
+      consentText: "I agree to one charge for the season.",
+      consentAt: SIGNED_UP_AT,
+    });
+    expect(await repo.startSignupCharge(signup.subscriptionId, SIGNED_UP_AT)).toEqual({ amountCents: SHARE_CENTS, attempt: 1 });
+    const line = chargeLine(on.name, signup);
+    const taken = await payments.charge({
+      customerId,
+      sourceId: `cnon:card-${n}`,
+      amountCents: SHARE_CENTS,
+      idempotencyKey: `${signup.ledgerId}:1`,
+      referenceId: signup.ledgerId,
+      customerInitiated: true,
+      line,
+      orderKey: orderKey(signup, line),
+    });
+    if (taken.outcome !== "paid") throw new Error("the fake did not take the payment");
+    const member = await repo.findMemberById(saved.id);
+    if (!member) throw new Error("the member just saved is gone");
+    return { member, signup, paymentId: taken.paymentId };
+  }
+
+  it.each(["weekly", "prepaid"] as const)("AC7: a %s product's lost charge is resolved: the row paid with the payment's id, the subscription active, counted in paid", async (billing) => {
+    const share = secondProduct(billing);
+    const { member, signup, paymentId } = await lostCharge(share);
+    const confirm = vi.spyOn(repo, "confirmSignupRows");
+    expect(await run()).toEqual(report({ paid: 1 }));
+    expect(confirm.mock.calls.map(([ledgerId, paid, amountCents]) => [ledgerId, paid, amountCents])).toEqual([[signup.ledgerId, paymentId, SHARE_CENTS]]);
+    expect((await repo.listMemberWeeks(signup.subscriptionId)).paid.map((row) => [row.weekOf, row.amountCents])).toEqual([[SHARE_FIRST, SHARE_CENTS]]);
+    expect(await repo.findActiveSubscription(member.id, share.id)).toEqual({ id: signup.subscriptionId });
+  });
+
+  it("AC8: a prepaid product's row the run confirms gets no email: no signup confirmation and no receipt to its member", async () => {
+    const { member, signup } = await lostCharge(secondProduct("prepaid"));
+    expect(await run()).toEqual(report({ paid: 1 }));
+    expect((await repo.listMemberWeeks(signup.subscriptionId)).paid.map((row) => row.weekOf)).toEqual([SHARE_FIRST]);
+    expect(email.sent.filter((message) => message.to === member.email)).toEqual([]);
+  });
+
+  it("AC8: a weekly product's stranded row the run confirms gets the signup confirmation, built from findSignupConfirmation for that product with the caller's links", async () => {
+    const share = secondProduct("weekly");
+    const { member } = await lostCharge(share);
+    await run();
+    const confirmation = await repo.findSignupConfirmation(member.id, share.id);
+    expect(confirmation).not.toBeNull();
+    const expected = new FakeEmail();
+    if (confirmation) await deliverSignupConfirmation(expected, member, confirmation, ACCOUNT_URL, SITE_URL);
+    expect(expected.sent).toHaveLength(1);
+    expect(email.sent).toEqual(expected.sent);
   });
 });

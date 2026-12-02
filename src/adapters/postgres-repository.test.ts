@@ -73,12 +73,19 @@ describe.skipIf(!up)(`AC9 — Postgres contract in <test db>_repository${skipped
     truncateAll,
   );
 
-  // Issue 149: the week credit contract's seams, as raw SQL. A product is inserted row by row and read back.
+  // Issue 149: the week credit contract's seams, as raw SQL. A product is inserted row by row and read back. Issue 282:
+  // a season field is written only when the input names it, so a product naming none gets the row the table defaults.
   const addProduct = async (input: ProductInput): Promise<ProductWithOptions> => {
+    const season = Object.entries({
+      billing: input.billing,
+      last_pickup_date: input.lastPickupDate,
+      sales_open: input.salesOpen,
+      sales_close: input.salesClose,
+    }).filter(([, value]) => value !== undefined);
     const product = await pool.query<{ id: string }>(
-      `insert into products (name, cap, first_pickup_date, cutoff_weekday, cutoff_time)
-       values ($1, $2, $3, $4, $5) returning id`,
-      [input.name, input.cap, input.firstPickupDate, input.cutoffWeekday, input.cutoffTime],
+      `insert into products (name, cap, first_pickup_date, cutoff_weekday, cutoff_time${season.map(([column]) => `, ${column}`).join("")})
+       values ($1, $2, $3, $4, $5${season.map((_, i) => `, $${i + 6}`).join("")}) returning id`,
+      [input.name, input.cap, input.firstPickupDate, input.cutoffWeekday, input.cutoffTime, ...season.map(([, value]) => value)],
     );
     for (const type of input.optionTypes) {
       const row = await pool.query<{ id: string }>("insert into option_types (product_id, name, position) values ($1, $2, $3) returning id", [

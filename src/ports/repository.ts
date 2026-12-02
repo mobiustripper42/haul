@@ -311,6 +311,8 @@ export interface Repository extends SignInStore, RateLimitStore {
   applyEmailChange(memberId: string, now: Date): Promise<Member>;
   dropEmailChange(memberId: string): Promise<void>;
   findProductByName(name: string): Promise<ProductWithOptions | null>;
+  /** Issue 282: every product with its option types, as `findProductByName` returns one, ordered by name. */
+  listProducts(): Promise<ProductWithOptions[]>;
   setMemberSquareCustomer(memberId: string, customerId: string): Promise<void>;
   findActiveSubscription(memberId: string, productId: string): Promise<{ id: string } | null>;
   findPendingSignup(memberId: string, productId: string): Promise<PendingSignup | null>;
