@@ -11,7 +11,7 @@ claims:
     target: "products.billing"
   - kind: "file"
     target: "src/charge-run.ts"
-revisit_if: "A second prepaid product needs its own wording, a bouquet season is built, or task 4.4 changes how a prepaid week is enrolled"
+revisit_if: "A share is paid in more than one payment or pro-rated, or task 4.4 enrols a prepaid product's weeks"
 amends_spec:
   - section: "6.2"
     scope: "a share is paid once, on its first pickup week's ledger row"
