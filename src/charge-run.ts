@@ -106,7 +106,15 @@ async function chargeRunBody(deps: ChargeRunDeps): Promise<ChargeRunReport> {
   }
   // Issue 282 (DEC-064): a lost charge is resolved for every product, though only the Supper Club's weeks are enrolled.
   for (const each of await repo.listProducts()) {
-    for (const row of await repo.listPendingCharges(each.id)) {
+    // One product's failed read must not stop the products after it.
+    let rows: PendingCharge[];
+    try {
+      rows = await repo.listPendingCharges(each.id);
+    } catch (error) {
+      logFailure("list", error);
+      continue;
+    }
+    for (const row of rows) {
       try {
         await settle(deps, each, row, report);
       } catch (error) {
