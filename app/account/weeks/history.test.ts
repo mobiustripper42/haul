@@ -23,6 +23,7 @@ import { SUBSCRIPTION_BADGES } from "../../subscription-badges";
 import { payDeclinedWeek } from "../declined-fixture";
 import { historyColumn, listItems } from "./columns-fixture";
 import UpcomingWeeks from "./page";
+import { loadLastPickup } from "./rows";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../../next-headers-fake").RequestState }));
 const services = vi.hoisted(() => ({
@@ -243,5 +244,26 @@ describe("issue 198 — History of a locked subscription", () => {
     const { memberId, subscriptionId } = await declinedAda(JAN_31);
     await payDeclinedWeek(services.repo, memberId, subscriptionId, NOW);
     expect(rowTitled((await render()).rows, titleOf(JAN_31))).toEqual([titleOf(JAN_31), MEAL, t("account.marker.paid"), formatUsdWhole(4500), t("account.marker.paid")]);
+  });
+});
+
+// Issue 283, AC8: the Supper Club picked up on Tuesday only, from Tuesday, January 5. Its first week is the week of
+// Sunday, January 3, before its first pickup date.
+describe("AC8 (issue 283) — History reads a product's weeks from its first week", () => {
+  beforeEach(() => {
+    services.repo = new InMemoryRepository();
+    product = addSupperClub(services.repo, { firstPickupDate: "2027-01-05", pickupFirstOffset: 2, pickupLastOffset: 2 });
+  });
+
+  it("AC8: the first week, closed after it was paid, reads closed: the meal and the amount", async () => {
+    await subscribedAda();
+    await close(JAN_3);
+    expect(rowTitled((await render()).rows, titleOf(JAN_3))).toEqual([titleOf(JAN_3), MEAL, t("account.marker.noMeal"), formatUsdWhole(4500), t("account.history.closedPaid")]);
+  });
+
+  it("AC8: loadLastPickup reads History's weeks by their Sundays: the last pickup is the paid week of January 10, passed", async () => {
+    const subscriptionId = await subscribedAda();
+    await services.repo.addLedgerRow(subscriptionId, "2027-01-10", "paid", 4500);
+    expect(await loadLastPickup(product, subscriptionId, NOW)).toEqual({ week: expect.objectContaining({ weekOf: "2027-01-10" }), passed: true });
   });
 });

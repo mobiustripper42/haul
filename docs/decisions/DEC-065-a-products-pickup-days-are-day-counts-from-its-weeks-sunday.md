@@ -20,8 +20,8 @@ Issue 283. The numbers default to 0 and 1, the Supper Club's. No database check 
 developer writes them (DEC-007), in a seed read in its pull request. A wrong number files a signup's
 charge under the wrong week or drops an unpaid row early; changing one mid-season changes past weeks.
 
-A read bounded by `firstPickupDate` is right only while the first pickup day is on or before the
-week's Sunday; the task that first hands one a share bounds it by the product's first week.
+A read that starts at a product's first week calls `firstWeek` in `src/pickup-week.ts`, never
+`firstPickupDate`: a first pickup day after its week's Sunday puts that Sunday before the date.
 
 Left for task 4.4: `admin.weeks.movedFrom`'s "Sunday and Monday", and a one-day product's
 moved-week title. Left for tasks 3.5 to 3.7: the share's pickup line.

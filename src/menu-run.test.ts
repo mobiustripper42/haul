@@ -753,3 +753,21 @@ describe("Issue 186, AC2 — MenuRunDeps", () => {
     expectTypeOf<MenuRunDeps>().not.toHaveProperty("menuUrl");
   });
 });
+
+// Issue 283, AC8: the Supper Club picked up on Tuesday only, from Tuesday, January 5. Its first week is the week of
+// Sunday, January 3, before its first pickup date, and that week is closed.
+describe("AC8 (issue 283) — the run reads a product's weeks from its first week", () => {
+  beforeEach(async () => {
+    repo = new InMemoryRepository();
+    product = repo.addProduct({ name: "Supper Club", cap: 50, firstPickupDate: "2027-01-05", cutoffWeekday: 1, cutoffTime: "24:00:00", pickupFirstOffset: 2, pickupLastOffset: 2, optionTypes: [] });
+    await repo.closePickupWeek(product.id, FIRST, null, new Date("2026-12-15T15:00:00.000Z"));
+  });
+
+  it("AC8: the closed first week is never the current one: long before, the current week is January 10", async () => {
+    expect((await currentWeekMenu(repo, product, new Date("2026-12-20T17:00:00.000Z")))?.week.weekOf).toBe("2027-01-10");
+  });
+
+  it("AC8: the closed first week gets no missing-menu reminder: on Saturday January 2, only January 10 counts", async () => {
+    expect((await run(at("2027-01-02T17:00:00.000Z"))).reminder.weeks).toEqual(["2027-01-10"]);
+  });
+});

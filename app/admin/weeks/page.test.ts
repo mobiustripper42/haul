@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { createTranslator, pluralKey, type MessageKey } from "@core/i18n.js";
-import { cutoffInstant, type ChangedWeek } from "@core/pickup-week.js";
+import { cutoffInstant, monthDay, type ChangedWeek } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Hint } from "../../../components/ui/hint";
@@ -920,5 +920,20 @@ describe("issue 230 — the open panel is scrolled to", () => {
     const nextRow = html.indexOf("<li", at);
     const row = html.slice(at, nextRow === -1 ? undefined : nextRow);
     expect(row).toContain(control);
+  });
+});
+
+// Issue 283, AC8: the Supper Club picked up on Tuesday only, from Tuesday, February 9. Its first week is the week of
+// Sunday, February 7, before its first pickup date; a one-day week is titled by its one date.
+describe("AC8 (issue 283) — the calendar reads a product's weeks from its first week", () => {
+  it("AC8: the closed first week is listed first and reads Closed", async () => {
+    services.repo = new InMemoryRepository();
+    product = addSupperClub(services.repo, { firstPickupDate: "2027-02-09", pickupFirstOffset: 2, pickupLastOffset: 2 });
+    const admin = await services.repo.createMember({ email: "lenny@example.com", role: "admin" });
+    request.current.cookies.ocf_session = signSession({ subjectId: admin.id, expiresAt: new Date(NOW.getTime() + DAY).toISOString() }, services.secret);
+    await services.repo.closePickupWeek(product.id, PAST_CUTOFF, null, BEFORE_FEB_14_CUTOFF);
+    const row = firstRowOf(await render(), monthDay("2027-02-16", "en"));
+    expect(row.runs).toContain(monthDay("2027-02-09", "en"));
+    expect(row.runs).toContain(t("admin.weeks.badgeClosed"));
   });
 });

@@ -70,10 +70,12 @@ export function pickupWeek(product: PickupDays, weekOf: string, changed: Changed
 }
 
 /**
- * The first week the product has: the first Sunday on or after its first pickup date less its first pickup day's
- * offset, so the week's first pickup day is on or after the first pickup date.
+ * The first week the product has, as its Sunday key: the first Sunday on or after its first pickup date less its first
+ * pickup day's offset, so the week's first pickup day is on or after the first pickup date. For a product whose first
+ * pickup day comes after its week's Sunday the key is before `firstPickupDate`, so a read that starts at the product's
+ * first week starts here, never at `firstPickupDate` (issue 283, DEC-065).
  */
-function firstSunday(product: ProductWithOptions): string {
+export function firstWeek(product: ProductWithOptions): string {
   const earliest = addDays(product.firstPickupDate, -ordinaryOffsets(product).first);
   const isoWeekday = new Date(`${earliest}T00:00:00Z`).getUTCDay() || 7;
   return addDays(earliest, (7 - isoWeekday) % 7);
@@ -95,7 +97,7 @@ export function cutoffInstant(product: ProductWithOptions, weekOf: string): Date
 
 /** The first Sunday on or after the product's first Sunday whose cutoff has not passed at `now`, closed or not. */
 function firstSundayOpenAt(product: ProductWithOptions, now: Date): string {
-  let sunday = firstSunday(product);
+  let sunday = firstWeek(product);
   const cutoffOf = (pickup: string): number => cutoffInstant(product, pickup).getTime();
 
   // Weeks long past are skipped in one step, a week short of the answer.
@@ -125,7 +127,7 @@ export function firstPickup(product: ProductWithOptions, now: Date, changed: Cha
  */
 export function latestCutoffWeek(product: ProductWithOptions, now: Date): string | null {
   const latest = addDays(firstSundayOpenAt(product, now), -7);
-  return latest >= firstSunday(product) ? latest : null;
+  return latest >= firstWeek(product) ? latest : null;
 }
 
 /** Whether the week's last pickup day is before `today`, a Cleveland date (`YYYY-MM-DD`): its pickup is over. */
@@ -269,7 +271,7 @@ function adminWeek(product: ProductWithOptions, now: Date, byWeek: Map<string, C
 
 /** The earliest week whose last pickup day has not passed in Cleveland: the current week, as the calendar starts. */
 function currentSunday(product: ProductWithOptions, today: string, byWeek: Map<string, ChangedWeek>): string {
-  let sunday = firstSunday(product);
+  let sunday = firstWeek(product);
   // Weeks long past are skipped in one step, two short of the answer: a week's last day is taken to be at most 8 days after
   // its Sunday. A move holds that (`checkMove`); nothing holds a product's own last day (DEC-065), and a week whose last day
   // is further out would be skipped here.
@@ -309,7 +311,7 @@ export function* weeksFrom(product: ProductWithOptions, now: Date, changed: Chan
 export function pastWeeks(product: ProductWithOptions, now: Date, changed: ChangedWeek[], from: string): AdminWeek[] {
   const byWeek = new Map(changed.map((week) => [week.weekOf, week]));
   const current = currentSunday(product, clevelandDate(now), byWeek);
-  const first = from > firstSunday(product) ? from : firstSunday(product);
+  const first = from > firstWeek(product) ? from : firstWeek(product);
   const weeks: AdminWeek[] = [];
   for (let sunday = first; sunday < current; sunday = addDays(sunday, 7)) weeks.push(adminWeek(product, now, byWeek, sunday));
   return weeks.reverse();
@@ -324,7 +326,7 @@ export const PAST_LISTED_WEEKS = 2;
  * place. `pastWeeks` holds the clamp at the product's first pickup, so near its start the list is shorter.
  */
 export function listableWeeks(product: ProductWithOptions, now: Date, changed: ChangedWeek[]): AdminWeek[] {
-  const past = pastWeeks(product, now, changed, firstSunday(product)).slice(0, PAST_LISTED_WEEKS).reverse();
+  const past = pastWeeks(product, now, changed, firstWeek(product)).slice(0, PAST_LISTED_WEEKS).reverse();
   const ahead = upcomingWeeks(product, now, changed).slice(0, CALENDAR_WEEKS - PAST_LISTED_WEEKS);
   return [...past, ...ahead].filter((week) => week.closedAt === null);
 }

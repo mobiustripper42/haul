@@ -74,3 +74,16 @@ describe("AC8 — a week the select does not offer falls back to the default", (
     expect(lists.cutoffPassed).toBe(false);
   });
 });
+
+// Issue 283, AC8: the Supper Club picked up on Tuesday only, from Tuesday, February 9. Its first week is the week of
+// Sunday, February 7, before its first pickup date.
+describe("AC8 (issue 283) — the lists read a product's weeks from its first week", () => {
+  it("AC8: the closed first week is not offered, and the default is the week after it", async () => {
+    repo = new InMemoryRepository();
+    product = addSupperClub(repo, { firstPickupDate: "2027-02-09", pickupFirstOffset: 2, pickupLastOffset: 2 });
+    await close("2027-02-07");
+    const lists = await loadWeekLists(repo, NOW, undefined);
+    expect(lists.weeks.map((week) => week.weekOf)).not.toContain("2027-02-07");
+    expect(lists.week.weekOf).toBe("2027-02-14");
+  });
+});

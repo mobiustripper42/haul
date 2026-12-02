@@ -9,6 +9,7 @@ import {
   defaultListedWeek,
   firstPickup,
   firstPickupLine,
+  firstWeek,
   formatPickupDate,
   formatShortDate,
   latestCutoffWeek,
@@ -788,5 +789,26 @@ describe("AC4 (issue 283) — a product's first week is the one whose first pick
     it(`AC4: listableWeeks for ${name} on June 23 is June 13 and 20, then the 10 Sundays from June 27`, () => {
       expect(listableWeeks(of, JUNE_23, []).map((week) => week.weekOf)).toEqual([JUNE_13, "2027-06-20", ...sundaysOf("2027-06-27", 10)]);
     });
+  });
+});
+
+// Issue 283, AC8: "the Tuesday product" is a share picked up on Tuesday only, two days after its week's Sunday, so its
+// first week's Sunday, June 13, is before its first pickup date, Tuesday, June 15.
+const TUESDAY = product({ pickupFirstOffset: 2, pickupLastOffset: 2, cutoffWeekday: 1, firstPickupDate: "2027-06-15" });
+
+describe("AC8 (issue 283) — firstWeek is a product's first week's Sunday", () => {
+  it("AC8: the Tuesday product's first week is June 13, the Sunday before its first pickup date", () => {
+    expect(firstWeek(TUESDAY)).toBe(JUNE_13);
+  });
+
+  it.each<[string, ProductWithOptions]>([
+    ["the Thursday product", THURSDAY],
+    ["the Monday-only product", MONDAY_ONLY],
+  ])("AC8: %s's first week is June 13", (_name, of) => {
+    expect(firstWeek(of)).toBe(JUNE_13);
+  });
+
+  it("AC8: the Supper Club's first week is its first pickup date, a Sunday", () => {
+    expect(firstWeek(product())).toBe("2027-01-03");
   });
 });
