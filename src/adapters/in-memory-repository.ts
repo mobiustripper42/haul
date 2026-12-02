@@ -27,7 +27,7 @@ import {
   type WeekDue,
   type WeekMade,
 } from "../ports/repository.js";
-import { addDays, clevelandDate, pickupWeek, type ChangedWeek } from "../pickup-week.js";
+import { addDays, clevelandDate, ordinaryOffsets, pickupWeek, type ChangedWeek } from "../pickup-week.js";
 import { sameChoices } from "../switch-meal.js";
 import { isPrepaid, isSoldOut, priceOfChoices, type ProductInput, type ProductWithOptions } from "../products.js";
 import { CODE_TTL_MS } from "../sign-in/code.js";
@@ -226,6 +226,8 @@ export class InMemoryRepository implements Repository {
     const product: ProductWithOptions = {
       ...input,
       billing: input.billing ?? "weekly",
+      pickupFirstOffset: ordinaryOffsets(input).first,
+      pickupLastOffset: ordinaryOffsets(input).last,
       lastPickupDate: input.lastPickupDate ?? null,
       salesOpen: input.salesOpen ?? null,
       salesClose: input.salesClose ?? null,
@@ -486,7 +488,11 @@ export class InMemoryRepository implements Repository {
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
     const ledger = subscription && this.ledgerOf(subscription.id);
     if (!subscription || !ledger?.paidAt) return null;
-    const week = pickupWeek(ledger.pickupDate, this.pickupWeeks.get(weekKey(subscription.productId, ledger.pickupDate)) ?? null);
+    const week = pickupWeek(
+      this.products.find((p) => p.id === subscription.productId) ?? {},
+      ledger.pickupDate,
+      this.pickupWeeks.get(weekKey(subscription.productId, ledger.pickupDate)) ?? null,
+    );
     const newest = this.newestSet(subscription);
     return {
       confirmation: {
@@ -494,6 +500,7 @@ export class InMemoryRepository implements Repository {
         pickupDate: ledger.pickupDate,
         firstDay: week.firstDay,
         lastDay: week.lastDay,
+        moved: week.moved,
         chargedDate: clevelandDate(ledger.paidAt),
         firstChargeCents: subscription.firstChargeCents,
         weeklyCents: subscription.weeklyCents,
@@ -779,7 +786,7 @@ export class InMemoryRepository implements Repository {
           pickupDate: row.pickupDate,
           createdAt: new Date(subscription.createdAt),
           closed: changed?.closedAt != null,
-          lastPickupDay: pickupWeek(row.pickupDate, changed).lastDay,
+          lastPickupDay: pickupWeek(this.products.find((p) => p.id === productId) ?? {}, row.pickupDate, changed).lastDay,
           options: this.optionsInEffect(subscription, row.pickupDate),
         };
       });

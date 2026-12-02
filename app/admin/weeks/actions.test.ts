@@ -427,7 +427,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
   };
 
   /** The week's title as the account pages show a closed week: its ordinary days, whatever its move. */
-  const titleOf = (week: string, language: Language): string => weekTitle(createTranslator(language), pickupWeek(week, null), language);
+  const titleOf = (week: string, language: Language): string => weekTitle(createTranslator(language), pickupWeek(product, week, null), language);
 
   /**
    * The email `to` gets: the template rendered for `week` in `language`, read from the catalog rather than typed; with
@@ -487,7 +487,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
     it("AC6: {week} is the week's ordinary days even when the week was moved", async () => {
       const moved = changed(OPEN, { firstDay: "2027-02-13", lastDay: "2027-02-14" });
       // The moved title differs from the ordinary one, so the expectation below can tell them apart.
-      expect(weekTitle(createTranslator("en"), pickupWeek(OPEN, moved), "en")).not.toBe(titleOf(OPEN, "en"));
+      expect(weekTitle(createTranslator("en"), pickupWeek(product, OPEN, moved), "en")).not.toBe(titleOf(OPEN, "en"));
       await save(moved);
       const { member } = await subscribed(OPEN);
       await close(OPEN);

@@ -129,7 +129,7 @@ const cardFormOf = (element: ReactNode) => findAll(element, CardForm)[0]?.props 
 const hrefsOf = (html: string): string[] => attributesOf(html, "a").map((link) => link.href ?? "");
 const noticeIcons = (element: ReactNode) => findAll(element, Notice).map((notice) => notice.props.icon);
 
-const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(weekOf, null), "en");
+const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(product, weekOf, null), "en");
 
 /**
  * The weekly run's row, not settled, on Ada's subscription: her member linked to a Square customer, as every active one is,

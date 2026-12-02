@@ -625,6 +625,7 @@ export function runSignupContract(
           pickupDate: "2027-01-03",
           firstDay: "2027-01-03",
           lastDay: "2027-01-04",
+          moved: false,
           firstChargeCents: 7000,
           weeklyCents: 8000,
           chargedDate: "2026-11-06",
@@ -731,6 +732,32 @@ export function runSignupContract(
         await confirmed();
         await repo.savePickupWeek(crate.id, moved("2027-01-03", "2027-01-02", "2027-01-02"));
         expect(await repo.findSignupConfirmation(memberId, product.id)).toMatchObject({ firstDay: "2027-01-03", lastDay: "2027-01-04" });
+      });
+    });
+
+    // Issue 283: a product picked up the Thursday before its week's Sunday. Its week of June 13 is Thursday, June 10 alone;
+    // its cutoff is the Monday before, June 7, so a move to Friday the 11th is after it, as pickup_weeks requires.
+    describe("AC6 (issue 283) — findSignupConfirmation reads the product's pickup days", () => {
+      const JUNE_13 = "2027-06-13";
+
+      /** Ada's signup to the Thursday product for the week of June 13, charged; the product. */
+      const confirmedThursday = async (): Promise<ProductWithOptions> => {
+        const thursday = await addProduct({ ...BOX, name: "Thursday", firstPickupDate: "2027-06-10", pickupFirstOffset: -3, pickupLastOffset: -3 });
+        const choices = Object.fromEntries(thursday.optionTypes.map((type) => [type.id, type.options[0]?.id ?? "no such option"]));
+        const signup = await saved({ productId: thursday.id, choices, pickupDate: JUNE_13 });
+        expect(await repo.confirmSignupRows(signup.ledgerId, "PAYMENT_1", signup.amountCents, PAID_AT)).toBe("confirmed");
+        return thursday;
+      };
+
+      it("AC6: with no pickup_weeks row it is the product's own day, June 10 alone, not moved", async () => {
+        const thursday = await confirmedThursday();
+        expect(await repo.findSignupConfirmation(memberId, thursday.id)).toMatchObject({ pickupDate: JUNE_13, firstDay: "2027-06-10", lastDay: "2027-06-10", moved: false });
+      });
+
+      it("AC6: with a pickup_weeks row moving the week to Friday, June 11, it is that day, moved", async () => {
+        const thursday = await confirmedThursday();
+        await repo.savePickupWeek(thursday.id, { weekOf: JUNE_13, closedAt: null, note: null, firstDay: "2027-06-11", lastDay: "2027-06-11" });
+        expect(await repo.findSignupConfirmation(memberId, thursday.id)).toMatchObject({ pickupDate: JUNE_13, firstDay: "2027-06-11", lastDay: "2027-06-11", moved: true });
       });
     });
 

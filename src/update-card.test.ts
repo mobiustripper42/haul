@@ -291,7 +291,7 @@ describe("AC6 — the declined week's charge pays", () => {
   it("AC6: the receipt goes out, the charge run's receipt: the amount, the day charged and the week's days; nothing is recorded", async () => {
     await declined(JAN_17, 8000);
     expect((await update()).outcome).toBe("paid");
-    expect(email.sent).toEqual([receipt(pickupWeek(JAN_17, null), 8000)]);
+    expect(email.sent).toEqual([receipt(pickupWeek(product, JAN_17, null), 8000)]);
     expect(repo.events()).toEqual([]);
   });
 
@@ -300,7 +300,7 @@ describe("AC6 — the declined week's charge pays", () => {
     const moved = { weekOf: JAN_17, closedAt: null, note: null, firstDay: "2027-01-16", lastDay: JAN_17 };
     await repo.savePickupWeek(product.id, moved);
     expect((await update()).outcome).toBe("paid");
-    expect(email.sent).toEqual([receipt(pickupWeek(JAN_17, moved), 5000)]);
+    expect(email.sent).toEqual([receipt(pickupWeek(product, JAN_17, moved), 5000)]);
   });
 
   it("AC6: the subscription is no longer locked: the next cutoff's firing enrols its week and charges it to the new card, locking nothing", async () => {
@@ -363,7 +363,7 @@ describe("AC9 — saving again while the charge is out", () => {
       [FIRST, 5000],
       [JAN_17, 5000],
     ]);
-    expect(email.sent).toEqual([receipt(pickupWeek(JAN_17, null), 5000)]);
+    expect(email.sent).toEqual([receipt(pickupWeek(product, JAN_17, null), 5000)]);
   });
 
   it("AC9: with no payment found, only after the lookup is the row charged, under the same key, on the new card: paid", async () => {
@@ -538,7 +538,7 @@ describe("issue 254 — charge the token, then save the card", () => {
     expect(save.mock.calls).toStrictEqual([[{ customerId: ada.customerId, sourceId: paymentId(), idempotencyKey: sha256Key(paymentId()) }]]);
     expect(await onFile()).toEqual(NEW_ON_FILE);
     expect(await declinedRows()).toEqual([]);
-    expect(email.sent).toEqual([receipt(pickupWeek(JAN_17, null), 5000)]);
+    expect(email.sent).toEqual([receipt(pickupWeek(product, JAN_17, null), 5000)]);
   });
 
   it("AC10 (issue 254): a paid charge whose card Square refuses to save: paidNoCard with the ledger id, the row paid, the old card off file, a closed week's declined row kept, card_not_saved as the member, and the receipt once", async () => {
@@ -552,7 +552,7 @@ describe("issue 254 — charge the token, then save the card", () => {
     expect(await onFile()).toBeNull();
     expect(await declinedRows()).toEqual([[closed, 1]]);
     expect(repo.events()).toEqual([{ kind: "card_not_saved", memberId: ada.member.id, detail: { ledgerId: jan17, paymentId: paymentId(), code: "CARD_DECLINED" }, actor: AS_ADA() }]);
-    expect(email.sent).toEqual([receipt(pickupWeek(JAN_17, null), 5000)]);
+    expect(email.sent).toEqual([receipt(pickupWeek(product, JAN_17, null), 5000)]);
   });
 
   it("AC10 (issue 254): a failed save whose row another confirm paid meanwhile is paid, with no card_not_saved and no second receipt", async () => {

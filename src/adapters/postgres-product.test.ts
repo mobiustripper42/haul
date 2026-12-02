@@ -47,7 +47,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
 
   /**
    * Inserts the rows, in the order given, and reads the product back. Issue 282: a season field is written only when the
-   * input names it, so a product naming none gets the row the table defaults.
+   * input names it, so a product naming none gets the row the table defaults. Issue 283: so are the pickup days.
    */
   const addProduct = async (input: ProductInput): Promise<ProductWithOptions> => {
     const season = Object.entries({
@@ -55,6 +55,8 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       last_pickup_date: input.lastPickupDate,
       sales_open: input.salesOpen,
       sales_close: input.salesClose,
+      pickup_first_offset: input.pickupFirstOffset,
+      pickup_last_offset: input.pickupLastOffset,
     }).filter(([, value]) => value !== undefined);
     const product = await pool.query<{ id: string }>(
       `insert into products (name, cap, first_pickup_date, cutoff_weekday, cutoff_time${season.map(([column]) => `, ${column}`).join("")})

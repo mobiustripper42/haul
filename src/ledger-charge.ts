@@ -4,7 +4,7 @@ import { createTranslator, type Language } from "./i18n.js";
 import type { Member } from "./members.js";
 import { formatUsdWhole } from "./money.js";
 import { mealLabel } from "./member-list.js";
-import { clevelandDate, formatPickupDate, monthDay, pickupWeek, weekTitle } from "./pickup-week.js";
+import { clevelandDate, formatPickupDate, monthDay, pickupWeek, weekTitle, type PickupDays } from "./pickup-week.js";
 import type { EmailPort } from "./ports/email.js";
 import { IdempotencyKeyReusedError, isRefusedCharge, OrderAlreadyPaidError, PaymentsError, type Card, type ChargeLine, type ChargeResult, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, AuditEventDetail, Repository } from "./ports/repository.js";
@@ -296,21 +296,21 @@ export async function sendMemberEmail(
 }
 
 /** The week's title in `language`, the week's days as the week has them now, so a moved week is named by its moved days. */
-export async function weekNamed(repo: Repository, productId: string, pickupDate: string, language: Language): Promise<string> {
-  const changed = (await repo.listChangedWeeks(productId, pickupDate)).find((week) => week.weekOf === pickupDate) ?? null;
-  return weekTitle(createTranslator(language), pickupWeek(pickupDate, changed), language);
+export async function weekNamed(repo: Repository, product: { id: string } & PickupDays, pickupDate: string, language: Language): Promise<string> {
+  const changed = (await repo.listChangedWeeks(product.id, pickupDate)).find((week) => week.weekOf === pickupDate) ?? null;
+  return weekTitle(createTranslator(language), pickupWeek(product, pickupDate, changed), language);
 }
 
 /** The receipt for a week paid: the amount, the day it was charged and the week's days. */
 export async function renderReceipt(
   repo: Repository,
-  productId: string,
+  product: { id: string } & PickupDays,
   row: { pickupDate: string; amountCents: number },
   paidAt: Date,
   member: Member,
   siteUrl: string,
 ): Promise<{ subject: string; text: string }> {
-  const week = await weekNamed(repo, productId, row.pickupDate, member.language);
+  const week = await weekNamed(repo, product, row.pickupDate, member.language);
   return renderEmail(
     "receipt",
     member.language,

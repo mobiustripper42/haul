@@ -75,12 +75,15 @@ describe.skipIf(!up)(`AC9 — Postgres contract in <test db>_repository${skipped
 
   // Issue 149: the week credit contract's seams, as raw SQL. A product is inserted row by row and read back. Issue 282:
   // a season field is written only when the input names it, so a product naming none gets the row the table defaults.
+  // Issue 283: so are the pickup days.
   const addProduct = async (input: ProductInput): Promise<ProductWithOptions> => {
     const season = Object.entries({
       billing: input.billing,
       last_pickup_date: input.lastPickupDate,
       sales_open: input.salesOpen,
       sales_close: input.salesClose,
+      pickup_first_offset: input.pickupFirstOffset,
+      pickup_last_offset: input.pickupLastOffset,
     }).filter(([, value]) => value !== undefined);
     const product = await pool.query<{ id: string }>(
       `insert into products (name, cap, first_pickup_date, cutoff_weekday, cutoff_time${season.map(([column]) => `, ${column}`).join("")})

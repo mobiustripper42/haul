@@ -109,6 +109,7 @@ describe("AC1 (issue 133) — a closed week is skipped", () => {
       weekOf: "2027-01-10",
       firstDay: "2027-01-10",
       lastDay: "2027-01-11",
+      moved: false,
     });
   });
 
@@ -122,7 +123,7 @@ describe("AC1 (issue 133) — a closed week is skipped", () => {
 
   it("AC1: a changed week whose closedAt is null is open, and is not skipped", () => {
     const reopened: ChangedWeek = { weekOf: "2027-01-03", closedAt: null, note: "Reopened", firstDay: null, lastDay: null };
-    expect(firstPickup(product(), BEFORE_JAN_3_CUTOFF, [reopened])).toEqual({ weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04" });
+    expect(firstPickup(product(), BEFORE_JAN_3_CUTOFF, [reopened])).toEqual({ weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04", moved: false });
   });
 });
 
@@ -145,29 +146,31 @@ describe("AC3 (issue 133) — a moved first week", () => {
       weekOf: "2027-01-03",
       firstDay: "2027-01-02",
       lastDay: "2027-01-03",
+      moved: true,
     });
   });
 });
 
 describe("AC3, AC5 (issue 133) — pickupWeek", () => {
   it("AC5: an unchanged week is its Sunday and the Monday after", () => {
-    expect(pickupWeek("2027-01-03", null)).toEqual({ weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04" });
+    expect(pickupWeek(product(), "2027-01-03", null)).toEqual({ weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04", moved: false });
   });
 
   it("AC5: the Monday after a month's last Sunday is in the next month", () => {
-    expect(pickupWeek("2027-01-31", null)).toEqual({ weekOf: "2027-01-31", firstDay: "2027-01-31", lastDay: "2027-02-01" });
+    expect(pickupWeek(product(), "2027-01-31", null)).toEqual({ weekOf: "2027-01-31", firstDay: "2027-01-31", lastDay: "2027-02-01", moved: false });
   });
 
   it("AC5: a changed row with no days, reopened, is the Sunday and Monday", () => {
     const reopened: ChangedWeek = { weekOf: "2027-01-03", closedAt: null, note: null, firstDay: null, lastDay: null };
-    expect(pickupWeek("2027-01-03", reopened)).toEqual({ weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04" });
+    expect(pickupWeek(product(), "2027-01-03", reopened)).toEqual({ weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04", moved: false });
   });
 
   it("AC3: a moved week is its first_day and last_day, under its Sunday key", () => {
-    expect(pickupWeek("2027-01-03", moved("2027-01-03", "2027-01-02", "2027-01-03"))).toEqual({
+    expect(pickupWeek(product(), "2027-01-03", moved("2027-01-03", "2027-01-02", "2027-01-03"))).toEqual({
       weekOf: "2027-01-03",
       firstDay: "2027-01-02",
       lastDay: "2027-01-03",
+      moved: true,
     });
   });
 });
@@ -177,33 +180,33 @@ describe("AC4, AC5 (issue 133) — pickupWhereLine and firstPickupLine", () => {
   const t = createTranslator("en");
 
   it("AC4: a week moved to two days names them: Saturday or Sunday", () => {
-    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-03" }, "en")).toBe(
+    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-03", moved: true }, "en")).toBe(
       "Saturday or Sunday at the farm store, 2304 Bridge Ave. Give your name at the counter.",
     );
   });
 
   it("AC4: a week moved to one day (first_day = last_day) names one day", () => {
-    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-02" }, "en")).toBe(
+    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-02", moved: true }, "en")).toBe(
       "Saturday at the farm store, 2304 Bridge Ave. Give your name at the counter.",
     );
   });
 
   it("AC4: the days named are the week's own: moved to Monday and Tuesday", () => {
-    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-04", lastDay: "2027-01-05" }, "en")).toBe(
+    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-04", lastDay: "2027-01-05", moved: true }, "en")).toBe(
       "Monday or Tuesday at the farm store, 2304 Bridge Ave. Give your name at the counter.",
     );
   });
 
   it("AC5: an ordinary week is today's line, exactly", () => {
-    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04" }, "en")).toBe(en["supperClub.box.pickupWhere"]);
+    expect(pickupWhereLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04", moved: false }, "en")).toBe(en["supperClub.box.pickupWhere"]);
   });
 
   it("AC4: firstPickupLine is the first pickup line with the week's first day", () => {
-    expect(firstPickupLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-03" }, "en")).toBe(t("supperClub.box.firstPickup", { date: formatPickupDate("2027-01-02", "en") }));
+    expect(firstPickupLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-03", moved: true }, "en")).toBe(t("supperClub.box.firstPickup", { date: formatPickupDate("2027-01-02", "en") }));
   });
 
   it("AC5: in an ordinary week it is the Sunday, as today", () => {
-    expect(firstPickupLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04" }, "en")).toBe(t("supperClub.box.firstPickup", { date: formatPickupDate("2027-01-03", "en") }));
+    expect(firstPickupLine(t, { weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04", moved: false }, "en")).toBe(t("supperClub.box.firstPickup", { date: formatPickupDate("2027-01-03", "en") }));
   });
 });
 
@@ -290,7 +293,7 @@ describe("AC3 (issue 59) — formatShortDate", () => {
 describe("AC3b (issue 136) — nextPickup", () => {
   /** A listed week: an ordinary Sunday and Monday unless moved, open unless closed. */
   const listed = (weekOf: string, over: { closed?: boolean; firstDay?: string; lastDay?: string } = {}): AdminWeek => {
-    const days = pickupWeek(weekOf, null);
+    const days = pickupWeek(product(), weekOf, null);
     const firstDay = over.firstDay ?? days.firstDay;
     const lastDay = over.lastDay ?? days.lastDay;
     const closedAt = over.closed ? new Date("2027-01-25T15:00:00.000Z") : null;
@@ -302,6 +305,7 @@ describe("AC3b (issue 136) — nextPickup", () => {
       closedAt,
       note: null,
       moved: firstDay !== days.firstDay || lastDay !== days.lastDay,
+      ordinary: days,
       cutoffPassed: false,
       canReopen: closedAt !== null,
     };
@@ -431,11 +435,12 @@ describe("AC1 (issue 202) — the member's next week, walked without end", () =>
       for (const weekOf of sundaysFrom(FEB_7, 520)) {
         read++;
         yield {
-          ...pickupWeek(weekOf, null),
+          ...pickupWeek(product(), weekOf, null),
           cutoff: new Date(`${weekOf}T05:00:00.000Z`),
           closedAt: new Date("2027-01-25T15:00:00.000Z"),
           note: null,
           moved: false,
+          ordinary: pickupWeek(product(), weekOf, null),
           cutoffPassed: false,
           canReopen: true,
         };
@@ -478,12 +483,12 @@ describe("AC2, AC6 (issue 155) — a member's weeks", () => {
     };
 
     it("AC2: an open week's title is its days, moved days and all", () => {
-      expect(listedWeekTitle(t, listedWeek(MOVED), "en")).toBe(weekTitle(t, pickupWeek("2027-02-14", MOVED), "en"));
+      expect(listedWeekTitle(t, listedWeek(MOVED), "en")).toBe(weekTitle(t, pickupWeek(product(), "2027-02-14", MOVED), "en"));
     });
 
     it("AC2: a closed week that was moved is titled by its ordinary days, its move waiting for a reopen: February 14 and 15", () => {
       const closedMoved = { ...MOVED, closedAt: new Date("2027-02-01T15:00:00.000Z") };
-      expect(listedWeekTitle(t, listedWeek(closedMoved), "en")).toBe(weekTitle(t, pickupWeek("2027-02-14", null), "en"));
+      expect(listedWeekTitle(t, listedWeek(closedMoved), "en")).toBe(weekTitle(t, pickupWeek(product(), "2027-02-14", null), "en"));
     });
   });
 
@@ -535,6 +540,7 @@ describe("AC2, AC6 (issue 155) — a member's weeks", () => {
         closedAt,
         note: "Kitchen flooded",
         moved: false,
+        ordinary: { weekOf: "2027-01-17", firstDay: "2027-01-17", lastDay: "2027-01-18", moved: false },
         cutoffPassed: true,
         canReopen: false,
       });
@@ -678,5 +684,109 @@ describe("AC2 (issue 141) — menuEmailDate", () => {
   it("AC2: across a month's end: January 31's cutoff date is Monday January 25, so Wednesday is January 27 and Monday February 1", () => {
     expect(menuEmailDate(product(), "2027-01-31", 3)).toBe("2027-01-27");
     expect(menuEmailDate(product(), "2027-01-31", 1)).toBe("2027-02-01");
+  });
+});
+
+// Issue 283: a product's pickup days are day counts from its week's Sunday, the week's label (DEC-031). The Supper Club's
+// are 0 and 1, or absent; "the Thursday product" is a share picked up the Thursday before its Sunday, its cutoff the
+// Monday before that; "the Monday-only product" is picked up the Monday after. Both have the week of Sunday, June 13
+// as their first. June 2027 is EDT: Cleveland's midnight is 04:00Z.
+const THURSDAY = product({ pickupFirstOffset: -3, pickupLastOffset: -3, cutoffWeekday: 1, cutoffTime: "24:00", firstPickupDate: "2027-06-10" });
+const MONDAY_ONLY = product({ pickupFirstOffset: 1, pickupLastOffset: 1, cutoffWeekday: 1, firstPickupDate: "2027-06-14" });
+const JUNE_13 = "2027-06-13";
+const juneWeek = (weekOf: string, firstDay: string | null, lastDay: string | null): ChangedWeek => ({ weekOf, closedAt: null, note: null, firstDay, lastDay });
+const sundaysOf = (first: string, count: number): string[] => Array.from({ length: count }, (_, i) => addDays(first, i * 7));
+
+describe("AC1 (issue 283) — the Supper Club's weeks do not change", () => {
+  it.each<[string, Partial<ProductWithOptions>]>([
+    ["0 and 1", { pickupFirstOffset: 0, pickupLastOffset: 1 }],
+    ["absent", {}],
+  ])("AC1: with pickup days %s, a week with no changed row is its Sunday and the Monday after, not moved", (_what, days) => {
+    expect(pickupWeek(product(days), "2027-01-03", null)).toEqual({ weekOf: "2027-01-03", firstDay: "2027-01-03", lastDay: "2027-01-04", moved: false });
+  });
+});
+
+describe("AC2 (issue 283) — a product's ordinary week falls on its own days", () => {
+  it("AC2: the Thursday product's week of June 13 with no changed row is Thursday, June 10 alone", () => {
+    expect(pickupWeek(THURSDAY, JUNE_13, null)).toMatchObject({ weekOf: JUNE_13, firstDay: "2027-06-10", lastDay: "2027-06-10" });
+  });
+
+  it("AC2: a changed row whose days are null, closed or noted, keeps the product's days: June 10 alone", () => {
+    const noted: ChangedWeek = { weekOf: JUNE_13, closedAt: new Date("2027-06-01T15:00:00.000Z"), note: "Heads up", firstDay: null, lastDay: null };
+    expect(pickupWeek(THURSDAY, JUNE_13, noted)).toMatchObject({ weekOf: JUNE_13, firstDay: "2027-06-10", lastDay: "2027-06-10" });
+  });
+
+  it("AC2: a changed row with days gives that row's days", () => {
+    expect(pickupWeek(THURSDAY, JUNE_13, juneWeek(JUNE_13, "2027-06-11", "2027-06-12"))).toMatchObject({ weekOf: JUNE_13, firstDay: "2027-06-11", lastDay: "2027-06-12" });
+  });
+
+  it("AC2: on Friday, June 11 in Cleveland, upcomingWeeks starts at June 20: the week of June 13's last pickup day, Thursday the 10th, has passed", () => {
+    expect(upcomingWeeks(THURSDAY, new Date("2027-06-11T16:00:00.000Z"), [])[0]?.weekOf).toBe("2027-06-20");
+  });
+
+  it("AC2: at 23:59 on Thursday, June 10 in Cleveland, upcomingWeeks still starts at June 13", () => {
+    expect(upcomingWeeks(THURSDAY, new Date("2027-06-11T03:59:00.000Z"), [])[0]?.weekOf).toBe(JUNE_13);
+  });
+});
+
+describe("AC3 (issue 283) — a week is moved only when its days differ from its product's", () => {
+  it("AC3: the Thursday product's week of June 13 with no changed row is not moved", () => {
+    expect(pickupWeek(THURSDAY, JUNE_13, null).moved).toBe(false);
+  });
+
+  it("AC3: moved to Friday, June 11 alone, it is moved", () => {
+    expect(pickupWeek(THURSDAY, JUNE_13, juneWeek(JUNE_13, "2027-06-11", "2027-06-11")).moved).toBe(true);
+  });
+
+  it("AC3: a changed row on Thursday, June 10 alone, the product's own day, is not moved", () => {
+    expect(pickupWeek(THURSDAY, JUNE_13, juneWeek(JUNE_13, "2027-06-10", "2027-06-10")).moved).toBe(false);
+  });
+
+  it("AC3: upcomingWeeks gives each week the same moved: June 13 moved to the 11th is moved, June 20 on its own Thursday and June 27 unchanged are not", () => {
+    const changed = [juneWeek(JUNE_13, "2027-06-11", "2027-06-11"), juneWeek("2027-06-20", "2027-06-17", "2027-06-17")];
+    const weeks = upcomingWeeks(THURSDAY, new Date("2027-05-01T16:00:00.000Z"), changed).slice(0, 3);
+    expect(weeks.map((week) => [week.weekOf, week.moved])).toEqual([
+      [JUNE_13, true],
+      ["2027-06-20", false],
+      ["2027-06-27", false],
+    ]);
+  });
+});
+
+// Long before June 2027, and Wednesday, June 23, noon in Cleveland: both products' weeks of June 13 and 20 are over
+// (their last days June 10 and 17, or June 14 and 21), and June 27's is to come.
+describe("AC4 (issue 283) — a product's first week is the one whose first pickup day is on or after its first pickup date", () => {
+  const LONG_BEFORE = new Date("2027-01-15T17:00:00.000Z");
+  const JUNE_23 = new Date("2027-06-23T16:00:00.000Z");
+  // The week of June 13's cutoff: the end of Monday, June 7 in Cleveland.
+  const JUNE_13_CUTOFF = new Date("2027-06-08T04:00:00.000Z");
+
+  it.each<[string, string, ProductWithOptions]>([
+    ["the Thursday product", "2027-06-10", THURSDAY],
+    ["the Monday-only product", "2027-06-14", MONDAY_ONLY],
+  ])("AC4: for %s, firstPickup long before is the week of June 13, its first day %s", (_name, firstDay, of) => {
+    expect(firstPickup(of, LONG_BEFORE, [])).toMatchObject({ weekOf: JUNE_13, firstDay });
+  });
+
+  describe.each<[string, ProductWithOptions]>([
+    ["the Thursday product", THURSDAY],
+    ["the Monday-only product", MONDAY_ONLY],
+  ])("AC4: for %s", (name, of) => {
+    it(`AC4: latestCutoffWeek for ${name} is null before June 13's cutoff and June 13 at it, never an earlier Sunday`, () => {
+      expect(latestCutoffWeek(of, new Date(JUNE_13_CUTOFF.getTime() - 1))).toBeNull();
+      expect(latestCutoffWeek(of, JUNE_13_CUTOFF)).toBe(JUNE_13);
+    });
+
+    it(`AC4: upcomingWeeks for ${name}, long before, is the 12 Sundays from June 13`, () => {
+      expect(upcomingWeeks(of, LONG_BEFORE, []).map((week) => week.weekOf)).toEqual(sundaysOf(JUNE_13, 12));
+    });
+
+    it(`AC4: pastWeeks for ${name} from its first week, June 13, on June 23 is June 20 and 13, newest first`, () => {
+      expect(pastWeeks(of, JUNE_23, [], JUNE_13).map((week) => week.weekOf)).toEqual(["2027-06-20", JUNE_13]);
+    });
+
+    it(`AC4: listableWeeks for ${name} on June 23 is June 13 and 20, then the 10 Sundays from June 27`, () => {
+      expect(listableWeeks(of, JUNE_23, []).map((week) => week.weekOf)).toEqual([JUNE_13, "2027-06-20", ...sundaysOf("2027-06-27", 10)]);
+    });
   });
 });

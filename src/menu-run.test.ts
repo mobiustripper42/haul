@@ -163,7 +163,7 @@ function inSequence(text: string, parts: readonly string[]): string[] {
 }
 
 const titleOf = (week: PickupWeek, language: Language = "en") => weekTitle(createTranslator(language), week, language);
-const ordinary = (weekOf: string) => pickupWeek(weekOf, null);
+const ordinary = (weekOf: string) => pickupWeek(product, weekOf, null);
 
 /**
  * The menu email `who` gets for `week`, a meal line for each of `meals` (each box's picks), in their language; with
@@ -464,7 +464,10 @@ describe("AC4 — when the menu email goes out, and only once", () => {
 });
 
 describe("AC5 — the menu email", () => {
-  const WEEK_DAYS = ordinary(WEEK);
+  let WEEK_DAYS: PickupWeek;
+  beforeEach(() => {
+    WEEK_DAYS = ordinary(WEEK);
+  });
 
   it("AC5: in English: the menu email for the week, each menu option's name and lines in position order, the meal, the week after's charge date, the Upcoming weeks link and the off link", async () => {
     await assign(WEEK);
@@ -485,7 +488,7 @@ describe("AC5 — the menu email", () => {
   });
 
   it("AC5: a moved week is named by its moved days, in the heading and the pickup line", async () => {
-    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17" };
+    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17", moved: true };
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: moved.firstDay, lastDay: moved.lastDay });
     await assign(WEEK);
     const ada = await withRow("paid");

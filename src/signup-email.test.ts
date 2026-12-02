@@ -37,6 +37,7 @@ const confirmation = (over: Partial<SignupConfirmation> = {}): SignupConfirmatio
   pickupDate: "2027-01-03",
   firstDay: "2027-01-03",
   lastDay: "2027-01-04",
+  moved: false,
   firstChargeCents: 5000,
   weeklyCents: 5000,
   chargedDate: "2026-11-07",
@@ -123,10 +124,10 @@ describe("AC4 (issue 58) — the values, in order", () => {
 
 // Issue 133: the moved lines' words are src/pickup-week.test.ts's; this holds that the email carries them.
 describe("AC4 (issue 133) — a moved first week", () => {
-  const MOVED = { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-03" };
+  const MOVED = { weekOf: "2027-01-03", firstDay: "2027-01-02", lastDay: "2027-01-03", moved: true };
 
   it("AC4: the first pickup is the first moved day, and the pickup line is the moved week's", async () => {
-    const { text } = await sent(member(), confirmation({ firstDay: MOVED.firstDay, lastDay: MOVED.lastDay }));
+    const { text } = await sent(member(), confirmation({ firstDay: MOVED.firstDay, lastDay: MOVED.lastDay, moved: true }));
     expect(text).toContain(formatPickupDate("2027-01-02", "en"));
     expect(text).toContain(pickupWhereLine(en, MOVED, "en"));
   });

@@ -1,6 +1,6 @@
 import { pluralKey, type Language, type Translator } from "@core/i18n.js";
 import type { Menu } from "@core/menus.js";
-import { cutoffDate, formatPickupDate, isDate, listedWeekTitle, nextCutoffDate, pickupWeek, weekTitle, type AdminWeek } from "@core/pickup-week.js";
+import { cutoffDate, formatPickupDate, isDate, listedWeekTitle, nextCutoffDate, weekTitle, type AdminWeek } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
@@ -251,7 +251,7 @@ function WeekRow({ week, wording, query }: { week: AdminWeek; wording: Wording; 
           {showMove && <Badge kind="moved">{t("admin.weeks.badgeMoved")}</Badge>}
           {week.note !== null && <Badge kind="note">{t("admin.weeks.badgeNote")}</Badge>}
         </div>
-        {showMove && <Hint>{t("admin.weeks.movedFrom", { days: weekTitle(t, pickupWeek(week.weekOf, null), language) })}</Hint>}
+        {showMove && <Hint>{t("admin.weeks.movedFrom", { days: weekTitle(t, week.ordinary, language) })}</Hint>}
         <Hint>{cutoffLine}</Hint>
         {!closed && (menuName !== null ? <Hint>{t("admin.weeks.menuLine", { name: menuName })}</Hint> : <Hint danger>{t("admin.weeks.noMenuYet")}</Hint>)}
         {closedLine !== null && <Hint>{closedLine}</Hint>}

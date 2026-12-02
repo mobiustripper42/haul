@@ -1,8 +1,11 @@
 import { LANGUAGES, type Language, type Translator } from "./i18n.js";
 import type { ProductWithOptions } from "./products.js";
 
-/** A pickup week: its ordinary Sunday, the week's key (DEC-031), and the days it is picked up, all `YYYY-MM-DD`. */
-export type PickupWeek = { weekOf: string; firstDay: string; lastDay: string };
+/**
+ * A pickup week: its ordinary Sunday, the week's key (DEC-031), the days it is picked up, all `YYYY-MM-DD`, and whether those
+ * days differ from its product's ordinary ones (issue 283), decided once, where the week is built.
+ */
+export type PickupWeek = { weekOf: string; firstDay: string; lastDay: string; moved: boolean };
 
 /** A week an admin changed (`pickup_weeks`): closed when `closedAt` is set, moved when `firstDay`/`lastDay` are. */
 export type ChangedWeek = { weekOf: string; closedAt: Date | null; note: string | null; firstDay: string | null; lastDay: string | null };
@@ -41,21 +44,39 @@ function clevelandInstant(date: string, time: string): number {
   return instant;
 }
 
+/** Issue 283: a product's pickup days, as day counts from its week's Sunday. */
+export type PickupDays = Pick<ProductWithOptions, "pickupFirstOffset" | "pickupLastOffset">;
+
+/** Issue 283: a product's ordinary pickup days, counted from its week's Sunday; absent reads as 0 and 1, the Supper Club's. The one home of that default. */
+export function ordinaryOffsets(product: PickupDays): { first: number; last: number } {
+  return { first: product.pickupFirstOffset ?? 0, last: product.pickupLastOffset ?? 1 };
+}
+
 export const addDays = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 /**
- * A Sunday key and its changed row as a week: an ordinary week is its Sunday and the Monday after, a moved week
- * its `firstDay` and `lastDay`. The one home for that default; callers never add a day themselves.
+ * A Sunday key and its changed row as a week: an ordinary week is the product's own days, counted from its Sunday (the
+ * Supper Club's are the Sunday and the Monday after), a moved week its `firstDay` and `lastDay`. `moved` is whether
+ * those days differ from the product's ordinary ones. The one home for that default; callers never add a day themselves.
  */
-export function pickupWeek(weekOf: string, changed: ChangedWeek | null): PickupWeek {
-  if (changed?.firstDay != null && changed.lastDay != null) return { weekOf, firstDay: changed.firstDay, lastDay: changed.lastDay };
-  return { weekOf, firstDay: weekOf, lastDay: addDays(weekOf, 1) };
+export function pickupWeek(product: PickupDays, weekOf: string, changed: ChangedWeek | null): PickupWeek {
+  const { first, last } = ordinaryOffsets(product);
+  const ordinaryFirst = addDays(weekOf, first);
+  const ordinaryLast = addDays(weekOf, last);
+  const moved = changed?.firstDay != null && changed.lastDay != null ? { firstDay: changed.firstDay, lastDay: changed.lastDay } : null;
+  const firstDay = moved?.firstDay ?? ordinaryFirst;
+  const lastDay = moved?.lastDay ?? ordinaryLast;
+  return { weekOf, firstDay, lastDay, moved: firstDay !== ordinaryFirst || lastDay !== ordinaryLast };
 }
 
-/** The first Sunday on or after the product's first pickup date: the first week the product has. */
+/**
+ * The first week the product has: the first Sunday on or after its first pickup date less its first pickup day's
+ * offset, so the week's first pickup day is on or after the first pickup date.
+ */
 function firstSunday(product: ProductWithOptions): string {
-  const isoWeekday = new Date(`${product.firstPickupDate}T00:00:00Z`).getUTCDay() || 7;
-  return addDays(product.firstPickupDate, (7 - isoWeekday) % 7);
+  const earliest = addDays(product.firstPickupDate, -ordinaryOffsets(product).first);
+  const isoWeekday = new Date(`${earliest}T00:00:00Z`).getUTCDay() || 7;
+  return addDays(earliest, (7 - isoWeekday) % 7);
 }
 
 /**
@@ -95,7 +116,7 @@ export function firstPickup(product: ProductWithOptions, now: Date, changed: Cha
   let sunday = firstSundayOpenAt(product, now);
   const byWeek = new Map(changed.map((week) => [week.weekOf, week]));
   while (byWeek.get(sunday)?.closedAt != null) sunday = addDays(sunday, 7);
-  return pickupWeek(sunday, byWeek.get(sunday) ?? null);
+  return pickupWeek(product, sunday, byWeek.get(sunday) ?? null);
 }
 
 /**
@@ -108,7 +129,7 @@ export function latestCutoffWeek(product: ProductWithOptions, now: Date): string
 }
 
 /** Whether the week's last pickup day is before `today`, a Cleveland date (`YYYY-MM-DD`): its pickup is over. */
-export function pickupOver(week: PickupWeek, today: string): boolean {
+export function pickupOver(week: Pick<PickupWeek, "lastDay">, today: string): boolean {
   return week.lastDay < today;
 }
 
@@ -122,7 +143,7 @@ export function weekdayName(date: string, language: Language): string {
  * the days for a moved one (one day, or two).
  */
 export function pickupWhereLine(t: Translator, week: PickupWeek, language: Language): string {
-  if (!isMoved(week)) return t("supperClub.box.pickupWhere");
+  if (!week.moved) return t("supperClub.box.pickupWhere");
   const line =
     week.firstDay === week.lastDay
       ? t("supperClub.box.pickupWhereMovedOneDay", { day: weekdayName(week.firstDay, language) })
@@ -176,7 +197,8 @@ export type AdminWeek = PickupWeek & {
   cutoff: Date;
   closedAt: Date | null;
   note: string | null;
-  moved: boolean;
+  /** Issue 283: the week with no changed row, its product's ordinary days: a closed week is titled by them. */
+  ordinary: PickupWeek;
   cutoffPassed: boolean;
   canReopen: boolean;
 };
@@ -203,28 +225,25 @@ export function nextPickup(
   return null;
 }
 
-/** Whether a week's days are not its ordinary ones, the Sunday and the Monday after. */
-export function isMoved(week: PickupWeek): boolean {
-  return week.firstDay !== week.weekOf || week.lastDay !== addDays(week.weekOf, 1);
-}
-
 /** A date as its month and day, as the locale writes them: "January 17", "17 de enero". */
 export function monthDay(date: string, language: Language): string {
   return held(new Date(`${date}T00:00:00Z`).toLocaleDateString(LANGUAGES[language].locale, { month: "long", day: "numeric", timeZone: "UTC" }));
 }
 
 /**
- * A week's days as a title: an ordinary week is its two dates ("January 17 and 18"), a moved one names its days
- * ("Saturday, February 6 and Sunday, February 7"), and a one-day week says so ("Sunday, February 7 only").
+ * A week's days as a title: an ordinary week is its two dates ("January 17 and 18"), or its one date when the product
+ * is picked up on one day (issue 283); a moved one names its days ("Saturday, February 6 and Sunday, February 7"), and
+ * a moved one-day week says so ("Sunday, February 7 only").
  */
 export function weekTitle(t: Translator, week: PickupWeek, language: Language): string {
-  if (isMoved(week)) {
+  if (week.moved) {
     if (week.firstDay === week.lastDay) return t("admin.weeks.titleOneDay", { day: formatPickupDate(week.firstDay, language, "long") });
     return t("admin.weeks.titleTwoDays", {
       first: formatPickupDate(week.firstDay, language, "long"),
       last: formatPickupDate(week.lastDay, language, "long"),
     });
   }
+  if (week.firstDay === week.lastDay) return monthDay(week.firstDay, language);
   if (week.firstDay.slice(0, 7) !== week.lastDay.slice(0, 7)) {
     return t("admin.weeks.titleTwoDays", { first: monthDay(week.firstDay, language), last: monthDay(week.lastDay, language) });
   }
@@ -240,12 +259,12 @@ const CALENDAR_WEEKS = 12;
 
 /** A week as the admin's calendar shows it: its days, its cutoff, what `pickup_weeks` holds for it, and what the screen may offer. */
 function adminWeek(product: ProductWithOptions, now: Date, byWeek: Map<string, ChangedWeek>, weekOf: string): AdminWeek {
-  const week = pickupWeek(weekOf, byWeek.get(weekOf) ?? null);
+  const week = pickupWeek(product, weekOf, byWeek.get(weekOf) ?? null);
   const row = byWeek.get(weekOf);
   const cutoff = cutoffInstant(product, weekOf);
   const cutoffPassed = now.getTime() >= cutoff.getTime();
   const closedAt = row?.closedAt ?? null;
-  return { ...week, cutoff, closedAt, note: row?.note ?? null, moved: isMoved(week), cutoffPassed, canReopen: closedAt !== null && !cutoffPassed };
+  return { ...week, cutoff, closedAt, note: row?.note ?? null, ordinary: pickupWeek(product, weekOf, null), cutoffPassed, canReopen: closedAt !== null && !cutoffPassed };
 }
 
 /** The earliest week whose last pickup day has not passed in Cleveland: the current week, as the calendar starts. */
@@ -254,7 +273,7 @@ function currentSunday(product: ProductWithOptions, today: string, byWeek: Map<s
   // Weeks long past are skipped in one step, two short of the answer: a week's last day is at most 8 days after its Sunday.
   const weeksBehind = Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${sunday}T00:00:00Z`)) / (7 * DAY_MS)) - 2;
   if (weeksBehind > 0) sunday = addDays(sunday, weeksBehind * 7);
-  while (pickupOver(pickupWeek(sunday, byWeek.get(sunday) ?? null), today)) sunday = addDays(sunday, 7);
+  while (pickupOver(pickupWeek(product, sunday, byWeek.get(sunday) ?? null), today)) sunday = addDays(sunday, 7);
   return sunday;
 }
 
@@ -303,7 +322,7 @@ export const PAST_LISTED_WEEKS = 2;
  * place. `pastWeeks` holds the clamp at the product's first pickup, so near its start the list is shorter.
  */
 export function listableWeeks(product: ProductWithOptions, now: Date, changed: ChangedWeek[]): AdminWeek[] {
-  const past = pastWeeks(product, now, changed, product.firstPickupDate).slice(0, PAST_LISTED_WEEKS).reverse();
+  const past = pastWeeks(product, now, changed, firstSunday(product)).slice(0, PAST_LISTED_WEEKS).reverse();
   const ahead = upcomingWeeks(product, now, changed).slice(0, CALENDAR_WEEKS - PAST_LISTED_WEEKS);
   return [...past, ...ahead].filter((week) => week.closedAt === null);
 }
@@ -320,7 +339,7 @@ export function defaultListedWeek(product: ProductWithOptions, now: Date, change
 
 /** A listed week's title (issue 155): a closed week carries its ordinary days, its move waiting for a reopen. */
 export function listedWeekTitle(t: Translator, week: AdminWeek, language: Language): string {
-  return weekTitle(t, week.closedAt === null ? week : pickupWeek(week.weekOf, null), language);
+  return weekTitle(t, week.closedAt === null ? week : week.ordinary, language);
 }
 
 /** A real calendar date, `YYYY-MM-DD`: what a date input sends, and not a string that merely looks like one (`2026-02-32`). */

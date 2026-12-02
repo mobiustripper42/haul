@@ -506,7 +506,7 @@ describe("AC7 — the receipt", () => {
   it("AC7: one receipt to the member, in English: the amount, the date charged and the week's days, then the questions line, the sign-off and the footer", async () => {
     const ada = await subscriber({ choices: picks(1, 1) });
     await run();
-    const week = weekTitle(en, pickupWeek(WEEK, null), "en");
+    const week = weekTitle(en, pickupWeek(product, WEEK, null), "en");
     const date = formatPickupDate("2027-01-05", "en");
     expect(email.sent).toEqual([receipt(ada, { amount: formatUsdWhole(8500), date, week })]);
   });
@@ -514,7 +514,7 @@ describe("AC7 — the receipt", () => {
   it("AC7: a member whose language is Spanish gets the receipt in Spanish", async () => {
     const ana = await subscriber({ language: "es" });
     await run();
-    const week = weekTitle(es, pickupWeek(WEEK, null), "es");
+    const week = weekTitle(es, pickupWeek(product, WEEK, null), "es");
     const date = formatPickupDate("2027-01-05", "es");
     expect(email.sent).toEqual([receipt(ana, { amount: formatUsdWhole(5000), date, week })]);
   });
@@ -523,7 +523,7 @@ describe("AC7 — the receipt", () => {
     const ada = await subscriber();
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: "2027-01-09", lastDay: "2027-01-10" });
     await run();
-    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10" }, "en");
+    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10", moved: true }, "en");
     expect(email.sent).toEqual([receipt(ada, { amount: formatUsdWhole(5000), date: formatPickupDate("2027-01-05", "en"), week: moved })]);
   });
 
@@ -531,7 +531,7 @@ describe("AC7 — the receipt", () => {
     const ada = await subscriber();
     // 03:30Z on January 7 is 22:30 on Wednesday January 6 in Cleveland.
     await run(RUN_AT, () => new Date("2027-01-07T03:30:00.000Z"));
-    const week = weekTitle(en, pickupWeek(WEEK, null), "en");
+    const week = weekTitle(en, pickupWeek(product, WEEK, null), "en");
     expect(email.sent).toEqual([receipt(ada, { amount: formatUsdWhole(5000), date: formatPickupDate("2027-01-06", "en"), week })]);
   });
 
@@ -718,7 +718,10 @@ describe("issue 150 — a week paid by a week credit", () => {
   const en = createTranslator("en");
   const es = createTranslator("es");
   const JAN_24 = "2027-01-24";
-  const TITLE = weekTitle(en, pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, WEEK, null), "en");
+  });
 
   /** The week credit receipt `who` gets for the week titled `week`, in their language. */
   const weekCreditReceipt = (who: Subscriber, week: string) => ({ to: who.member.email, ...renderEmail("weekCreditReceipt", who.member.language, { week }, SITE_URL) });
@@ -741,7 +744,7 @@ describe("issue 150 — a week paid by a week credit", () => {
     const ana = await subscriber({ language: "es" });
     await close(FIRST);
     await run();
-    expect(email.sent).toEqual([weekCreditReceipt(ana, weekTitle(es, pickupWeek(WEEK, null), "es"))]);
+    expect(email.sent).toEqual([weekCreditReceipt(ana, weekTitle(es, pickupWeek(product, WEEK, null), "es"))]);
   });
 
   it("AC3: a moved week is named by its moved days, as the receipt names it", async () => {
@@ -749,7 +752,7 @@ describe("issue 150 — a week paid by a week credit", () => {
     await close(FIRST);
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: "2027-01-09", lastDay: "2027-01-10" });
     await run();
-    expect(email.sent).toEqual([weekCreditReceipt(ada, weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10" }, "en"))]);
+    expect(email.sent).toEqual([weekCreditReceipt(ada, weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10", moved: true }, "en"))]);
   });
 
   it("AC3: a second firing enrols no new row, so it sends no second receipt", async () => {
@@ -852,7 +855,10 @@ describe("issue 150 — a week paid by a week credit", () => {
 describe("issue 135 — AC3: the decline email", () => {
   const en = createTranslator("en");
   const es = createTranslator("es");
-  const TITLE = weekTitle(en, pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, WEEK, null), "en");
+  });
 
   /** The decline email `who` gets, in their language, for `amount` and `week`, its link CARD_URL unless `link` is given. */
   const declinedEmail = (who: Subscriber, values: { amount: string; week: string; link?: string }) => ({
@@ -871,7 +877,7 @@ describe("issue 135 — AC3: the decline email", () => {
     const ana = await subscriber({ language: "es" });
     payments.declineCard(ana.cardId ?? "no card", "GENERIC_DECLINE");
     await run();
-    const week = weekTitle(es, pickupWeek(WEEK, null), "es");
+    const week = weekTitle(es, pickupWeek(product, WEEK, null), "es");
     expect(email.sent).toEqual([declinedEmail(ana, { amount: formatUsdWhole(5000), week })]);
   });
 
@@ -889,7 +895,7 @@ describe("issue 135 — AC3: the decline email", () => {
     payments.declineCard(ada.cardId ?? "no card", "GENERIC_DECLINE");
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: "2027-01-09", lastDay: "2027-01-10" });
     await run();
-    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10" }, "en");
+    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10", moved: true }, "en");
     expect(email.sent).toEqual([declinedEmail(ada, { amount: formatUsdWhole(5000), week: moved })]);
   });
 
@@ -945,7 +951,10 @@ describe("issue 196 — a locked week", () => {
   /** Tuesday January 12, 07:00 in Cleveland: January 17's cutoff has passed. */
   const LOCK_AT = new Date("2027-01-12T12:00:00.000Z");
   const LOCK_ANSWERED_AT = new Date("2027-01-12T12:00:30.000Z");
-  const TITLE = weekTitle(en, pickupWeek(NEXT, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, NEXT, null), "en");
+  });
 
   /** A subscriber whose January 10 was declined: the firing at LOCK_AT enrols January 17, which it locks. */
   const declined = async (over: Parameters<typeof subscriber>[0] = {}): Promise<Subscriber> => {
@@ -980,7 +989,7 @@ describe("issue 196 — a locked week", () => {
   it("AC3: a member whose language is Spanish gets it in Spanish", async () => {
     const ana = await declined({ language: "es" });
     await runLocked();
-    const week = weekTitle(es, pickupWeek(NEXT, null), "es");
+    const week = weekTitle(es, pickupWeek(product, NEXT, null), "es");
     expect(email.sent).toEqual([lockedEmail(ana, CARD_URL, week)]);
   });
 
@@ -1183,7 +1192,10 @@ describe("issue 174 — one firing at a time", () => {
 // charge and no email for a comp, and a week credit's receipt still sent when the comp's week is paid by one. Each comp
 // has a card, so only the comp keeps its week from the charge.
 describe("issue 194 — a comped subscription", () => {
-  const TITLE = weekTitle(createTranslator("en"), pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(createTranslator("en"), pickupWeek(product, WEEK, null), "en");
+  });
 
   it("AC2: a comped subscription's week is not charged and gets no email from the run; a subscription not comped is charged and gets its receipt", async () => {
     const ada = await subscriber();
@@ -1209,7 +1221,10 @@ describe("issue 194 — a comped subscription", () => {
 // payment saves, confirms and records is settlePaid's (src/ledger-charge.test.ts), and here takes one case each way.
 describe("issue 254 — a charge out, and no card", () => {
   const en = createTranslator("en");
-  const TITLE = weekTitle(en, pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, WEEK, null), "en");
+  });
   const FAR = "2027-03-07";
 
   const refused = (): PaymentsError => new PaymentsError({ status: 402, category: "PAYMENT_METHOD_ERROR", code: "CVV_FAILURE", detail: SQUARE_TEXT });

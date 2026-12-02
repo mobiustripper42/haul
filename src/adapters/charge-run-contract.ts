@@ -761,6 +761,27 @@ export function runChargeRunContract(
     });
 
     // The delete's repository conditions; its date condition, the week's pickup over, is the run's.
+    // Issue 283: a product picked up the Thursday before its week's Sunday. Its week of June 13 is Thursday, June 10
+    // alone, so a pending row for that week's last pickup day is June 10. The row here is a signup's, its charge out.
+    describe("AC6 (issue 283) — a pending row's last pickup day is its product's", () => {
+      const JUNE_13 = "2027-06-13";
+      let thursday: ProductWithOptions;
+      let stranded: Subscriber;
+
+      beforeEach(async () => {
+        thursday = await addProduct({ ...BOX, name: "Thursday", firstPickupDate: "2027-06-10", pickupFirstOffset: -3, pickupLastOffset: -3 });
+        stranded = await subscriber({ on: thursday, firstWeek: JUNE_13, paid: false });
+      });
+
+      it("AC6: listPendingCharges gives the Thursday product's pending row for June 13 its last pickup day, June 10", async () => {
+        expect((await pendingRows(thursday)).map((row) => [row.ledgerId, row.pickupDate, row.lastPickupDay])).toEqual([[stranded.signup.ledgerId, JUNE_13, "2027-06-10"]]);
+      });
+
+      it("AC6: findPendingCharge gives the same row its last pickup day, June 10", async () => {
+        expect(await repo.findPendingCharge(stranded.signup.subscriptionId)).toMatchObject({ ledgerId: stranded.signup.ledgerId, pickupDate: JUNE_13, lastPickupDay: "2027-06-10" });
+      });
+    });
+
     describe("AC4a — dropClosedWeekRow", () => {
       it.each(["active", "cancelled"] as const)("AC4a: a pending row on an %s subscription in a closed week is deleted: true, and it is gone", async (status) => {
         const ada = await subscriber();

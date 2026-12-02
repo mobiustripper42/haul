@@ -312,6 +312,33 @@ describe.skipIf(!up)(`AC6–AC10 — products, option_types and options against 
     });
   });
 
+  // Issue 283: a product's pickup days, day counts from its week's Sunday. A row that names neither is the Sunday and the
+  // Monday after, so the Supper Club's row is right the moment the migration runs.
+  describe("AC5 (issue 283) — a product's pickup days", () => {
+    it("AC5: pickup_first_offset and pickup_last_offset are smallint, not null, defaulting to 0 and 1", async () => {
+      const { rows } = await db.query<{ column_name: string; data_type: string; is_nullable: string; column_default: string | null }>(
+        `select column_name, data_type, is_nullable, column_default from information_schema.columns
+          where table_schema = 'public' and table_name = 'products' and column_name in ('pickup_first_offset', 'pickup_last_offset')
+          order by column_name`,
+      );
+      expect(rows).toEqual([
+        { column_name: "pickup_first_offset", data_type: "smallint", is_nullable: "NO", column_default: "0" },
+        { column_name: "pickup_last_offset", data_type: "smallint", is_nullable: "NO", column_default: "1" },
+      ]);
+    });
+
+    it("AC5: a product inserted naming neither reads 0 and 1", async () => {
+      await rolledBack(async () => {
+        const id = await product();
+        const { rows } = await db.query<{ pickup_first_offset: number; pickup_last_offset: number }>(
+          "select pickup_first_offset, pickup_last_offset from products where id = $1",
+          [id],
+        );
+        expect(rows).toEqual([{ pickup_first_offset: 0, pickup_last_offset: 1 }]);
+      });
+    });
+  });
+
   it("AC10: from an emptied database, the seed's first run writes one insert row to audit_log for each row it makes in the three tables", async () => {
     const { rows: tables } = await db.query<{ tablename: string }>(
       "select tablename from pg_tables where schemaname = 'public' and tablename <> '_migrations'",

@@ -103,7 +103,7 @@ const subscribedAda = async (firstWeek = JAN_3): Promise<string> => {
 
 const close = (weekOf: string) => services.repo.closePickupWeek(product.id, weekOf, null, new Date("2027-01-12T15:00:00.000Z"));
 
-const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(weekOf, null), "en");
+const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(product, weekOf, null), "en");
 
 const MEAL = "2 people · Standard";
 
