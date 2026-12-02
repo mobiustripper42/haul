@@ -31,6 +31,16 @@ describe("AC16 (issue 57) — env.example names the farm's contact email", () =>
   });
 });
 
+describe("AC5 (issue 300) — env.example names the reply-to address", () => {
+  it("AC5: EMAIL_REPLY_TO= appears once, empty, under a comment", () => {
+    const at = lines.flatMap((line, index) => (line.startsWith("EMAIL_REPLY_TO=") ? [index] : []));
+    expect(at).toHaveLength(1);
+    const index = at[0] ?? -1;
+    expect(lines[index]?.trimEnd()).toBe("EMAIL_REPLY_TO=");
+    expect(lines[index - 1]?.startsWith("#")).toBe(true);
+  });
+});
+
 describe("AC1 (issue 56) — env.example names what the app reads for Square", () => {
   it.each(["SQUARE_ENVIRONMENT", "SQUARE_ACCESS_TOKEN", "SQUARE_LOCATION_ID", "NEXT_PUBLIC_SQUARE_APPLICATION_ID", "NEXT_PUBLIC_SQUARE_LOCATION_ID"])(
     "AC1: %s= appears once, empty, under a comment",

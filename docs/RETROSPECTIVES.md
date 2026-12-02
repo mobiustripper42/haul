@@ -4,6 +4,20 @@ Written by `/retro` at each phase boundary, newest first. Each entry fits on one
 
 ---
 
+## Phase 1 — 2026-11-30
+
+**Numbers:** 135 / 50 pts · 31.0 days · 6 re-estimated, drift +8 · 117 PRs (the window runs to 1.9's close today, so it counts most of Phase 2's and 3's merges)
+
+**What happened:** Phase 1 put the Supper Club on sale: signup, card on file and first-week charge, the cap, the admin list, Spanish, production, and today's Square cutover. Twenty-nine issues were added, among them the audit log, nine UI fixes and a six-part test cleanup. Production setup and the Square cutover held the close open three weeks, overlapping Phase 2.
+
+**Operator:** I think it's went great. Hard to recall meant details because it's been on pause for many days. But allowing phase 2 to continue while waiting for server information to filter in was great. And we were one day early
+
+**PM read:** Agree the Phase 2 overlap was the right call, but "one day early" flatters the plan. The close sat three weeks on server details and Square, so other people set its date, and the overlap only hid the wait. The Phase 0 pattern holds. 135 delivered against 50 planned is 2.7x, up from 2.5x, and drift is +8 both times, so the planned rows describe about 37% of what a phase turns into. Read the next estimate as a floor. Next phase, put any task that waits on an outside party into week one with a written chase date, so the close stops depending on someone else's inbox.
+
+**Unpointed:** issues #43–#51 (Phase 0 UI review findings), issue #84 (UI polish)
+
+---
+
 ## Phase 0 — 2026-11-02
 
 **Numbers:** 67 / 27 pts · 7.6 days · 3 re-estimated, drift +8 · 22 PRs

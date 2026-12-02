@@ -41,6 +41,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-041 — A closed week's declined row is never charged, and a card save deletes it
 - DEC-052 — Every charge Haul sends Square says the seller started it
 - DEC-053 — A member-present charge goes to the token first; the card is saved from it
+- DEC-063 — Every charge is a Square order with one line: product, picks and week
 
 ### Data model
 - DEC-006 — Product choices are option types and options, priced by sum

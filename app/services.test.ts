@@ -85,6 +85,45 @@ describe("AC32 (issue 9) — getEmail", () => {
   });
 });
 
+// Issue 300: getEmail hands EMAIL_REPLY_TO to the Resend adapter, read here from the one request it
+// makes over a stubbed global fetch. EMAIL_REPLY_TO is stubbed per test, not in VARS.
+describe("AC3, AC4 (issue 300) — getEmail and EMAIL_REPLY_TO", () => {
+  const sent = { to: "ada@example.com", subject: "Your OCF Member Portal sign-in code", text: "Your sign-in code is 042517." };
+
+  /** Sends one message through getEmail() over a stubbed global fetch and returns each request's parsed body. */
+  async function sendThroughGetEmail(NODE_ENV: string, replyTo: string | undefined): Promise<unknown[]> {
+    vi.stubEnv("EMAIL_REPLY_TO", replyTo);
+    const { services } = await load({ NODE_ENV, ...RESEND });
+    const fetch = vi.fn<(url: string, init: { body?: string }) => Promise<Response>>(
+      async () => new Response('{"id":"re_123"}', { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await services.getEmail().send(sent);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    return fetch.mock.calls.map(([, init]) => JSON.parse(init.body ?? "null") as unknown);
+  }
+
+  it.each(["development", "production"])("AC3: with EMAIL_REPLY_TO set, NODE_ENV %s, the request's reply_to is EMAIL_REPLY_TO", async (NODE_ENV) => {
+    const bodies = await sendThroughGetEmail(NODE_ENV, "farm@example.org");
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toMatchObject({ reply_to: "farm@example.org" });
+  });
+
+  it.each(
+    ["development", "production"].flatMap((NODE_ENV) => [
+      [NODE_ENV, "unset", undefined],
+      [NODE_ENV, "empty", ""],
+    ]),
+  )("AC4: NODE_ENV %s, with EMAIL_REPLY_TO %s, nothing throws and the request has no reply_to key", async (NODE_ENV, _what, replyTo) => {
+    const bodies = await sendThroughGetEmail(NODE_ENV as string, replyTo as string | undefined);
+    expect(bodies).toHaveLength(1);
+    expect(Object.hasOwn(bodies[0] as object, "reply_to")).toBe(false);
+  });
+});
+
 describe("AC5 (issue 31) — one dev FakeEmail per process, on globalThis", () => {
   const silenceConsole = () => vi.spyOn(console, "log").mockImplementation(() => {});
 

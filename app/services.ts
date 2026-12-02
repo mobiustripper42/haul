@@ -52,7 +52,8 @@ export function getEmail(): EmailPort {
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM;
     if (apiKey && from) {
-      email = new ResendEmail({ apiKey, from });
+      const replyTo = process.env.EMAIL_REPLY_TO || undefined;
+      email = new ResendEmail({ apiKey, from, ...(replyTo === undefined ? {} : { replyTo }) });
     } else if (!isProduction()) {
       email = devEmail();
     } else {

@@ -1,10 +1,10 @@
 import { matchCustomer } from "./customer-match.js";
-import { recordDecline, settlePaid, takeCharge } from "./ledger-charge.js";
+import { chargeLine, recordDecline, settlePaid, takeCharge } from "./ledger-charge.js";
 import type { Member } from "./members.js";
 import { clevelandDate, firstPickup } from "./pickup-week.js";
-import { PaymentsError, requireCardToken, type PaymentsPort } from "./ports/payments.js";
+import { PaymentsError, requireCardToken, type ChargeLine, type PaymentsPort } from "./ports/payments.js";
 import { SignupRefusedError, type Actor, type AuditEventDetail, type PendingSignup, type Repository } from "./ports/repository.js";
-import { isSoldOut, priceOfChoices, requireSupperClub } from "./products.js";
+import { isSoldOut, priceOfChoices, requireSupperClub, type ProductWithOptions } from "./products.js";
 import { errorFields, recordEventAs } from "./record-event.js";
 
 /**
@@ -40,7 +40,7 @@ export type SignupResult = {
  * A signup ready to charge: its pending row with its charge out, the card the member just entered and the member's Square
  * customer. `first`: this submit started the charge, so it goes at once; otherwise it is over one that was out.
  */
-type Charge = { row: PendingSignup & { chargeSentAt: Date }; productId: string; sourceId: string; customerId: string; first: boolean };
+type Charge = { row: PendingSignup & { chargeSentAt: Date }; line: ChargeLine; productId: string; sourceId: string; customerId: string; first: boolean };
 
 /** Whether the row's charge is out: a charge the member sent has no recorded answer, so `charge_sent_at` is set. The one home for "charge out". */
 export function isChargeOut<T extends { chargeSentAt: Date | null }>(row: T): row is T & { chargeSentAt: Date } {
@@ -86,7 +86,7 @@ async function prepare(
   if (earlier && isChargeOut(earlier)) {
     // A blank token, or CASH or EXTERNAL, is an error before Square is asked anything.
     requireCardToken(input.sourceId);
-    return charging(member.squareCustomerId, product.id, earlier, input.sourceId);
+    return charging(member.squareCustomerId, product, earlier, input.sourceId);
   }
 
   // A row whose charge is out holds its own spot, so only a signup that would take a new one meets the cap.
@@ -115,7 +115,7 @@ async function prepare(
   } catch (error) {
     // Another tab got there first: the box is theirs, or their charge is out on the row and the rewrite is refused.
     if (!(error instanceof SignupRefusedError)) throw error;
-    return (await overtaken(repo, input.memberId, product.id, customerId, input.sourceId)) ?? raise(error);
+    return (await overtaken(repo, input.memberId, product, customerId, input.sourceId)) ?? raise(error);
   }
 
   // The charge is marked sent on the row: it is out from here. It returns the amount and attempt to charge, since the row
@@ -123,9 +123,11 @@ async function prepare(
   const sentAt = deps.clock();
   const bound = await repo.withActor(actor, (scoped) => scoped.startSignupCharge(row.subscriptionId, sentAt));
   if (bound === "sold_out") return soldOut(repo, input.memberId);
-  if (!bound) return (await overtaken(repo, input.memberId, product.id, customerId, input.sourceId)) ?? raise(new Error("The charge was not marked sent on the row"));
+  if (!bound) return (await overtaken(repo, input.memberId, product, customerId, input.sourceId)) ?? raise(new Error("The charge was not marked sent on the row"));
+  // The line names the picks this tab saved; the amount is the row's (`bound`), whatever another tab has rewritten since.
   return {
     row: { ...row, chargeSentAt: sentAt, amountCents: bound.amountCents, attempt: bound.attempt },
+    line: chargeLine(product.name, row),
     productId: product.id,
     sourceId: input.sourceId,
     customerId,
@@ -134,19 +136,19 @@ async function prepare(
 }
 
 /** A pending row whose charge is out: this submit's card is charged over it, under the member's customer. */
-function charging(customerId: string | null, productId: string, row: PendingSignup & { chargeSentAt: Date }, sourceId: string): Charge {
+function charging(customerId: string | null, product: ProductWithOptions, row: PendingSignup & { chargeSentAt: Date }, sourceId: string): Charge {
   if (customerId === null) throw new Error("A charge is out on a signup whose member has no Square customer");
-  return { row, productId, sourceId, customerId, first: false };
+  return { row, line: chargeLine(product.name, row), productId: product.id, sourceId, customerId, first: false };
 }
 
 /**
  * What another tab left behind when this tab's save or start lost: their box is active, or their charge is out on
  * the pending row and this tab's card is charged over it. Null when neither is so.
  */
-async function overtaken(repo: Repository, memberId: string, productId: string, customerId: string, sourceId: string): Promise<SignupResult | Charge | null> {
-  if (await repo.findActiveSubscription(memberId, productId)) return alreadySubscribed(repo, memberId);
-  const row = await repo.findPendingSignup(memberId, productId);
-  return row && isChargeOut(row) ? charging(customerId, productId, row, sourceId) : null;
+async function overtaken(repo: Repository, memberId: string, product: ProductWithOptions, customerId: string, sourceId: string): Promise<SignupResult | Charge | null> {
+  if (await repo.findActiveSubscription(memberId, product.id)) return alreadySubscribed(repo, memberId);
+  const row = await repo.findPendingSignup(memberId, product.id);
+  return row && isChargeOut(row) ? charging(customerId, product, row, sourceId) : null;
 }
 
 function raise(error: unknown): never {
@@ -205,7 +207,7 @@ async function settle(deps: SignupDeps, memberId: string, charge: Charge): Promi
   const unknown: AuditEventDetail = { ledgerId: row.ledgerId };
 
   const finish = async (): Promise<SignupResult | { unknown: unknown }> => {
-    const taken = await takeCharge(repo, payments, actor, { row, first: charge.first, sourceId: charge.sourceId, customerId: charge.customerId, clock });
+    const taken = await takeCharge(repo, payments, actor, { row, line: charge.line, first: charge.first, sourceId: charge.sourceId, customerId: charge.customerId, clock });
     if (taken.outcome === "refused") return { outcome: "error" };
     if (taken.outcome === "unknown") return { unknown: taken.error };
     if (taken.outcome === "declined") {

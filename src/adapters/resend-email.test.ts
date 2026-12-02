@@ -69,6 +69,20 @@ describe("AC3 (issue 9) — ResendEmail's request", () => {
   });
 });
 
+// Issue 300, AC1: a reply-to address given to the adapter goes to Resend as `reply_to`. AC2 (none
+// given, today's body exactly) is the issue 9 test above, "AC3: the body is JSON { from, to: [to],
+// subject, text } and no other field", unchanged.
+describe("AC1 (issue 300) — ResendEmail with a reply-to address", () => {
+  it("AC1: with replyTo given, the body is JSON { from, to: [to], subject, text, reply_to: replyTo } and no other field", async () => {
+    const REPLY_TO = "farm@example.org";
+    const { fetch, calls } = stubFetch(() => answer(200, '{"id":"re_123"}'));
+    await new ResendEmail({ apiKey: API_KEY, from: FROM, replyTo: REPLY_TO, fetch }).send(message);
+    expect(calls).toHaveLength(1);
+    const body: unknown = JSON.parse(calls[0]?.init.body ?? "null");
+    expect(body).toEqual({ from: FROM, to: [message.to], subject: message.subject, text: message.text, reply_to: REPLY_TO });
+  });
+});
+
 describe("AC3 (issue 9) — ResendEmail reads a 2xx reply", () => {
   it.each([200, 201, 202])("AC3: a %i body's string id becomes the receipt's id", async (status) => {
     const { fetch } = stubFetch(() => answer(status, '{"id":"re_123"}'));

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.0] - 2026-11-30 — Phase 1
+- 135 pts shipped across 117 PRs
+- See `docs/RETROSPECTIVES.md` for the retro
+
 ## [0.1.0] - 2026-11-02 — Phase 0
 - 67 pts shipped across 22 PRs
 - See `docs/RETROSPECTIVES.md` for the retro

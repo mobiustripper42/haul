@@ -4,7 +4,7 @@ What `@ui-reviewer` checks a screen against, and what `/kill-this` and `/retro` 
 
 ## Sources
 
-- `docs/BRAND.md` — voice, colour rules, type, spacing, accessibility, with every decision made after the handoff. Read first; the checklist below cites it by line.
+- `docs/BRAND.md` — voice, colour rules, type, spacing, accessibility, with every decision made after the handoff. Read first; the checklist below cites it by heading.
 - `design/design-system/tokens.json` — every colour, type style, spacing step, radius and shadow, with its contrast ratios in each `usage`.
 - `app/globals.css` — the theme as built from the tokens, and the classes the components use.
 - `design/HANDOFF.md` — which mockups are approved. They are in `design/screens/approved/`; a mockup anywhere else is not a design yet.
@@ -17,7 +17,7 @@ Every look a screen uses is one component in `components/ui/` (DEC-024): `ls com
 
 ## Viewports
 
-375px and 1440px. Tablets use the mobile design (BRAND.md:64).
+375px and 1440px. Tablets use the mobile design (`docs/BRAND.md` § Layout and spacing).
 
 ## Languages
 
@@ -31,13 +31,13 @@ The languages screens render in: English only, by DEC-044. When a language retur
 
 ## Reaching a screen
 
-`npm run db:up`, then start a review server of your own on port 4100, with the env `playwright.config.ts:30-39` sets:
+`npm run db:up`, then start a review server of your own on port 4100, with what the `env` block in `playwright.config.ts` sets:
 
 ```
 E2E=1 SITE_URL=http://localhost:4100 DATABASE_URL=postgres://haul:haul@localhost:5434/haul_test_e2e RESEND_API_KEY= EMAIL_FROM= SQUARE_ACCESS_TOKEN= SQUARE_LOCATION_ID= SESSION_SECRET=e2e-session-secret-not-for-use-0123456789 ./node_modules/.bin/next dev --webpack --port 4100
 ```
 
-The port and the database are the e2e suite's: never run the review while `npm run test:e2e` runs, which reuses a server left on 4100 and empties that database on every test. The database exists only once something has made it — on a fresh Docker volume, `docker compose exec -T postgres createdb -U haul haul_test_e2e` first. Prepare it with `npm run db:migrate <that url>` and `npm run db:seed:members <that url>`. Sign in as `eric@ocf.xx` (member) or `lenny@ocf.xx` (admin) (`db/seeds/members.ts:10`); the code is at `http://localhost:4100/dev/outbox?to=<email>`, which answers only on a server started with `E2E=1` (`app/dev/outbox/route.ts:10`). Never use the server on port 4000: its outbox answers 404 and its codes print in a terminal you can't read. When done, stop your server and empty its database with `npm run db:reset:dev <that url>`.
+The port and the database are the e2e suite's: never run the review while `npm run test:e2e` runs, which reuses a server left on 4100 and empties that database on every test. The database exists only once something has made it — on a fresh Docker volume, `docker compose exec -T postgres createdb -U haul haul_test_e2e` first. Prepare it with `npm run db:migrate <that url>` and `npm run db:seed:members <that url>`. Sign in as `eric@ocf.xx` (member) or `lenny@ocf.xx` (admin) (the `eric@ocf.xx` and `lenny@ocf.xx` rows in `db/seeds/members.ts`); the code is at `http://localhost:4100/dev/outbox?to=<email>`, which answers only on a server started with `E2E=1` (`GET` in `app/dev/outbox/route.ts`). Never use the server on port 4000: its outbox answers 404 and its codes print in a terminal you can't read. When done, stop your server and empty its database with `npm run db:reset:dev <that url>`.
 
 A screen still out of reach is named in the report as not reached — never reviewed from source and called clean.
 
@@ -45,11 +45,11 @@ A screen still out of reach is named in the report as not reached — never revi
 
 Lint already enforces tokens, contrast pairs, translated strings and the components (DEC-020, DEC-015, DEC-024). These are what it can't see:
 
-- **One gold button per card or notice** (BRAND.md:34, :83).
-- **Spacing on the named steps**, `space-1` to `space-12` (BRAND.md:64).
-- **Every control at least 40px tall** (BRAND.md:68).
-- **A state colour always with a word or icon** (BRAND.md:41).
-- **Voice:** short sentences, plain words, the farm's names for its things, no idioms, exclamation marks, emoji or urgency; an error says what to do next (BRAND.md:13-20).
+- **One gold button per card or notice** (`docs/BRAND.md` § Colour; `docs/BRAND.md` § Anti-patterns).
+- **Spacing on the named steps**, `space-1` to `space-12` (`docs/BRAND.md` § Layout and spacing).
+- **Every control at least 40px tall** (`docs/BRAND.md` § Layout and spacing).
+- **A state colour always with a word or icon** (`docs/BRAND.md` § Colour).
+- **Voice:** short sentences, plain words, the farm's names for its things, no idioms, exclamation marks, emoji or urgency; an error says what to do next (`docs/BRAND.md` § Voice).
 - **A hand-built copy of a component**, as above.
 
 Wording that differs from the mockup is not a finding: the task's spec — the `## Wording` section of its issue body, from `.claude/skills/build-task/task-spec.md`, not `docs/SPEC.md` — owns the words, and the design's wording is never used.

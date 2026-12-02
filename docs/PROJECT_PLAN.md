@@ -61,19 +61,48 @@ A member can sign up, pay for their first week and hold one of the ~50 spots. Du
 
 | # | Task | Points | Notes |
 |---|------|--------|-------|
-| 1.0 | Migrations editable until merged: a checksum in `_migrations`, a refusal on a changed file, test databases rebuilt from empty | 3 | [#30](https://github.com/mobiustripper42/haul/issues/30) · Reopened at the Phase 0 retro: `/build-task` makes an edited migration common (task 0.13). Before 1.1, the first migration task |
-| 1.1 | Seeded Supper Club product: option types, options, cap, cutoff and first-pickup settings | 5 | [#53](https://github.com/mobiustripper42/haul/issues/53) · SQL and seeds only. **Blocked on spec open question 13** |
-| 1.2 | Square port: fake and sandbox adapters (Customers, Cards, Payments), email match | 8 | [#54](https://github.com/mobiustripper42/haul/issues/54) · Template: muster's `fake-payment.ts` discipline |
-| 1.3 | Public signup page | 5 | [#55](https://github.com/mobiustripper42/haul/issues/55) · Pickers generated from option types; placeholder recurring-charge wording until 1.12. Signup confirms the email by code, using 0.6's flow, before the member is created. Signup needs its own wrong-guess limit: 0.6's is kept per member, and no member exists yet at signup (issue #22) |
-| 1.4 | Card on file and first-week charge; ledger table | 13 | [#56](https://github.com/mobiustripper42/haul/issues/56) · Fold candidate with 1.6; consent checkbox and its record. Ledger key depends on spec open question 13 |
-| 1.5 | Cap: reserve, charge, confirm or release | 3 | [#57](https://github.com/mobiustripper42/haul/issues/57) · Muster's guarded write |
-| 1.6 | Signup confirmation email | 2 | [#58](https://github.com/mobiustripper42/haul/issues/58) |
-| 1.7 | Admin member list and CSV | 3 | [#59](https://github.com/mobiustripper42/haul/issues/59) · Cards on mobile. The first second admin surface, so it adds a test that every page, route and server action under `app/admin/` calls `requireAdmin` first — the CSV route included (DEC-018) |
-| 1.8 | Production: Vercel, Crunchy, Cloudflare, DNS, Resend, runbook | 5 | [#60](https://github.com/mobiustripper42/haul/issues/60) · Optimistic — DNS is the farm's. Account ownership: spec open question 18. Add haul's Crunchy CA to `src/adapters/pg-connect.ts` (`TRUST`'s `ca`). The app's database user gets no privileges on `audit_log` and no `TRUNCATE` on any table (DEC-019), and EXECUTE on `audit_event()` (DEC-025) |
-| 1.9 | Square production cutover and smoke test | 2 | [#61](https://github.com/mobiustripper42/haul/issues/61) · Fold candidate with 1.10 |
-| 1.10 | Wix link and go-live checklist | 2 | [#62](https://github.com/mobiustripper42/haul/issues/62) |
-| 1.12 | Consent wording; terms and privacy pages; legal footer in the email template | 2 | [#63](https://github.com/mobiustripper42/haul/issues/63) · Farm's existing legal text (spec open question 17). Built before 1.11 so its strings get translated |
-| 1.11 | Spanish translation pass: machine translation, review, missing-key check in the gate | 2 | [#64](https://github.com/mobiustripper42/haul/issues/64) · Goal is translatable; Spanish is the one language filled in. Later tasks add Spanish for their own strings. Decides, alongside Spanish, whether `/retro`'s `@ui-reviewer` pass covers every language (Eric, 2026-11-02) |
+| 1.0 | Migrations editable until merged: a checksum in `_migrations`, a refusal on a changed file, test databases rebuilt from empty | 3 | [x] [#30](https://github.com/mobiustripper42/haul/issues/30) · Reopened at the Phase 0 retro: `/build-task` makes an edited migration common (task 0.13). Before 1.1, the first migration task |
+| 1.1 | Seeded Supper Club product: option types, options, cap, cutoff and first-pickup settings | 5 | [x] [#53](https://github.com/mobiustripper42/haul/issues/53) · SQL and seeds only. **Blocked on spec open question 13** |
+| 1.2 | Square port: fake and sandbox adapters (Customers, Cards, Payments), email match | 8 | [x] [#54](https://github.com/mobiustripper42/haul/issues/54) · Template: muster's `fake-payment.ts` discipline |
+| 1.3 | Public signup page | 5 | [x] [#55](https://github.com/mobiustripper42/haul/issues/55) · Pickers generated from option types; placeholder recurring-charge wording until 1.12. Signup confirms the email by code, using 0.6's flow, before the member is created. Signup needs its own wrong-guess limit: 0.6's is kept per member, and no member exists yet at signup (issue #22) |
+| 1.4 | Card on file and first-week charge; ledger table | 13 | [x] [#56](https://github.com/mobiustripper42/haul/issues/56) · Fold candidate with 1.6; consent checkbox and its record. Ledger key depends on spec open question 13 |
+| 1.5 | Cap: reserve, charge, confirm or release | 3 | [x] [#57](https://github.com/mobiustripper42/haul/issues/57) · Muster's guarded write |
+| 1.6 | Signup confirmation email | 2 | [x] [#58](https://github.com/mobiustripper42/haul/issues/58) |
+| 1.7 | Admin member list and CSV | 3 | [x] [#59](https://github.com/mobiustripper42/haul/issues/59) · Cards on mobile. The first second admin surface, so it adds a test that every page, route and server action under `app/admin/` calls `requireAdmin` first — the CSV route included (DEC-018) |
+| 1.8 | Production: Vercel, Crunchy, Cloudflare, DNS, Resend, runbook | 5 | [x] [#60](https://github.com/mobiustripper42/haul/issues/60) · Optimistic — DNS is the farm's. Account ownership: spec open question 18. Add haul's Crunchy CA to `src/adapters/pg-connect.ts` (`TRUST`'s `ca`). The app's database user gets no privileges on `audit_log` and no `TRUNCATE` on any table (DEC-019), and EXECUTE on `audit_event()` (DEC-025) |
+| 1.9 | Square production cutover and smoke test | 2 | [x] [#61](https://github.com/mobiustripper42/haul/issues/61) · Fold candidate with 1.10 |
+| 1.10 | Wix link and go-live checklist | 2 | [x] [#62](https://github.com/mobiustripper42/haul/issues/62) |
+| 1.12 | Consent wording; terms and privacy pages; legal footer in the email template | 2 | [x] [#63](https://github.com/mobiustripper42/haul/issues/63) · Farm's existing legal text (spec open question 17). Built before 1.11 so its strings get translated |
+| 1.11 | Spanish translation pass: machine translation, review, missing-key check in the gate | 2 | [x] [#64](https://github.com/mobiustripper42/haul/issues/64) · Goal is translatable; Spanish is the one language filled in. Later tasks add Spanish for their own strings. Decides, alongside Spanish, whether `/retro`'s `@ui-reviewer` pass covers every language (Eric, 2026-11-02) |
+| — | UI review (Phase 0 retro): Every page has an empty title | — | [x] [#43](https://github.com/mobiustripper42/haul/issues/43) · Added during P1 retro |
+| — | UI review (Phase 0 retro): Three links read as plain text | — | [x] [#44](https://github.com/mobiustripper42/haul/issues/44) · Added during P1 retro |
+| — | UI review (Phase 0 retro): "Send a new code" gives no feedback | — | [x] [#45](https://github.com/mobiustripper42/haul/issues/45) · Added during P1 retro |
+| — | UI review (Phase 0 retro): Unselected language option is teal-muted below 14px | — | [x] [#46](https://github.com/mobiustripper42/haul/issues/46) · Added during P1 retro |
+| — | UI review (Phase 0 retro): "Admin Page" and "Member Page" are Title Case | — | [x] [#47](https://github.com/mobiustripper42/haul/issues/47) · Added during P1 retro |
+| — | UI review (Phase 0 retro): Code page's resend wording is vague | — | [x] [#48](https://github.com/mobiustripper42/haul/issues/48) · Added during P1 retro |
+| — | UI review (Phase 0 retro): "min." abbreviation in the rate-limit notice | — | [x] [#49](https://github.com/mobiustripper42/haul/issues/49) · Added during P1 retro |
+| — | UI review (Phase 0 retro): Language buttons are not flush with the card's text edge | — | [x] [#50](https://github.com/mobiustripper42/haul/issues/50) · Added during P1 retro |
+| — | UI review (Phase 0 retro): Admin page has no header, language switch or sign-out | — | [x] [#51](https://github.com/mobiustripper42/haul/issues/51) · Added during P1 retro |
+| — | Phase 1.3a — Every event in the audit log: spec §7.8, a record superseding DEC-025, and a gate check | 8 | [x] [#71](https://github.com/mobiustripper42/haul/issues/71) · Added during P1 retro |
+| — | Phase 1.3c — Sign-in and Create Account in the right pane, shared code step | 5 | [x] [#77](https://github.com/mobiustripper42/haul/issues/77) · Added during P1 retro |
+| — | UI polish: every styling fix left in Phase 1 | — | [x] [#84](https://github.com/mobiustripper42/haul/issues/84) · Added during P1 retro |
+| — | Phase 1.9a — test:square cleans up its sandbox customers; one-off sandbox clear | 2 | [x] [#86](https://github.com/mobiustripper42/haul/issues/86) · Added during P1 retro |
+| — | Two intermittent tests: AC11 asserts an order it does not force, AC7 times out | 2 | [x] [#94](https://github.com/mobiustripper42/haul/issues/94) · Added during P1 retro |
+| — | Redirect / to the Supper Club; Sign out and Admin buttons in the header; the site footer | 5 | [x] [#97](https://github.com/mobiustripper42/haul/issues/97) · Added during P1 retro |
+| — | Supper Club seed: Portioned for 2 at $42, Portioned for 4 at $74, first pickup January 10 | 2 | [x] [#99](https://github.com/mobiustripper42/haul/issues/99) · Added during P1 retro |
+| — | Screen fixes: page titles, resend feedback and wording, minutes, option names, sort select, member name, cap wording | 5 | [x] [#101](https://github.com/mobiustripper42/haul/issues/101) · Added during P1 retro |
+| — | Data checks: paid_at at payment time, control characters in typed input, fullwidth CSV formula starts | 3 | [x] [#102](https://github.com/mobiustripper42/haul/issues/102) · Added during P1 retro |
+| — | Test cleanup 1/5: groundwork and the sign-in screens | 5 | [x] [#107](https://github.com/mobiustripper42/haul/issues/107) · Added during P1 retro |
+| — | Test cleanup 2/5: the create-account screens | 3 | [x] [#108](https://github.com/mobiustripper42/haul/issues/108) · Added during P1 retro |
+| — | Test cleanup 3/5: the Supper Club page | 5 | [x] [#109](https://github.com/mobiustripper42/haul/issues/109) · Added during P1 retro |
+| — | Test cleanup 4/5: the rest of the Supper Club | 5 | [x] [#110](https://github.com/mobiustripper42/haul/issues/110) · Added during P1 retro |
+| — | Test cleanup 5/5: header, footer, legal and admin | 3 | [x] [#111](https://github.com/mobiustripper42/haul/issues/111) · Added during P1 retro |
+| — | Test cleanup 6/6: the e2e specs | 3 | [x] [#112](https://github.com/mobiustripper42/haul/issues/112) · Added during P1 retro |
+| — | Page titles: one check over every page route, not a hand-kept list | 1 | [x] [#121](https://github.com/mobiustripper42/haul/issues/121) · Added during P1 retro |
+| — | Word-on-screen sweep: delete app tests that assert a fixed catalog string | 5 | [x] [#122](https://github.com/mobiustripper42/haul/issues/122) · Added during P1 retro |
+| — | Workers trial: can Haul run on Cloudflare Workers, with Vercel as the fallback | 3 | [x] [#126](https://github.com/mobiustripper42/haul/issues/126) · Added during P1 retro |
+| — | Language switch: signed in, it does nothing — the member's saved language beats the cookie | 2 | [x] [#130](https://github.com/mobiustripper42/haul/issues/130) · Added during P1 retro |
+| — | Phase 1.8a — The app's database role and grants | 5 | [x] [#185](https://github.com/mobiustripper42/haul/issues/185) · Added during P1 retro |
 
 **Phase 1 total: 50 pts**
 
@@ -226,7 +255,7 @@ One row per phase, written by `/retro` at close.
 | Phase | Closed | Points | Days | Re-estimated | Net drift |
 |-------|--------|--------|------|--------------|-----------|
 | 0 | 2026-11-02 | 67 / 27 | 7.6 | 3 | +8 |
-| 1 | — | — | — | — | — |
+| 1 | 2026-11-30 | 135 / 50 | 31.0 | 6 | +8 |
 | 2 | — | — | — | — | — |
 
 **Points** is done / planned. **Net drift** is final points minus original estimates; positive means tasks ran bigger than pointed.

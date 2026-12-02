@@ -98,6 +98,15 @@ export function runChargeRunContract(
     const rowsOf = async (who: Subscriber) => (await pendingRows()).filter((row) => row.subscriptionId === who.signup.subscriptionId);
     const close = (week: string) => repo.closePickupWeek(product.id, week, "Kitchen flooded", CLOSED_AT);
 
+    /** Issue 297: the picks at `size` and `menu` of BOX, named, in option-type order: what a row's `options` holds. */
+    const named = (size: number, menu: number): { typeName: string; optionName: string }[] => {
+      const [sizes, menus] = product.optionTypes;
+      return [
+        { typeName: sizes?.name ?? "no size type", optionName: sizes?.options[size]?.name ?? "no such size" },
+        { typeName: menus?.name ?? "no menu type", optionName: menus?.options[menu]?.name ?? "no such menu" },
+      ];
+    };
+
     /** A pause long enough that the next subscription's created_at is later, on the fake's clock too. */
     const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -597,6 +606,7 @@ export function runChargeRunContract(
           createdAt: ada.signup.createdAt,
           closed: false,
           lastPickupDay: "2027-01-25",
+          options: named(0, 0),
         };
         expect(await pendingRows()).toEqual([expected]);
       });
@@ -850,6 +860,7 @@ export function runChargeRunContract(
         createdAt: who.signup.createdAt,
         closed: false,
         lastPickupDay,
+        options: named(0, 0),
       });
 
       describe("the card's brand and last four", () => {
@@ -1415,6 +1426,46 @@ export function runChargeRunContract(
           for (const id of [declined, pending, others, UNKNOWN_UUID, "not-a-uuid"]) expect(await repo.findPaidCharge(ada.signup.subscriptionId, id)).toBeNull();
           expect(await repo.findPaidCharge(grace.signup.subscriptionId, others)).toEqual({ ledgerId: others, pickupDate: WEEK, amountCents: 5000 });
         });
+      });
+    });
+
+    // Issue 297, AC2: each pending read carries its row's picks, the set in effect for the row's own week (DEC-033), named,
+    // in option-type order, for the charge's Square line. The edges of "in effect for a week" are findOptionsForWeek's
+    // (src/adapters/week-credit-contract.ts); each read here takes one case, a row whose week's set is neither the first
+    // set nor the newest.
+    describe("AC2 (issue 297) — the picks on a row to charge", () => {
+      const CLAIMED_AT = new Date("2027-01-21T15:00:00.000Z");
+
+      /** Ada at the first size and menu from EARLIER, then the second size from WEEK, then the second menu too from NEXT. */
+      const switching = async (): Promise<Subscriber> => {
+        const ada = await subscriber();
+        expect(await repo.switchPicks(ada.signup.subscriptionId, choices(1, 0), WEEK, 8000)).toBe("switched");
+        expect(await repo.switchPicks(ada.signup.subscriptionId, choices(1, 1), NEXT, 8000)).toBe("switched");
+        return ada;
+      };
+
+      it("AC2: listPendingCharges gives each row the picks in effect for its own week", async () => {
+        const ada = await switching();
+        const week = await addLedgerRow(ada.signup.subscriptionId, WEEK, "pending", 8000);
+        const next = await addLedgerRow(ada.signup.subscriptionId, NEXT, "pending", 8000);
+        expect((await rowsOf(ada)).map((row) => [row.ledgerId, row.options])).toEqual([
+          [week, named(1, 0)],
+          [next, named(1, 1)],
+        ]);
+      });
+
+      it("AC2: findPendingCharge gives its row the picks in effect for the row's week", async () => {
+        const ada = await switching();
+        await addLedgerRow(ada.signup.subscriptionId, NEXT, "pending", 8000);
+        await addLedgerRow(ada.signup.subscriptionId, WEEK, "pending", 8000);
+        expect((await repo.findPendingCharge(ada.signup.subscriptionId))?.options).toEqual(named(1, 0));
+      });
+
+      it("AC2: claimCardUpdate hands back the claimed row with the picks in effect for its week", async () => {
+        const ada = await switching();
+        await addLedgerRow(ada.signup.subscriptionId, WEEK, "declined", 8000);
+        const claim = await repo.claimCardUpdate(ada.signup.subscriptionId, CLAIMED_AT);
+        expect(claim.kind === "claimed" ? claim.charge.options : claim).toEqual(named(1, 0));
       });
     });
   });

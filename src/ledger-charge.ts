@@ -3,9 +3,10 @@ import { renderEmail } from "./email-templates.js";
 import { createTranslator, type Language } from "./i18n.js";
 import type { Member } from "./members.js";
 import { formatUsdWhole } from "./money.js";
-import { clevelandDate, formatPickupDate, pickupWeek, weekTitle } from "./pickup-week.js";
+import { mealLabel } from "./member-list.js";
+import { clevelandDate, formatPickupDate, monthDay, pickupWeek, weekTitle } from "./pickup-week.js";
 import type { EmailPort } from "./ports/email.js";
-import { IdempotencyKeyReusedError, isRefusedCharge, PaymentsError, type Card, type ChargeResult, type PaymentsPort } from "./ports/payments.js";
+import { IdempotencyKeyReusedError, isRefusedCharge, OrderAlreadyPaidError, PaymentsError, type Card, type ChargeLine, type ChargeResult, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, AuditEventDetail, Repository } from "./ports/repository.js";
 import { errorFields, recordEventAs } from "./record-event.js";
 
@@ -29,21 +30,44 @@ export async function recordDecline(repo: Repository, actor: Actor, memberId: st
 }
 
 /**
+ * The order's one line for a row (issue 297): the product, the row's picks and its week. The note is always English: the farm
+ * reads it in Square. Built here once, for the signup, the charge run and the card update.
+ */
+export function chargeLine(productName: string, row: { options: { typeName: string; optionName: string }[]; pickupDate: string }): ChargeLine {
+  return {
+    name: productName,
+    variation: mealLabel(row.options),
+    note: createTranslator("en")("square.line.week", { date: monthDay(row.pickupDate, "en") }),
+  };
+}
+
+/**
+ * The key the row's order is made under (issue 297): a hash of the ledger id, the amount and the line. A row that says the
+ * same thing keeps its order whatever the attempt, so Square refuses a second payment for a week already paid; a row that
+ * changed gets a new order.
+ */
+export function orderKey(row: { ledgerId: string; amountCents: number }, line: ChargeLine): string {
+  return sha256Key(JSON.stringify([row.ledgerId, row.amountCents, line.name, line.variation, line.note]));
+}
+
+/**
  * The charge, under the key the ledger row and its attempt make. `sourceId` is a card token or a saved card's id, and
  * `customerInitiated` says whether the member started it. A throw is Square giving no answer, and the same key goes again
  * once at once: a charge Square took comes back as that payment, not a second one. A refused charge (`isRefusedCharge`) is
- * never resent: it throws at once. When the first try failed some other way and the resend is refused, the first failure
+ * never resent: it throws at once, as does a week already paid (`OrderAlreadyPaidError`). When the first try failed some other way and the resend is refused, the first failure
  * is thrown, because the first try may be what used the token.
  */
 export async function sendCharge(
   payments: PaymentsPort,
   {
     row,
+    line,
     sourceId,
     customerId,
     customerInitiated,
   }: {
     row: { ledgerId: string; attempt: number; amountCents: number };
+    line: ChargeLine;
     sourceId: string;
     customerId: string;
     customerInitiated: boolean;
@@ -56,11 +80,13 @@ export async function sendCharge(
     idempotencyKey: `${row.ledgerId}:${row.attempt}`,
     referenceId: row.ledgerId,
     customerInitiated,
+    line,
+    orderKey: orderKey(row, line),
   };
   try {
     return await payments.charge(request);
   } catch (first) {
-    if (isRefusedCharge(first)) throw first;
+    if (isRefusedCharge(first) || first instanceof OrderAlreadyPaidError) throw first;
     try {
       return await payments.charge(request);
     } catch (second) {
@@ -130,12 +156,13 @@ async function tryWrite<T>(repo: Repository, actor: Actor, write: (scoped: Repos
 async function send(
   payments: PaymentsPort,
   row: { ledgerId: string; amountCents: number },
+  line: ChargeLine,
   attempt: number,
   sourceId: string,
   customerId: string,
 ): Promise<ChargeResult | { outcome: "reused" | "refused" | "no_answer"; error: unknown }> {
   try {
-    return await sendCharge(payments, { row: { ...row, attempt }, sourceId, customerId, customerInitiated: true });
+    return await sendCharge(payments, { row: { ...row, attempt }, line, sourceId, customerId, customerInitiated: true });
   } catch (error) {
     if (error instanceof IdempotencyKeyReusedError) return { outcome: "reused", error };
     return { outcome: isRefusedCharge(error) ? "refused" : "no_answer", error };
@@ -161,17 +188,18 @@ export async function takeCharge(
   actor: Actor,
   charge: {
     row: { ledgerId: string; attempt: number; amountCents: number; createdAt: Date; chargeSentAt: Date };
+    line: ChargeLine;
     first: boolean;
     sourceId: string;
     customerId: string;
     clock: () => Date;
   },
 ): Promise<TakenCharge> {
-  const { row, first, sourceId, customerId, clock } = charge;
+  const { row, line, first, sourceId, customerId, clock } = charge;
 
   /** Square's answer to the first charge of an attempt, which is out since `sentAt`: only a refusal ends it. */
   const firstOfAttempt = async (attempt: number, sentAt: Date): Promise<TakenCharge> => {
-    const sent = await send(payments, row, attempt, sourceId, customerId);
+    const sent = await send(payments, row, line, attempt, sourceId, customerId);
     switch (sent.outcome) {
       case "paid":
         return { outcome: "paid", paymentId: sent.paymentId, amountCents: row.amountCents };
@@ -206,7 +234,7 @@ export async function takeCharge(
   const putBack = async (): Promise<Write<boolean>> =>
     tryWrite(repo, actor, (scoped) => scoped.restoreChargeSent(row.ledgerId, row.attempt, mark, row.chargeSentAt));
 
-  const sent = await send(payments, row, row.attempt, sourceId, customerId);
+  const sent = await send(payments, row, line, row.attempt, sourceId, customerId);
   switch (sent.outcome) {
     case "paid":
       return { outcome: "paid", paymentId: sent.paymentId, amountCents: row.amountCents };

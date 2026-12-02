@@ -86,6 +86,8 @@ type OptionRow = {
   option_position: number | null;
 };
 
+type NamedPick = { typeName: string; optionName: string };
+
 type PendingSignupRow = {
   subscription_id: string;
   ledger_id: string;
@@ -98,6 +100,7 @@ type PendingSignupRow = {
   pickup_date: string;
   created_at: Date;
   option_ids: string[];
+  options: NamedPick[];
 };
 
 type SignInCodeRow = {
@@ -150,6 +153,19 @@ const clevelandDay = (column: string): string => `to_char(${column} at time zone
 const inEffectFor = (weekExpr: string): string =>
   `so.from_week = (select max(latest.from_week) from subscription_options latest
                     where latest.subscription_id = so.subscription_id and latest.from_week <= ${weekExpr})`;
+
+/**
+ * Issue 297: a scalar expression: the picks of the set in effect (`inEffectFor`) for the week `weekExpr` gives, of the
+ * subscription `subscriptionExpr`, named, as a jsonb array of `{ typeName, optionName }` in option-type order; `[]` when no
+ * set starts on or before the week. The one home of it, used by `findOptionsForWeeks` and the pending reads (`findPendingSignup`,
+ * `selectPendingCharges`). Both arguments are only ever expressions written in this file.
+ */
+const namedPicksFor = (subscriptionExpr: string, weekExpr: string): string =>
+  `coalesce((select jsonb_agg(jsonb_build_object('typeName', t.name, 'optionName', o.name) order by t.position, t.name)
+               from subscription_options so
+               join option_types t on t.id = so.option_type_id
+               join options o on o.id = so.option_id
+              where so.subscription_id = ${subscriptionExpr} and ${inEffectFor(weekExpr)}), '[]'::jsonb)`;
 
 /**
  * Issue 150, AC6: a `select` of `option_type_id, option_id`, the picks of the paid ledger row `ledgerExpr` (a uuid
@@ -463,7 +479,8 @@ export class PostgresRepository implements Repository {
     const { rows } = await this.db.query<PendingSignupRow>(
       `select s.id as subscription_id, l.id as ledger_id, l.status as ledger_status, l.attempt, s.square_card_id, l.charge_sent_at,
               l.amount_cents, s.weekly_cents, to_char(l.pickup_date, 'YYYY-MM-DD') as pickup_date, s.created_at,
-              array(select so.option_id::text from subscription_options so where so.subscription_id = s.id) as option_ids
+              array(select so.option_id::text from subscription_options so where so.subscription_id = s.id) as option_ids,
+              ${namedPicksFor("s.id", "l.pickup_date")} as options
          from subscriptions s
          join ledger l on l.subscription_id = s.id
         where s.member_id = $1 and s.product_id = $2 and s.status = 'pending'
@@ -485,6 +502,7 @@ export class PostgresRepository implements Repository {
           pickupDate: row.pickup_date,
           createdAt: row.created_at,
           optionIds: row.option_ids,
+          options: row.options,
         }
       : null;
   }
@@ -1294,11 +1312,13 @@ export class PostgresRepository implements Repository {
       closed: boolean;
       first_day: string | null;
       last_day: string | null;
+      options: NamedPick[];
     }>(
       `select l.id as ledger_id, s.id as subscription_id, s.status, s.member_id, m.square_customer_id as customer_id,
               s.square_card_id as card_id, l.charge_sent_at, l.amount_cents, l.attempt, to_char(l.pickup_date, 'YYYY-MM-DD') as pickup_date,
               s.created_at, ${weekClosed("s.product_id", "l.pickup_date")} as closed,
-              to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day
+              to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day,
+              ${namedPicksFor("s.id", "l.pickup_date")} as options
          from ledger l
          join subscriptions s on s.id = l.subscription_id
          join members m on m.id = s.member_id
@@ -1323,6 +1343,7 @@ export class PostgresRepository implements Repository {
       createdAt: row.created_at,
       closed: row.closed,
       lastPickupDay: pickupWeek(row.pickup_date, { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day }).lastDay,
+      options: row.options,
     }));
   }
 
@@ -1512,19 +1533,14 @@ export class PostgresRepository implements Repository {
   async findOptionsForWeeks(subscriptionId: string, weekOfs: string[]): Promise<Map<string, { typeName: string; optionName: string }[]>> {
     const found = new Map<string, { typeName: string; optionName: string }[]>();
     if (!UUID_SHAPE.test(subscriptionId) || weekOfs.length === 0) return found;
-    const { rows } = await this.db.query<{ week_of: string; type_name: string; option_name: string }>(
-      `select to_char(w.week_of, 'YYYY-MM-DD') as week_of, t.name as type_name, o.name as option_name
+    const { rows } = await this.db.query<{ week_of: string; picks: NamedPick[] }>(
+      `select to_char(w.week_of, 'YYYY-MM-DD') as week_of, ${namedPicksFor("$1::uuid", "w.week_of")} as picks
          from unnest($2::date[]) as w(week_of)
-         join subscription_options so on so.subscription_id = $1 and ${inEffectFor("w.week_of")}
-         join option_types t on t.id = so.option_type_id
-         join options o on o.id = so.option_id
-        order by w.week_of, t.position, t.name`,
+        order by w.week_of`,
       [subscriptionId, weekOfs],
     );
     for (const row of rows) {
-      const picks = found.get(row.week_of) ?? [];
-      picks.push({ typeName: row.type_name, optionName: row.option_name });
-      found.set(row.week_of, picks);
+      if (row.picks.length > 0) found.set(row.week_of, row.picks);
     }
     return found;
   }
