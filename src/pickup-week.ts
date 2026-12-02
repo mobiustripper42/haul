@@ -270,7 +270,9 @@ function adminWeek(product: ProductWithOptions, now: Date, byWeek: Map<string, C
 /** The earliest week whose last pickup day has not passed in Cleveland: the current week, as the calendar starts. */
 function currentSunday(product: ProductWithOptions, today: string, byWeek: Map<string, ChangedWeek>): string {
   let sunday = firstSunday(product);
-  // Weeks long past are skipped in one step, two short of the answer: a week's last day is at most 8 days after its Sunday.
+  // Weeks long past are skipped in one step, two short of the answer: a week's last day is taken to be at most 8 days after
+  // its Sunday. A move holds that (`checkMove`); nothing holds a product's own last day (DEC-065), and a week whose last day
+  // is further out would be skipped here.
   const weeksBehind = Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${sunday}T00:00:00Z`)) / (7 * DAY_MS)) - 2;
   if (weeksBehind > 0) sunday = addDays(sunday, weeksBehind * 7);
   while (pickupOver(pickupWeek(product, sunday, byWeek.get(sunday) ?? null), today)) sunday = addDays(sunday, 7);
