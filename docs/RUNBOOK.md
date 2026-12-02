@@ -84,7 +84,7 @@ Same `production` checkout:
 npm run -s db:seed:supper-club -- "$OWNER_URL" --production
 ```
 
-It refuses unless `products` is empty, so it writes once; afterwards configuration is edited with
+It refuses when the Supper Club is already there, so it writes once; afterwards configuration is edited with
 SQL (DEC-007). Run from `main`, it would write `main`'s dev first-pickup date: `main`'s
 `db/seeds/supper-club.ts` is dev data.
 

@@ -10,7 +10,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createClient, createPool } from "../src/adapters/pg-connect.js";
 import type * as PgConnect from "../src/adapters/pg-connect.js";
 import { migrateTestDatabase, requireTestDatabase, TEST_DATABASE_URL } from "../src/adapters/test-database.js";
+import { SUPPER_CLUB_PRODUCT_NAME } from "../src/products.js";
 import { assertLocalUrl, runSeed, SEEDS } from "./seed.js";
+import { SUMMER_CSA_2027_PRODUCT_NAME } from "./seeds/summer-2027.js";
 
 vi.mock("../src/adapters/pg-connect.js", async (importOriginal) => {
   const actual = await importOriginal<typeof PgConnect>();
@@ -97,6 +99,17 @@ describe("AC7 — every seed is named alike in package.json, SEEDS and db/seeds/
     expect(keys).toContain("members");
   });
 
+  it("AC5 (issue 284): summer-2027 is named by a db:seed script, a SEEDS key and a db/seeds/ file", () => {
+    const files = readdirSync(`${root}/db/seeds`)
+      .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+      .map((f) => f.replace(/\.ts$/, ""));
+    expect({
+      script: scripts.includes("summer-2027"),
+      key: keys.includes("summer-2027"),
+      file: files.includes("summer-2027"),
+    }).toEqual({ script: true, key: true, file: true });
+  });
+
   it("AC7: each db:seed:<name> script runs `tsx db/seed.ts <name>`", () => {
     for (const name of scripts) {
       expect(pkg.scripts[`db:seed:${name}`], `db:seed:${name}`).toBe(`tsx db/seed.ts ${name}`);
@@ -131,6 +144,12 @@ describe("AC9 — runSeed refuses a non-local URL before connecting", () => {
 
   it("issue 60: supper-club with the production flag passes the local-host guard and reaches createClient", async () => {
     await expect(runSeed("supper-club", "postgres://haul:haul@db.example.invalid:5432/haul", { production: true })).rejects.toThrow(
+      "createClient was called",
+    );
+  });
+
+  it("AC6 (issue 284): summer-2027 with the production flag passes the local-host guard and reaches createClient", async () => {
+    await expect(runSeed("summer-2027", "postgres://haul:haul@db.example.invalid:5432/haul", { production: true })).rejects.toThrow(
       "createClient was called",
     );
   });
@@ -362,19 +381,19 @@ describe.skipIf(!up)(`AC1–AC6 — the seeds against <test db>_seed${skipped}`,
   });
 
   describe("issue 60 — production's Supper Club configuration, written once", () => {
-    it("issue 60: the production flag on any seed but supper-club is refused, and writes nothing", async () => {
+    it("AC8: the production flag on any seed but supper-club and summer-2027 is refused, and writes nothing", async () => {
       await empty();
-      await expect(runSeed("members", url, { production: true })).rejects.toThrow(/only supper-club/);
+      await expect(runSeed("members", url, { production: true })).rejects.toThrow();
       expect((await pool.query("select 1 from members")).rows).toEqual([]);
     });
 
-    it("issue 60: with a product already present, supper-club --production is refused and leaves every table as it was", async () => {
+    it("AC7: with the Supper Club already present, supper-club --production is refused and leaves every table as it was", async () => {
       await empty();
       await runSeed("supper-club", url);
       await pool.query("update options set price_cents = 9900 where name = 'Portioned for 4'");
       const before = await snapshot();
 
-      await expect(runSeed("supper-club", url, { production: true })).rejects.toThrow(/products is not empty/);
+      await expect(runSeed("supper-club", url, { production: true })).rejects.toThrow();
 
       expect(await snapshot()).toEqual(before);
     });
@@ -387,6 +406,75 @@ describe.skipIf(!up)(`AC1–AC6 — the seeds against <test db>_seed${skipped}`,
       );
       expect(rows).toHaveLength(4);
       expect((await pool.query("select 1 from products")).rows).toHaveLength(1);
+    });
+  });
+
+  describe("issue 284 — on production, each seed writes once, per product", () => {
+    /** The names of the products present, sorted here so the order is JavaScript's, as on the expected side. */
+    const productNames = async (): Promise<string[]> =>
+      (await pool.query<{ name: string }>("select name from products")).rows.map((r) => r.name).sort();
+
+    /** The season's options' prices, in position order. */
+    const seasonPrices = async (): Promise<number[]> =>
+      (
+        await pool.query<{ price_cents: number }>(
+          `select o.price_cents
+             from options o
+             join option_types t on t.id = o.option_type_id
+             join products p on p.id = t.product_id
+            where p.name = $1
+            order by o.position, o.name`,
+          [SUMMER_CSA_2027_PRODUCT_NAME],
+        )
+      ).rows.map((r) => r.price_cents);
+
+    it("AC6 (issue 284): with the Supper Club seeded and a price since edited, summer-2027 --production resolves, writes the season and its two options, and every row already there reads as before", async () => {
+      await empty();
+      await runSeed("supper-club", url);
+      await pool.query("update options set price_cents = 9900 where name = 'Portioned for 4'");
+      const before = await snapshot();
+
+      await expect(runSeed("summer-2027", url, { production: true })).resolves.toBeUndefined();
+
+      expect(await productNames()).toEqual([SUPPER_CLUB_PRODUCT_NAME, SUMMER_CSA_2027_PRODUCT_NAME].sort());
+      expect(await seasonPrices()).toHaveLength(2);
+      const after = await snapshot();
+      for (const [table, rows] of Object.entries(before)) {
+        expect(after[table], table).toEqual(expect.arrayContaining(rows));
+      }
+    });
+
+    it("AC7 (issue 284): with the season present, summer-2027 --production is refused and leaves every table as it was", async () => {
+      await empty();
+      await runSeed("summer-2027", url);
+      expect(await productNames()).toEqual([SUMMER_CSA_2027_PRODUCT_NAME]);
+      const before = await snapshot();
+
+      await expect(runSeed("summer-2027", url, { production: true })).rejects.toThrow();
+
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("AC7 (issue 284): with the Supper Club and the season present, supper-club --production is refused and leaves every table as it was", async () => {
+      await empty();
+      await runSeed("supper-club", url);
+      await runSeed("summer-2027", url);
+      expect(await productNames()).toEqual([SUPPER_CLUB_PRODUCT_NAME, SUMMER_CSA_2027_PRODUCT_NAME].sort());
+      const before = await snapshot();
+
+      await expect(runSeed("supper-club", url, { production: true })).rejects.toThrow();
+
+      expect(await snapshot()).toEqual(before);
+    });
+
+    it("AC7 (issue 284): with the season alone, supper-club --production resolves and writes the Supper Club's product beside the season's", async () => {
+      await empty();
+      await runSeed("summer-2027", url);
+      expect(await productNames()).toEqual([SUMMER_CSA_2027_PRODUCT_NAME]);
+
+      await expect(runSeed("supper-club", url, { production: true })).resolves.toBeUndefined();
+
+      expect(await productNames()).toEqual([SUPPER_CLUB_PRODUCT_NAME, SUMMER_CSA_2027_PRODUCT_NAME].sort());
     });
   });
 });
