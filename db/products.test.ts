@@ -209,6 +209,109 @@ describe.skipIf(!up)(`AC6–AC10 — products, option_types and options against 
     });
   });
 
+  // Issue 282: the fields that make a product a season, and the three refusals the table makes whoever writes the row.
+  // Each attempt is a product whose first pickup is FIRST_PICKUP, naming only the season columns it is given.
+  describe("AC1–AC4 (issue 282) — a product's season fields", () => {
+    const FIRST_PICKUP = "2027-02-07";
+    type Season = { billing?: string | null; last_pickup_date?: string | null; sales_open?: string | null; sales_close?: string | null };
+
+    /** One product insert naming the columns of `season` and no other season column, in a savepoint; its SQLSTATE, or "ok". */
+    const insertSeason = (season: Season): Promise<string> => {
+      const columns = Object.keys(season);
+      return attempt(
+        `insert into products (name, cap, first_pickup_date, cutoff_weekday, cutoff_time${columns.map((column) => `, ${column}`).join("")})
+         values ('Probe Season', 5, '${FIRST_PICKUP}', 3, '12:00'${columns.map((_, i) => `, $${i + 1}`).join("")})`,
+        Object.values(season),
+      );
+    };
+
+    it("AC1: billing is a text column, not null, defaulting to 'weekly'", async () => {
+      const { rows } = await db.query<{ data_type: string; is_nullable: string; column_default: string | null }>(
+        `select data_type, is_nullable, column_default from information_schema.columns
+          where table_schema = 'public' and table_name = 'products' and column_name = 'billing'`,
+      );
+      expect(rows).toEqual([{ data_type: "text", is_nullable: "NO", column_default: "'weekly'::text" }]);
+    });
+
+    it("AC1: a product inserted naming no billing reads weekly", async () => {
+      await rolledBack(async () => {
+        const id = await product();
+        const { rows } = await db.query<{ billing: string }>("select billing from products where id = $1", [id]);
+        expect(rows).toEqual([{ billing: "weekly" }]);
+      });
+    });
+
+    it.each(["monthly", "Weekly", ""])("AC1: refuses billing %j with a check violation", async (billing) => {
+      await rolledBack(async () => {
+        expect(await insertSeason({ billing, last_pickup_date: "2027-10-31" })).toBe(CHECK_VIOLATION);
+      });
+    });
+
+    it.each(["weekly", "prepaid"])("AC1: accepts billing %j", async (billing) => {
+      await rolledBack(async () => {
+        expect(await insertSeason({ billing, last_pickup_date: "2027-10-31" })).toBe("ok");
+      });
+    });
+
+    it.each([null, FIRST_PICKUP, "2027-10-31"])("AC2: accepts last_pickup_date %j, null or on or after first_pickup_date", async (last) => {
+      await rolledBack(async () => {
+        expect(await insertSeason({ last_pickup_date: last })).toBe("ok");
+      });
+    });
+
+    it("AC2: refuses a last_pickup_date the day before first_pickup_date with a check violation", async () => {
+      await rolledBack(async () => {
+        expect(await insertSeason({ last_pickup_date: "2027-02-06" })).toBe(CHECK_VIOLATION);
+      });
+    });
+
+    it("AC3: a prepaid product with no last_pickup_date is refused with a check violation; with one it is accepted", async () => {
+      await rolledBack(async () => {
+        expect(await insertSeason({ billing: "prepaid", last_pickup_date: null })).toBe(CHECK_VIOLATION);
+        expect(await insertSeason({ billing: "prepaid" })).toBe(CHECK_VIOLATION);
+        expect(await insertSeason({ billing: "prepaid", last_pickup_date: "2027-10-31" })).toBe("ok");
+      });
+    });
+
+    it("AC3: a weekly product with a last_pickup_date is accepted", async () => {
+      await rolledBack(async () => {
+        expect(await insertSeason({ billing: "weekly", last_pickup_date: "2027-10-31" })).toBe("ok");
+      });
+    });
+
+    it("AC4: sales_open and sales_close are timestamptz", async () => {
+      const { rows } = await db.query<{ column_name: string; data_type: string }>(
+        `select column_name, data_type from information_schema.columns
+          where table_schema = 'public' and table_name = 'products' and column_name in ('sales_open', 'sales_close')
+          order by column_name`,
+      );
+      expect(rows).toEqual([
+        { column_name: "sales_close", data_type: "timestamp with time zone" },
+        { column_name: "sales_open", data_type: "timestamp with time zone" },
+      ]);
+    });
+
+    it.each<[string, Season]>([
+      ["both null", { sales_open: null, sales_close: null }],
+      ["sales_open alone", { sales_open: "2027-03-01T05:00:00Z" }],
+      ["sales_close alone", { sales_close: "2027-06-01T04:00:00Z" }],
+      ["sales_open a microsecond before sales_close", { sales_open: "2027-03-01T05:00:00Z", sales_close: "2027-03-01T05:00:00.000001Z" }],
+    ])("AC4: accepts %s", async (_shown, season) => {
+      await rolledBack(async () => {
+        expect(await insertSeason(season)).toBe("ok");
+      });
+    });
+
+    it.each<[string, Season]>([
+      ["sales_open equal to sales_close", { sales_open: "2027-03-01T05:00:00Z", sales_close: "2027-03-01T05:00:00Z" }],
+      ["sales_open after sales_close", { sales_open: "2027-06-01T04:00:00Z", sales_close: "2027-03-01T05:00:00Z" }],
+    ])("AC4: refuses %s with a check violation", async (_shown, season) => {
+      await rolledBack(async () => {
+        expect(await insertSeason(season)).toBe(CHECK_VIOLATION);
+      });
+    });
+  });
+
   it("AC10: from an emptied database, the seed's first run writes one insert row to audit_log for each row it makes in the three tables", async () => {
     const { rows: tables } = await db.query<{ tablename: string }>(
       "select tablename from pg_tables where schemaname = 'public' and tablename <> '_migrations'",

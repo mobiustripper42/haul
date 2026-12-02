@@ -28,7 +28,7 @@ import {
 } from "../ports/repository.js";
 import { pickupWeek, type ChangedWeek } from "../pickup-week.js";
 import { sameChoices } from "../switch-meal.js";
-import { isSoldOut, type ProductOptionType, type ProductWithOptions } from "../products.js";
+import { isSoldOut, type Billing, type ProductOptionType, type ProductWithOptions } from "../products.js";
 import { CODE_TTL_MS } from "../sign-in/code.js";
 import type { SaveHold, SignInCode } from "../sign-in/store.js";
 import { createPool, type Pool, type PoolClient } from "./pg-connect.js";
@@ -73,9 +73,14 @@ type ProductRow = {
   first_pickup_date: string;
   cutoff_weekday: number;
   cutoff_time: string;
+  billing: Billing;
+  last_pickup_date: string | null;
+  sales_open: Date | null;
+  sales_close: Date | null;
 };
 
 type OptionRow = {
+  product_id: string;
   option_type_id: string;
   option_type_name: string;
   option_type_position: number;
@@ -407,57 +412,72 @@ export class PostgresRepository implements Repository {
     await this.db.query("delete from email_changes where member_id = $1", [memberId]);
   }
 
+  async listProducts(): Promise<ProductWithOptions[]> {
+    return this.readProducts("true", []);
+  }
+
   async findProductByName(name: string): Promise<ProductWithOptions | null> {
-    const product = await this.db.query<ProductRow>(
+    return (await this.readProducts("name = $1", [name]))[0] ?? null;
+  }
+
+  /** The one read of products and their option types, by name, behind `findProductByName` and `listProducts` (issue 282). */
+  private async readProducts(where: string, parameters: string[]): Promise<ProductWithOptions[]> {
+    const products = await this.db.query<ProductRow>(
       `select id, name, cap, to_char(first_pickup_date, 'YYYY-MM-DD') as first_pickup_date,
-              cutoff_weekday, cutoff_time::text as cutoff_time
-         from products where name = $1`,
-      [name],
+              cutoff_weekday, cutoff_time::text as cutoff_time, billing,
+              to_char(last_pickup_date, 'YYYY-MM-DD') as last_pickup_date, sales_open, sales_close
+         from products where ${where} order by name`,
+      parameters,
     );
-    const row = product.rows[0];
-    if (!row) return null;
+    if (products.rows.length === 0) return [];
 
     const { rows } = await this.db.query<OptionRow>(
-      `select t.id as option_type_id, t.name as option_type_name, t.position as option_type_position,
+      `select t.product_id, t.id as option_type_id, t.name as option_type_name, t.position as option_type_position,
               t.menu_texts as option_type_menu_texts,
               o.id as option_id, o.name as option_name, o.price_cents, o.position as option_position
          from option_types t
          left join options o on o.option_type_id = t.id
-        where t.product_id = $1
+        where t.product_id = any($1::uuid[])
         order by t.position, t.name, o.position, o.name`,
-      [row.id],
+      [products.rows.map((row) => row.id)],
     );
-    const optionTypes: ProductOptionType[] = [];
-    for (const r of rows) {
-      let type = optionTypes.at(-1);
-      if (type?.id !== r.option_type_id) {
-        type = {
-          id: r.option_type_id,
-          name: r.option_type_name,
-          position: r.option_type_position,
-          menuTexts: r.option_type_menu_texts,
-          options: [],
-        };
-        optionTypes.push(type);
+    return products.rows.map((row) => {
+      const optionTypes: ProductOptionType[] = [];
+      for (const r of rows.filter((r) => r.product_id === row.id)) {
+        let type = optionTypes.at(-1);
+        if (type?.id !== r.option_type_id) {
+          type = {
+            id: r.option_type_id,
+            name: r.option_type_name,
+            position: r.option_type_position,
+            menuTexts: r.option_type_menu_texts,
+            options: [],
+          };
+          optionTypes.push(type);
+        }
+        if (r.option_id !== null) {
+          type.options.push({
+            id: r.option_id,
+            name: r.option_name as string,
+            priceCents: r.price_cents as number,
+            position: r.option_position as number,
+          });
+        }
       }
-      if (r.option_id !== null) {
-        type.options.push({
-          id: r.option_id,
-          name: r.option_name as string,
-          priceCents: r.price_cents as number,
-          position: r.option_position as number,
-        });
-      }
-    }
-    return {
-      id: row.id,
-      name: row.name,
-      cap: row.cap,
-      firstPickupDate: row.first_pickup_date,
-      cutoffWeekday: row.cutoff_weekday,
-      cutoffTime: row.cutoff_time,
-      optionTypes,
-    };
+      return {
+        id: row.id,
+        name: row.name,
+        cap: row.cap,
+        firstPickupDate: row.first_pickup_date,
+        cutoffWeekday: row.cutoff_weekday,
+        cutoffTime: row.cutoff_time,
+        billing: row.billing,
+        lastPickupDate: row.last_pickup_date,
+        salesOpen: row.sales_open,
+        salesClose: row.sales_close,
+        optionTypes,
+      };
+    });
   }
 
   async setMemberSquareCustomer(memberId: string, customerId: string): Promise<void> {
@@ -1225,7 +1245,8 @@ export class PostgresRepository implements Repository {
    * (issue 194), or one whose picks in effect for the week (DEC-033) sum to 0 cents, gets the same row, spending nothing; any other gets a `pending` row at
    * the sum. The spend rides on the insert, so a row that conflicts spends nothing. Issue 196: an `active` subscription holding
    * a `declined` row for an earlier week is locked, and gets a `locked` row at 0 cents first of all: before a week credit,
-   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Returns what it wrote, by kind.
+   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Issue 282: a `prepaid` product's
+   * week is never enrolled. Returns what it wrote, by kind.
    */
   async enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek> {
     if (!UUID_SHAPE.test(productId)) return { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
@@ -1241,6 +1262,7 @@ export class PostgresRepository implements Repository {
                                  from subscription_options so join options o on o.id = so.option_id
                                 where so.subscription_id = s.id and ${inEffectFor("$2::date")}) picked
           where s.product_id = $1 and ${dueIgnoringDecline("$2", "$3")}
+            and exists (select 1 from products p where p.id = s.product_id and p.billing = 'weekly')
             and (s.status = 'active' or not ${holdsDeclinedRowBefore("$2::date")})
             and not ${weekClosed("s.product_id", "$2::date")}
        ), inserted as (

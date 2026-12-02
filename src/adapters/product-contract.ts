@@ -126,5 +126,58 @@ export function runProductContract(
       await addProduct({ name: "Bare", ...SETTINGS, optionTypes: [] });
       expect(await repo.findProductByName("Bare")).toMatchObject({ name: "Bare", optionTypes: [] });
     });
+
+    // Issue 282: the four fields that make a product a season, read through both reads, and listProducts itself.
+    describe("AC5 (issue 282) — the product's season fields, and listProducts", () => {
+      const SEASON_FIELDS = {
+        billing: "prepaid" as const,
+        lastPickupDate: "2027-10-31",
+        salesOpen: new Date("2027-03-01T05:00:00.000Z"),
+        salesClose: new Date("2027-06-01T04:00:00.000Z"),
+      };
+      const NONE = { billing: "weekly", lastPickupDate: null, salesOpen: null, salesClose: null };
+      const SEASON: ProductInput = { ...BOX, name: "Season", ...SEASON_FIELDS };
+
+      /** The four fields of `product`, and nothing else of it. */
+      const seasonOf = (product: ProductWithOptions | null | undefined) => ({
+        billing: product?.billing,
+        lastPickupDate: product?.lastPickupDate,
+        salesOpen: product?.salesOpen,
+        salesClose: product?.salesClose,
+      });
+
+      it("AC5: a product stored with billing, a last pickup date and both sales instants carries them through findProductByName, each instant a Date", async () => {
+        await addProduct(SEASON);
+        expect(seasonOf(await repo.findProductByName("Season"))).toEqual(SEASON_FIELDS);
+      });
+
+      it("AC5: a product stored with billing, a last pickup date and both sales instants carries them through listProducts, each instant a Date", async () => {
+        await addProduct(SEASON);
+        const listed = (await repo.listProducts()).find((product) => product.name === "Season");
+        expect(seasonOf(listed)).toEqual(SEASON_FIELDS);
+      });
+
+      it("AC5: a product stored with none of the four reads weekly, with no last pickup date and no sales instants, through both reads", async () => {
+        await addProduct(BOX);
+        expect(seasonOf(await repo.findProductByName("Box"))).toEqual(NONE);
+        const listed = await repo.listProducts();
+        expect(listed.map((product) => product.name)).toEqual(["Box"]);
+        expect(seasonOf(listed[0])).toEqual(NONE);
+      });
+
+      it("AC5: listProducts returns every product with its option types, as findProductByName returns each, ordered by name whatever order they were stored in", async () => {
+        await addProduct({ name: "Crate", ...SETTINGS, optionTypes: [{ name: "Weight", position: 1, options: [OPTION] }] });
+        await addProduct(SEASON);
+        await addProduct(BOX);
+        await addProduct({ name: "Bare", ...SETTINGS, optionTypes: [] });
+        const found = await Promise.all(["Bare", "Box", "Crate", "Season"].map((productName) => repo.findProductByName(productName)));
+        expect(found.every((product) => product !== null)).toBe(true);
+        expect(await repo.listProducts()).toEqual(found);
+      });
+
+      it("AC5: listProducts is an empty array when there are no products", async () => {
+        expect(await repo.listProducts()).toEqual([]);
+      });
+    });
   });
 }

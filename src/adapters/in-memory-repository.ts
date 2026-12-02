@@ -29,7 +29,7 @@ import {
 } from "../ports/repository.js";
 import { addDays, clevelandDate, pickupWeek, type ChangedWeek } from "../pickup-week.js";
 import { sameChoices } from "../switch-meal.js";
-import { isSoldOut, priceOfChoices, type ProductInput, type ProductWithOptions } from "../products.js";
+import { isPrepaid, isSoldOut, priceOfChoices, type ProductInput, type ProductWithOptions } from "../products.js";
 import { CODE_TTL_MS } from "../sign-in/code.js";
 import { MemorySignInStore } from "../sign-in/memory-store.js";
 import type { SignInCode } from "../sign-in/store.js";
@@ -216,10 +216,19 @@ export class InMemoryRepository implements Repository {
     return product ? structuredClone(product) : null;
   }
 
+  /** Issue 282: every product, ordered by name, as `findProductByName` returns each. */
+  async listProducts(): Promise<ProductWithOptions[]> {
+    return structuredClone([...this.products].sort((a, b) => a.name.localeCompare(b.name)));
+  }
+
   /** A test seam on the fake only, not on `Repository`: assigns UUIDs and returns the product as `findProductByName` would. */
   addProduct(input: ProductInput): ProductWithOptions {
     const product: ProductWithOptions = {
       ...input,
+      billing: input.billing ?? "weekly",
+      lastPickupDate: input.lastPickupDate ?? null,
+      salesOpen: input.salesOpen ?? null,
+      salesClose: input.salesClose ?? null,
       id: randomUUID(),
       optionTypes: input.optionTypes
         .map((type) => ({
@@ -691,12 +700,13 @@ export class InMemoryRepository implements Repository {
    * spent on it, whatever its picks sum to; else a comped one (issue 194), or one whose picks in effect for the week (DEC-033) sum to 0
    * cents, gets the same row, spending nothing; any other gets a `pending` row at the sum. Issue 196: an `active` subscription holding a
    * `declined` row for an earlier week is locked, and gets a `locked` row at 0 cents first of all: before a week credit,
-   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Returns what it wrote, by kind.
+   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Issue 282: a `prepaid` product's
+   * week is never enrolled. Returns what it wrote, by kind.
    */
   async enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek> {
     const written: EnrolledWeek = { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
     const product = this.products.find((p) => p.id === productId);
-    if (!product || this.pickupWeeks.get(weekKey(productId, weekOf))?.closedAt != null) return written;
+    if (!product || isPrepaid(product) || this.pickupWeeks.get(weekKey(productId, weekOf))?.closedAt != null) return written;
     const due = [...this.subscriptions.values()]
       .filter((subscription) => subscription.productId === productId && this.isDueIgnoringDecline(subscription, weekOf, cutoff))
       .filter((subscription) => subscription.status === "active" || !this.holdsDeclinedRowBefore(subscription.id, weekOf))

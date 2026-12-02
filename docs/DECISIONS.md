@@ -42,6 +42,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-052 — Every charge Haul sends Square says the seller started it
 - DEC-053 — A member-present charge goes to the token first; the card is saved from it
 - DEC-063 — Every charge is a Square order with one line: product, picks and week
+- DEC-064 — A season is a product charged once up front
 
 ### Data model
 - DEC-006 — Product choices are option types and options, priced by sum

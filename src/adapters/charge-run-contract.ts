@@ -588,6 +588,58 @@ export function runChargeRunContract(
       });
     });
 
+    // Issue 282: a product charged once up front is never enrolled a week, whatever enrolWeek would otherwise write: a
+    // charge, a comp's 0-cent row, a week credit's row or a locked row. The same subscription on BOX, weekly, is enrolled
+    // (the issue 150, 194 and 196 blocks above).
+    describe("AC9 (issue 282) — enrolWeek writes nothing for a prepaid product", () => {
+      const JAN_10 = "2027-01-10";
+      const none = { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
+      let season: ProductWithOptions;
+
+      beforeEach(async () => {
+        season = await addProduct({ ...BOX, name: "Season", billing: "prepaid", lastPickupDate: "2027-10-31" });
+      });
+
+      /** Every week the subscription holds a ledger row for, whatever its status. */
+      const weeksWithRows = async (who: Subscriber): Promise<string[]> => {
+        const weeks = await repo.listMemberWeeks(who.signup.subscriptionId);
+        const pending = (await pendingRows(season)).filter((row) => row.subscriptionId === who.signup.subscriptionId).map((row) => row.pickupDate);
+        return [...pending, ...weeks.paid.map((row) => row.weekOf), ...weeks.skipped, ...weeks.locked, ...weeks.declined];
+      };
+
+      it.each<[string, () => Promise<Subscriber>]>([
+        ["due the week at its picks", () => subscriber({ on: season })],
+        [
+          "comped",
+          async () => {
+            const who = await subscriber({ on: season });
+            await markComped(who.signup.subscriptionId);
+            return who;
+          },
+        ],
+        [
+          "holding an unspent week credit",
+          async () => {
+            const who = await subscriber({ on: season });
+            await repo.closePickupWeek(season.id, EARLIER, "Kitchen flooded", CLOSED_AT);
+            return who;
+          },
+        ],
+        [
+          "holding a declined row for an earlier week",
+          async () => {
+            const who = await subscriber({ on: season, firstWeek: JAN_10 });
+            await addLedgerRow(who.signup.subscriptionId, EARLIER, "declined", 5000);
+            return who;
+          },
+        ],
+      ])("AC9: an active subscription to a prepaid product %s gets nothing: every count 0, and no row for the week", async (_shown, make) => {
+        const who = await make();
+        expect(await enrol(WEEK, season)).toEqual(none);
+        expect(await weeksWithRows(who)).not.toContain(WEEK);
+      });
+    });
+
     describe("AC4, AC4a, AC5 — listPendingCharges", () => {
       it("AC4: a pending row is listed with its subscription, the member, their Square customer, the card, its amount and attempt, the subscription's created_at, its week open and its last pickup day the Monday after", async () => {
         const ada = await subscriber();

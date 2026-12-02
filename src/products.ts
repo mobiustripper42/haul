@@ -7,6 +7,9 @@ export type ProductOption = { id: string; name: string; priceCents: number; posi
 /** `menuTexts` marks the type whose options each get a menu text (issue 140), at most one per product; absent reads as false. */
 export type ProductOptionType = { id: string; name: string; position: number; menuTexts?: boolean; options: ProductOption[] };
 
+/** How a product is charged: each week, or once up front (issue 282). */
+export type Billing = "weekly" | "prepaid";
+
 export type ProductWithOptions = {
   id: string;
   name: string;
@@ -14,6 +17,14 @@ export type ProductWithOptions = {
   firstPickupDate: string;
   cutoffWeekday: number;
   cutoffTime: string;
+  /** Issue 282: absent reads as weekly. */
+  billing?: Billing;
+  /** Issue 282: `YYYY-MM-DD`; absent reads as null. */
+  lastPickupDate?: string | null;
+  /** Issue 282: absent reads as null. */
+  salesOpen?: Date | null;
+  /** Issue 282: absent reads as null. */
+  salesClose?: Date | null;
   optionTypes: ProductOptionType[];
 };
 
@@ -56,6 +67,21 @@ export function cheapestChoices(product: ProductWithOptions): { choices: Record<
 /** The one comparison of held spots with the cap: a cap lowered below the count still reads as sold out. */
 export function isSoldOut(product: { cap: number }, held: number): boolean {
   return held >= product.cap;
+}
+
+/**
+ * Whether a product is on sale at `now` (issue 282): `not_open` before `salesOpen`, `closed` from `salesClose` on, `open`
+ * otherwise. The window is half-open, so `now` equal to `salesOpen` is open; a bound that is null or absent never limits.
+ */
+export function salesState(product: Pick<ProductWithOptions, "salesOpen" | "salesClose">, now: Date): "not_open" | "open" | "closed" {
+  if (product.salesOpen && now.getTime() < product.salesOpen.getTime()) return "not_open";
+  if (product.salesClose && now.getTime() >= product.salesClose.getTime()) return "closed";
+  return "open";
+}
+
+/** Whether the product is charged once up front (issue 282; DEC-064): the one test of the charge type, absent reading as weekly. */
+export function isPrepaid(product: Pick<ProductWithOptions, "billing">): boolean {
+  return product.billing === "prepaid";
 }
 
 /** The Supper Club product. It is seeded data, so a database without it is broken, not empty. */

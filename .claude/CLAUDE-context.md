@@ -140,7 +140,7 @@ Read at the spec walk's Rarity, risk and burden stop (`.claude/skills/build-task
 
 One line each: `<what must never fail unnoticed>` → `<who or what catches it, and where that's written down>`.
 
-- **Money in: a payment Square took means a subscription exists, or an admin knows** → the charge run looks the payment up at Square on its next firing and confirms the row (`settle` in `src/charge-run.ts`). The run handles the Supper Club only (`requireSupperClub`), so no other product's payment is caught this way. One it cannot confirm is written to `audit_log` as `charge_outcome_unknown` (`recordOutcomeUnknown` in `src/ledger-charge.ts`). Telling the admins is issue 296; that task rewrites this line when it ships, and until then nobody is told (Eric, 2026-11-30)
+- **Money in: a payment Square took means a subscription exists, or an admin knows** → the charge run looks the payment up at Square on its next firing and confirms the row (`settle` in `src/charge-run.ts`). The run looks up every product's lost charges (`listProducts`) and enrols weeks for the Supper Club only (`requireSupperClub`; DEC-064). One Square took for a different amount, or whose lookup or confirming write fails, is written to `audit_log` as `charge_outcome_unknown` (`recordOutcomeUnknown` in `src/ledger-charge.ts`; the signup writes the same entry in `src/signup.ts`). A row Square has no payment for writes nothing and stays `pending`. Telling the admins is issue 296; that task rewrites this line when it ships, and until then nobody is told (Eric, 2026-11-30)
 
 ## Migration Protocol (project)
 
