@@ -16,9 +16,8 @@ added 2026-11-30, the day they were done.
   without the name in front, Gmail shows the sender as "lenny". Domain records live in Wix DNS.
   The From address must stay on `ohiocityfarm.com`, the one domain verified in Resend: on any other
   domain Resend refuses every send, sign-in codes included, so nobody can sign up or sign in.
-  `lenny@ohiocityfarm.com` is not Lenny's inbox, which is `lenny@resourcecleveland.org`, and the app
-  sets no Reply-To, so a member's reply reaches him only through a forwarder at the farm's mail host
-  (asked for 2026-11-30).
+  `EMAIL_REPLY_TO` is the inbox the farm reads, on any domain: every email carries it as Reply-To, so
+  a member's reply goes there and not to the From address. Unset, a reply goes to the From address.
 - **Payments:** Square **production**, the farm's own Square account, since 2026-11-30 (task 1.9).
   Real money moves.
 - **No Cloudflare proxy, for now.** `members.` points straight at Vercel. DEC-002 and
@@ -214,10 +213,11 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
 3. **Mark the menu option type by hand.** `main`'s menus migration adds
    `option_types.menu_texts` false everywhere (`db/migrations/20261112224505_menus.sql:10`):
    `update option_types set menu_texts = true where name = 'Which menu';`
-4. **New variables** from `main`'s `env.example`: `CRON_SECRET` and `MENU_EMAIL_WEEKDAY`, before
-   the deploy.
+4. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
+   `EMAIL_REPLY_TO`, before the deploy.
 5. **The scheduler** that calls the charge run: issue 177.
-6. Promote, wait for the deploy, smoke-test.
+6. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
+   `EMAIL_REPLY_TO` address.
 
 The same steps serve a move to another host: dump, restore, migrate, point the variables.
 
