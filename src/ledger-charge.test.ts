@@ -3,20 +3,26 @@
 // charge that is out). Their callers' tests take one case each way through them. Which errors are a refused charge is
 // isRefusedCharge's (src/ports/payments-refused-charge.test.ts), a dead token's being one; what each write does, and which
 // charge it names, is the repository's (src/adapters/signup-contract.ts, charge-run-contract.ts). The ten minutes, what
-// takeCharge does with each write's answer, and AC23's interleavings are owned here.
+// takeCharge does with each write's answer, and AC23's interleavings are owned here. Issue 297 adds the line and the
+// order's key every charge carries: chargeLine's and orderKey's own rules, and sendCharge's answer to a week already paid.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeEmail } from "./adapters/fake-email.js";
 import { FakePayments } from "./adapters/fake-payments.js";
 import { InMemoryRepository } from "./adapters/in-memory-repository.js";
 import { runCharges } from "./charge-run.js";
 import { sha256Key } from "./customer-match.js";
-import { sendCharge, settlePaid, takeCharge } from "./ledger-charge.js";
-import { IdempotencyKeyReusedError, PaymentsError, type Card } from "./ports/payments.js";
+import { createTranslator } from "./i18n.js";
+import { chargeLine, orderKey, sendCharge, settlePaid, takeCharge } from "./ledger-charge.js";
+import { mealLabel } from "./member-list.js";
+import { monthDay } from "./pickup-week.js";
+import { IDEMPOTENCY_KEY_MAX, IdempotencyKeyReusedError, OrderAlreadyPaidError, PaymentsError, type Card, type ChargeLine } from "./ports/payments.js";
 import type { Actor, PendingSignup, PendingSignupInput, Repository } from "./ports/repository.js";
 
 const SOURCE = "cnon:card-nonce-ok";
 const OTHER = "cnon:another-card";
 const PAID_AT = new Date("2026-11-06T15:00:05.000Z");
+/** Issue 297: the line the caller hands every charge here, as chargeLine would make it for the signup's row. */
+const LINE: ChargeLine = { name: "Supper Club", variation: "2 people", note: "Week of January 3" };
 
 let repo: InMemoryRepository;
 let payments: FakePayments;
@@ -74,12 +80,12 @@ const noAnswer = (): Error => new DOMException("The operation timed out.", "Time
 const onFile = () => repo.findSubscriptionCard(row.subscriptionId);
 
 describe("sendCharge (issue 254)", () => {
-  const send = () => sendCharge(payments, { row, sourceId: SOURCE, customerId, customerInitiated: true });
+  const send = () => sendCharge(payments, { row, line: LINE, sourceId: SOURCE, customerId, customerInitiated: true });
 
   it.each([true, false])("AC16: the request carries the source and who started it: customerInitiated %s, resent unchanged when the first gets no answer", async (customerInitiated) => {
     const charge = vi.spyOn(payments, "charge").mockRejectedValueOnce(noAnswer()).mockResolvedValueOnce({ outcome: "paid", paymentId: "PAYMENT_1" });
-    expect(await sendCharge(payments, { row, sourceId: SOURCE, customerId, customerInitiated })).toEqual({ outcome: "paid", paymentId: "PAYMENT_1" });
-    const request = { customerId, sourceId: SOURCE, amountCents: 5000, idempotencyKey: `${row.ledgerId}:1`, referenceId: row.ledgerId, customerInitiated };
+    expect(await sendCharge(payments, { row, line: LINE, sourceId: SOURCE, customerId, customerInitiated })).toEqual({ outcome: "paid", paymentId: "PAYMENT_1" });
+    const request = { customerId, sourceId: SOURCE, amountCents: 5000, idempotencyKey: `${row.ledgerId}:1`, referenceId: row.ledgerId, customerInitiated, line: LINE, orderKey: orderKey(row, LINE) };
     expect(charge.mock.calls).toEqual([[request], [request]]);
   });
 
@@ -102,12 +108,59 @@ describe("sendCharge (issue 254)", () => {
     vi.spyOn(payments, "charge").mockRejectedValueOnce(noAnswer()).mockRejectedValueOnce(second);
     await expect(send()).rejects.toBe(second);
   });
+
+  it("AC6 (issue 297): a week already paid at Square, charged under the next attempt's key, rejects with OrderAlreadyPaidError and is not sent again", async () => {
+    expect((await send()).outcome).toBe("paid");
+    const charge = vi.spyOn(payments, "charge");
+    const error = await sendCharge(payments, { row: { ...row, attempt: 2 }, line: LINE, sourceId: SOURCE, customerId, customerInitiated: true }).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(OrderAlreadyPaidError);
+    expect(charge).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("chargeLine (issue 297)", () => {
+  const OPTIONS = [
+    { typeName: "How many people?", optionName: "Portioned for 2" },
+    { typeName: "Which menu?", optionName: "Standard" },
+  ];
+
+  it("AC2: the line's name is the product's, its variation the picks as mealLabel joins them, and its note the week line for the row's own week, in English", () => {
+    const line = chargeLine("Supper Club", { options: OPTIONS, pickupDate: "2027-01-17" });
+    expect(line).toEqual({
+      name: "Supper Club",
+      variation: mealLabel(OPTIONS),
+      note: createTranslator("en")("square.line.week", { date: monthDay("2027-01-17", "en") }),
+    });
+    expect(line.note).toContain(monthDay("2027-01-17", "en"));
+  });
+});
+
+describe("orderKey (issue 297)", () => {
+  const ROW = { ledgerId: "7d0f6a52-6a3c-4f1e-9a51-0c3e2b1d9f00", amountCents: 5000 };
+
+  it("AC4: an unchanged row's key is the same under one attempt and the next, and is 1 to 45 characters, a key Square takes", () => {
+    const first = { ...ROW, attempt: 1 };
+    const next = { ...ROW, attempt: 2 };
+    const key = orderKey(first, LINE);
+    expect(orderKey(next, { ...LINE })).toBe(key);
+    expect(key.length).toBeGreaterThanOrEqual(1);
+    expect(key.length).toBeLessThanOrEqual(IDEMPOTENCY_KEY_MAX);
+  });
+
+  it.each<[string, { ledgerId: string; amountCents: number }, ChargeLine]>([
+    ["amount", { ...ROW, amountCents: 5100 }, LINE],
+    ["line's name", ROW, { ...LINE, name: "Supper Club for two" }],
+    ["line's variation", ROW, { ...LINE, variation: "3–4 people" }],
+    ["line's note", ROW, { ...LINE, note: "Week of January 10" }],
+  ])("AC5: the same ledger row with another %s gets another key", (_what, changed, line) => {
+    expect(orderKey(changed, line)).not.toBe(orderKey(ROW, LINE));
+  });
 });
 
 describe("settlePaid (issue 254)", () => {
   /** The signup's token charged and paid; the payment's id. */
   const paid = async (): Promise<string> => {
-    const result = await payments.charge({ customerId, sourceId: SOURCE, amountCents: 5000, idempotencyKey: `${row.ledgerId}:1`, referenceId: row.ledgerId, customerInitiated: true });
+    const result = await payments.charge({ customerId, sourceId: SOURCE, amountCents: 5000, idempotencyKey: `${row.ledgerId}:1`, referenceId: row.ledgerId, customerInitiated: true, line: LINE, orderKey: orderKey(row, LINE) });
     return result.outcome === "paid" ? result.paymentId : "no payment";
   };
   const settle = (paymentId: string, amountCents = 5000) => settlePaid(repo, payments, actor(), { ledgerId: row.ledgerId, paymentId, amountCents, customerId, memberId, paidAt: PAID_AT });
@@ -195,16 +248,18 @@ describe("takeCharge (issue 254)", () => {
   };
 
   const take = (over: Partial<{ row: Row; first: boolean; sourceId: string; clock: () => Date }> = {}) =>
-    takeCharge(repo, payments, actor(), { row: read, first: false, sourceId: OTHER, customerId, clock: () => now, ...over });
+    takeCharge(repo, payments, actor(), { row: read, line: LINE, first: false, sourceId: OTHER, customerId, clock: () => now, ...over });
   const takeFirst = () => take({ first: true, sourceId: SOURCE });
 
-  const request = (attempt: number, sourceId: string) => ({
+  const request = (attempt: number, sourceId: string, amountCents = 5000) => ({
     customerId,
     sourceId,
-    amountCents: 5000,
+    amountCents,
     idempotencyKey: `${row.ledgerId}:${attempt}`,
     referenceId: row.ledgerId,
     customerInitiated: true,
+    line: LINE,
+    orderKey: orderKey({ ledgerId: row.ledgerId, amountCents }, LINE),
   });
   /** The charge that is out reached Square, which took or declined it, and its answer was lost. */
   const firstReached = async (answer: "paid" | "declined"): Promise<void> => {
@@ -293,7 +348,7 @@ describe("takeCharge (issue 254)", () => {
 
   describe("a submit over a charge that is out", () => {
     it("AC6: Square is asked for a payment under the ledger id since the row's creation; found: paid with what Square took, no charge sent, the row as it was", async () => {
-      await payments.charge({ ...request(1, SOURCE), amountCents: 7000 });
+      await payments.charge(request(1, SOURCE, 7000));
       const lookup = vi.spyOn(payments, "findPaymentByReference");
       const charge = vi.spyOn(payments, "charge");
       now = after(MINUTE);
@@ -681,7 +736,7 @@ describe("AC23 (issue 254) — two submits and the charge run are never two paym
     const entered = await enter();
     if (entered === null) return;
     await reached("read");
-    const taken = await takeCharge(repo, payments, actor(), { ...entered, sourceId: card, customerId, clock: () => now });
+    const taken = await takeCharge(repo, payments, actor(), { ...entered, line: LINE, sourceId: card, customerId, clock: () => now });
     if (taken.outcome === "paid") await settlePaid(repo, payments, actor(), { ledgerId, paymentId: taken.paymentId, amountCents: taken.amountCents, customerId, memberId, paidAt: now });
     if (taken.outcome === "declined") await repo.withActor(actor(), (scoped) => scoped.recordSignupDecline(ledgerId, taken.attempt));
   }
@@ -722,6 +777,8 @@ describe("AC23 (issue 254) — two submits and the charge run are never two paym
     idempotencyKey: `${ledgerId}:${kind === "a signup's row" ? 1 : 2}`,
     referenceId: ledgerId,
     customerInitiated: true,
+    line: LINE,
+    orderKey: orderKey({ ledgerId, amountCents: 5000 }, LINE),
   });
 
   /**

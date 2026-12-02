@@ -17,6 +17,9 @@ export type Customer = {
 
 export type Card = { id: string; brand: string; last4: string; expMonth: number; expYear: number };
 
+/** The one line of the order a charge pays: the product, the picks and the week (issue 297). */
+export type ChargeLine = { name: string; variation: string; note: string };
+
 /** A decline is a result, not an exception: only `charge` returns one, and only `paid` means paid. */
 export type ChargeResult = { outcome: "paid"; paymentId: string } | { outcome: "declined"; code: string; paymentId?: string };
 
@@ -32,7 +35,9 @@ export interface PaymentsPort {
   saveCard(input: { customerId: string; sourceId: string; idempotencyKey: string; verificationToken?: string }): Promise<Card>;
   /**
    * `sourceId` is a card token or a saved card's id: Square takes both in the same field. `customerInitiated` says
-   * who started it: the member present (a token) or the seller (the run, a saved card).
+   * who started it: the member present (a token) or the seller (the run, a saved card). Every charge is a payment against
+   * an order of one `line`, made under `orderKey`: a row that is unchanged keeps its key, so a week already paid is refused
+   * as `OrderAlreadyPaidError`.
    */
   charge(input: {
     customerId: string;
@@ -41,6 +46,8 @@ export interface PaymentsPort {
     idempotencyKey: string;
     referenceId?: string;
     customerInitiated: boolean;
+    line: ChargeLine;
+    orderKey: string;
   }): Promise<ChargeResult>;
   setCustomerReference(input: { customerId: string; referenceId: string }): Promise<void>;
   /** Issue 156: the customer's email, Haul's match key, set to `email`. */
@@ -74,6 +81,17 @@ export class IdempotencyKeyReusedError extends PaymentsError {
   }
 }
 
+/**
+ * A payment against an order an earlier payment completed (issue 297): the week's payment exists, so it is no refusal
+ * (`isRefusedCharge`), and the caller looks the payment up.
+ */
+export class OrderAlreadyPaidError extends PaymentsError {
+  constructor(fields: { status: number; category: string; code: string; detail: string }) {
+    super(fields);
+    this.name = "OrderAlreadyPaidError";
+  }
+}
+
 /** Whether `error` is a provider refusing the card itself: the one home for the `PAYMENT_METHOD_ERROR` rule. */
 export function isCardRefusal(error: unknown): error is PaymentsError {
   return error instanceof PaymentsError && error.category === "PAYMENT_METHOD_ERROR";
@@ -89,13 +107,15 @@ export function isDeadToken(error: unknown): error is PaymentsError {
 /**
  * Whether `error` is Square refusing a charge outright, as against an answer that never came and may have charged: a dead
  * token, or an `INVALID_REQUEST_ERROR` with a client status that is not a conflict or a rate limit. A key already used
- * (`IdempotencyKeyReusedError`) is never one: the first charge under it may have been taken.
+ * (`IdempotencyKeyReusedError`) is never one: the first charge under it may have been taken. Nor is an order already
+ * paid (`OrderAlreadyPaidError`): the payment it stands for was taken.
  */
 export function isRefusedCharge(error: unknown): error is PaymentsError {
   if (isDeadToken(error)) return true;
   return (
     error instanceof PaymentsError &&
     !(error instanceof IdempotencyKeyReusedError) &&
+    !(error instanceof OrderAlreadyPaidError) &&
     error.category === "INVALID_REQUEST_ERROR" &&
     error.status >= 400 &&
     error.status <= 499 &&
@@ -122,6 +142,13 @@ export function requireCardToken(value: unknown): void {
   if (value === "CASH" || value === "EXTERNAL") {
     throw new RangeError("sourceId must be a card token");
   }
+}
+
+function requireLine(value: unknown): void {
+  const line = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+  requireText("line.name", line.name);
+  requireText("line.variation", line.variation);
+  requireText("line.note", line.note);
 }
 
 function requireReference(value: unknown): void {
@@ -183,6 +210,8 @@ export function checkPaymentsInput(method: keyof PaymentsPort, input: object): v
       requirePositiveCents(fields.amountCents);
       requireKey(fields.idempotencyKey);
       if (fields.referenceId !== undefined) requireReference(fields.referenceId);
+      requireLine(fields.line);
+      requireText("orderKey", fields.orderKey);
       break;
   }
 }

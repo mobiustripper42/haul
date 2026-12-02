@@ -3,8 +3,11 @@ import {
   IdempotencyKeyReusedError,
   isCardRefusal,
   isDeadToken,
+  isRefusedCharge,
+  OrderAlreadyPaidError,
   PaymentsError,
   type Card,
+  type ChargeLine,
   type ChargeResult,
   type Customer,
   type PaymentsPort,
@@ -158,6 +161,11 @@ export class SquarePayments implements PaymentsPort {
   }
 
   /**
+   * Issue 297: every charge is an order of one line, made under `orderKey`, and then a payment against it. An order that
+   * can't be made sends no payment. A payment Square refuses outright (`isRefusedCharge`, less a dead token) has its order
+   * read back: one `COMPLETED` is a week already paid (`OrderAlreadyPaidError`), one that can't be read is an outcome the
+   * app doesn't know, so neither is a refusal.
+   *
    * A decline is a result, not an exception. Only a payment Square reports `COMPLETED` is paid; a
    * status whose meaning Square's guides don't give throws, so nothing is recorded as paid on it.
    */
@@ -168,8 +176,11 @@ export class SquarePayments implements PaymentsPort {
     idempotencyKey: string;
     referenceId?: string;
     customerInitiated: boolean;
+    line: ChargeLine;
+    orderKey: string;
   }): Promise<ChargeResult> {
     checkPaymentsInput("charge", input);
+    const orderId = await this.makeOrder(input);
     const reply = await this.request("POST", "/payments", {
       idempotency_key: input.idempotencyKey,
       source_id: input.sourceId,
@@ -179,6 +190,7 @@ export class SquarePayments implements PaymentsPort {
       autocomplete: true,
       customer_details: { customer_initiated: input.customerInitiated },
       ...(input.referenceId !== undefined && { reference_id: input.referenceId }),
+      order_id: orderId,
     });
     if (!reply.ok) {
       // `unknown`, so the dead-token test leaves `failure` a PaymentsError for the decline test after it.
@@ -189,6 +201,7 @@ export class SquarePayments implements PaymentsPort {
         const { paymentId } = readSquareError(reply.text);
         return { outcome: "declined", code: failure.code, ...(paymentId !== undefined && { paymentId }) };
       }
+      if (isRefusedCharge(failure)) throw await this.refusedAgainst(orderId, failure);
       throw failure;
     }
     const payment = parseObject(reply).payment;
@@ -203,6 +216,44 @@ export class SquarePayments implements PaymentsPort {
       code: payment.status,
       detail: `Payment ${payment.id} is ${payment.status}, which is neither COMPLETED nor FAILED`,
     });
+  }
+
+  /** Square's `CreateOrder`: the order a charge pays, one line, under the order key. Its id. */
+  private async makeOrder(input: { customerId: string; amountCents: number; line: ChargeLine; orderKey: string }): Promise<string> {
+    const reply = await this.request("POST", "/orders", {
+      idempotency_key: input.orderKey,
+      order: {
+        location_id: this.locationId,
+        customer_id: input.customerId,
+        line_items: [
+          {
+            name: input.line.name,
+            variation_name: input.line.variation,
+            note: input.line.note,
+            quantity: "1",
+            base_price_money: { amount: input.amountCents, currency: "USD" },
+          },
+        ],
+      },
+    });
+    if (!reply.ok) throw errorFor(reply);
+    const order = parseObject(reply).order;
+    if (!isObject(order) || typeof order.id !== "string") throw unexpected(reply, "order");
+    return order.id;
+  }
+
+  /**
+   * What a payment Square refused is, once its order is read back: a week already paid when the order is `COMPLETED`, the
+   * refusal as it came when the order is any other state, and, when the order can't be read, an outcome unknown: the same
+   * error with no category, so `isRefusedCharge` is false for it and the read's own error is never thrown.
+   */
+  private async refusedAgainst(orderId: string, failure: PaymentsError): Promise<PaymentsError> {
+    const reply = await this.request("GET", `/orders/${encodeURIComponent(orderId)}`);
+    const state = reply.ok ? readOrderState(reply.text) : undefined;
+    const fields = { status: failure.status, category: failure.category, code: failure.code, detail: failure.detail };
+    if (state === "COMPLETED") return new OrderAlreadyPaidError(fields);
+    if (state === undefined) return new PaymentsError({ ...fields, category: "" });
+    return failure;
   }
 
   /** Square's `UpdateCustomer`: gives a customer made without one its `reference_id`. */
@@ -293,6 +344,13 @@ export class SquarePayments implements PaymentsPort {
 }
 
 type Reply = { ok: boolean; status: number; text: string };
+
+/** The `order.state` of a `GET /orders/{id}` reply, `undefined` when the body has no string there. */
+function readOrderState(body: string): string | undefined {
+  const parsed = parseJson(body);
+  const order = isObject(parsed) ? parsed.order : undefined;
+  return isObject(order) && typeof order.state === "string" ? order.state : undefined;
+}
 
 /** The error for a non-2xx: a reused idempotency key is its own class, anything else a `PaymentsError`. */
 function errorFor(reply: Reply): PaymentsError {

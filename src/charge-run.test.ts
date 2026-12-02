@@ -13,6 +13,7 @@ import { upcomingRows } from "./account-weeks.js";
 import { CHARGE_RUN_ACTOR, CHARGE_RUN_LEASE, CHARGE_RUN_LEASE_MS, runCharges, type ChargeRunReport } from "./charge-run.js";
 import { renderEmail } from "./email-templates.js";
 import { createTranslator, type Language } from "./i18n.js";
+import { chargeLine, orderKey } from "./ledger-charge.js";
 import type { Member } from "./members.js";
 import { formatUsdWhole } from "./money.js";
 import { formatPickupDate, pickupWeek, upcomingWeeks, weekTitle } from "./pickup-week.js";
@@ -197,6 +198,12 @@ function pendingAtEachCharge(): PendingCharge[][] {
   return seen;
 }
 
+/** Issue 297: what a row's charge carries besides the payment: the line chargeLine gives the row, and the key orderKey gives for it. */
+const sentFor = (row: PendingCharge | PendingSignup) => {
+  const line = chargeLine(product.name, row);
+  return { line, orderKey: orderKey(row, line) };
+};
+
 /** Square took the stranded signup's charge earlier, under the key and reference signup sends. */
 async function squareTookSignup(who: Subscriber, amountCents: number = who.signup.amountCents): Promise<void> {
   await payments.charge({
@@ -206,6 +213,7 @@ async function squareTookSignup(who: Subscriber, amountCents: number = who.signu
     idempotencyKey: amountCents === who.signup.amountCents ? `${who.signup.ledgerId}:1` : "an-earlier-try",
     referenceId: who.signup.ledgerId,
     customerInitiated: true,
+    ...sentFor({ ...who.signup, amountCents }),
   });
 }
 
@@ -264,14 +272,16 @@ describe("AC4 — the charge", () => {
     await run();
     const row = seen[0]?.[0];
     expect(row?.ledgerId).toBeDefined();
+    if (!row) throw new Error("no row was listed at the charge");
     expect(payments.charges).toEqual([
       {
         customerId: ada.customerId,
         sourceId: ada.cardId,
         amountCents: 8500,
-        idempotencyKey: `${row?.ledgerId}:1`,
-        referenceId: row?.ledgerId,
+        idempotencyKey: `${row.ledgerId}:1`,
+        referenceId: row.ledgerId,
         customerInitiated: false,
+        ...sentFor(row),
         result: { outcome: "paid", paymentId: expect.any(String) },
       },
     ]);
@@ -1224,7 +1234,9 @@ describe("issue 254 — a charge out, and no card", () => {
 
   /** Square took the claimed row's charge, and its answer was lost. The payment's id. */
   const squareTookClaimed = async ({ ada, ledgerId, sourceId }: Awaited<ReturnType<typeof claimed>>): Promise<string | undefined> => {
-    const result = await payments.charge({ customerId: ada.customerId, sourceId, amountCents: 5000, idempotencyKey: `${ledgerId}:2`, referenceId: ledgerId, customerInitiated: true });
+    const row = await repo.findPendingCharge(ada.signup.subscriptionId);
+    if (!row) throw new Error("the claimed row is gone");
+    const result = await payments.charge({ customerId: ada.customerId, sourceId, amountCents: 5000, idempotencyKey: `${ledgerId}:2`, referenceId: ledgerId, customerInitiated: true, ...sentFor(row) });
     return result.outcome === "paid" ? result.paymentId : undefined;
   };
 
@@ -1449,5 +1461,28 @@ describe("issue 254 — a charge out, and no card", () => {
       expect(await paidWeeks(out.ada)).toEqual([FIRST, WEEK]);
       expect(await outRows()).toEqual([]);
     });
+  });
+});
+
+// Issue 297: the run's charge reaches Square as an order whose line names the product, the picks and the week. The
+// line's parts are chargeLine's (src/ledger-charge.test.ts), and the row's picks the repository's
+// (src/adapters/charge-run-contract.ts): here the charge the fake records carries them.
+describe("AC3 (issue 297) — the run's charge names what it pays for", () => {
+  it("AC3: a week's charge carries the line chargeLine gives its row, the picks in effect for that week, and the key orderKey gives for it", async () => {
+    const ada = await subscriber();
+    expect(await repo.switchPicks(ada.signup.subscriptionId, picks(1, 1), WEEK, 8500)).toBe("switched");
+    expect(await run()).toEqual(report({ enrolled: 1, paid: 1 }));
+    const [charge] = payments.charges;
+    const row = {
+      ledgerId: charge?.referenceId ?? "no charge",
+      amountCents: 8500,
+      pickupDate: WEEK,
+      options: [
+        { typeName: "How many people?", optionName: "3–4 people" },
+        { typeName: "Which menu?", optionName: "Vegan" },
+      ],
+    };
+    const line = chargeLine("Supper Club", row);
+    expect(payments.charges).toMatchObject([{ amountCents: 8500, line, orderKey: orderKey(row, line) }]);
   });
 });

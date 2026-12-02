@@ -8,6 +8,7 @@ import { FakeEmail } from "@core/adapters/fake-email.js";
 import { FakePayments } from "@core/adapters/fake-payments.js";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { CHARGE_RUN_LEASE, runCharges, type ChargeRunReport } from "@core/charge-run.js";
+import { chargeLine, orderKey } from "@core/ledger-charge.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { addSupperClub } from "../../admin/subscribers-fixture";
 import { GET } from "./route";
@@ -126,7 +127,19 @@ describe("AC1 — the secret fires the run", () => {
     const { customerId, subscriptionId } = await subscriber();
     const ledgerId = await services.repo.addLedgerRow(subscriptionId, WEEK, "declined", 8000);
     await services.repo.claimCardUpdate(subscriptionId, RUN_AT);
-    await services.payments.charge({ customerId, sourceId: "cnon:card-update", amountCents: 8000, idempotencyKey: `${ledgerId}:2`, referenceId: ledgerId, customerInitiated: true });
+    const row = await services.repo.findPendingCharge(subscriptionId);
+    if (!row) throw new Error("the claimed row is gone");
+    const line = chargeLine(product.name, row);
+    await services.payments.charge({
+      customerId,
+      sourceId: "cnon:card-update",
+      amountCents: 8000,
+      idempotencyKey: `${ledgerId}:2`,
+      referenceId: ledgerId,
+      customerInitiated: true,
+      line,
+      orderKey: orderKey(row, line),
+    });
     vi.spyOn(services.payments, "saveCard").mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 

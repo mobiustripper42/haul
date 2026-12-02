@@ -176,7 +176,8 @@ export const en = {
 ## What the app leaves to you
 - Every refund is done in Square. The app never refunds.
 - A name twice on the pickup list means a member cancelled and joined again in the same week, and that week was charged twice. Refund one week in Square.
-- A member who cancelled by accident can't undo it. Call Eric, who restores it.`,
+- A member who cancelled by accident can't undo it. Call Eric, who restores it.
+- In Square, each charge names the product, the picks and the week it paid for.`,
   "admin.lists.title": "Weekly lists",
   "admin.lists.hint": "Counts are final after the week's cutoff. Before it, they change as members skip and switch.",
   "admin.lists.week": "Week",
@@ -515,6 +516,8 @@ export const en = {
   "notFound.line": "There is no page at this address.",
   "notFound.toSupperClub": "Go to the Supper Club",
   "notFound.toAccount": "Go to Your account",
+  // Issue 297: the note on a charge's Square line, read by the farm in Square, so English only.
+  "square.line.week": "Week of {date}",
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

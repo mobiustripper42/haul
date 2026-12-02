@@ -1,9 +1,9 @@
 import { sha256Key } from "./customer-match.js";
-import { logStepFailure, recordDecline, recordOutcomeUnknown, renderReceipt, sendMemberEmail, settlePaid, takeCharge } from "./ledger-charge.js";
+import { chargeLine, logStepFailure, recordDecline, recordOutcomeUnknown, renderReceipt, sendMemberEmail, settlePaid, takeCharge } from "./ledger-charge.js";
 import type { EmailPort } from "./ports/email.js";
 import { isCardRefusal, PaymentsError, requireCardToken, type Card, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, PendingCharge, Repository } from "./ports/repository.js";
-import { requireSupperClub } from "./products.js";
+import { requireSupperClub, type ProductWithOptions } from "./products.js";
 import { recordEventAs } from "./record-event.js";
 import { isChargeOut } from "./signup.js";
 
@@ -58,9 +58,9 @@ async function save(deps: UpdateCardDeps, { memberId, sourceId }: { memberId: st
   const claim = await repo.withActor(actor, (scoped) => scoped.claimCardUpdate(subscription.id, deps.clock()));
   switch (claim.kind) {
     case "claimed":
-      return settle(deps, memberId, product.id, claim.charge, true, sourceId);
+      return settle(deps, memberId, product, claim.charge, true, sourceId);
     case "out":
-      return settle(deps, memberId, product.id, claim.charge, false, sourceId);
+      return settle(deps, memberId, product, claim.charge, false, sourceId);
     case "nothing_owed":
       return saveAlone(deps, memberId, subscription.id, customerId, sourceId);
     case "busy":
@@ -95,13 +95,14 @@ async function saveAlone(deps: UpdateCardDeps, memberId: string, subscriptionId:
  * out. A failure anywhere is `unknown` and recorded, with Square's code when it has one; a charge Square refuses outright
  * is `error`, and the row stays as it was, declined.
  */
-async function settle(deps: UpdateCardDeps, memberId: string, productId: string, row: PendingCharge, first: boolean, sourceId: string): Promise<UpdateCardResult> {
+async function settle(deps: UpdateCardDeps, memberId: string, product: ProductWithOptions, row: PendingCharge, first: boolean, sourceId: string): Promise<UpdateCardResult> {
   const { repo, payments, clock } = deps;
+  const productId = product.id;
   const actor: Actor = { member: memberId };
 
   const finish = async (): Promise<UpdateCardResult | { unknown: unknown }> => {
     if (!isChargeOut(row)) throw new Error("The row to charge has no charge out");
-    const taken = await takeCharge(repo, payments, actor, { row, first, sourceId, customerId: row.customerId, clock });
+    const taken = await takeCharge(repo, payments, actor, { row, line: chargeLine(product.name, row), first, sourceId, customerId: row.customerId, clock });
     if (taken.outcome === "refused") return { outcome: "error" };
     if (taken.outcome === "unknown") return { unknown: taken.error };
     if (taken.outcome === "declined") {
