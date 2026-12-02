@@ -1574,4 +1574,23 @@ describe("issue 282 — a lost charge on another product", () => {
     expect(expected.sent).toHaveLength(1);
     expect(email.sent).toEqual(expected.sent);
   });
+
+  // listProducts orders by name, so the Summer Share is read before the Supper Club: its throw is the one that would stop
+  // the run before the other product is reached. The Supper Club's throw comes after the share is settled.
+  it.each(["Summer Share", "Supper Club"])("AC7: a failed read of the %s's pending charges does not stop the other product's: its lost charge is paid, counted in paid, and runCharges resolves", async (throwing) => {
+    const share = secondProduct("prepaid");
+    const shared = await lostCharge(share);
+    const supper = await subscriber({ paid: false });
+    await squareTookSignup(supper);
+    expect((await repo.listProducts()).map((each) => each.name)).toEqual(["Summer Share", "Supper Club"]);
+    const failing = throwing === share.name ? share : product;
+    const [other, otherWeek] = failing === share ? [supper.signup, FIRST] : [shared.signup, SHARE_FIRST];
+    const real = repo.listPendingCharges.bind(repo);
+    vi.spyOn(repo, "listPendingCharges").mockImplementation(async (productId) => {
+      if (productId === failing.id) throw new Error("connection reset");
+      return real(productId);
+    });
+    await expect(run()).resolves.toMatchObject({ paid: 1 });
+    expect((await repo.listMemberWeeks(other.subscriptionId)).paid.map((row) => row.weekOf)).toEqual([otherWeek]);
+  });
 });
