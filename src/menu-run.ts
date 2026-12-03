@@ -71,7 +71,7 @@ export function menuEmailWeekday(env: { MENU_EMAIL_WEEKDAY?: string }): number {
 
 /**
  * The current week, the earliest listed whose last pickup day has not passed in Cleveland and that is not closed, with
- * the menu on it and when it was emailed. Null when every listed week is closed. The one home the run and the menu page share.
+ * the menu on it and when it was emailed. Null when every listed week is closed. The menu page's week; the run's is `menuEmailWeek`.
  */
 export async function currentWeekMenu(
   repo: Repository,

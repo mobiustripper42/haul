@@ -338,7 +338,7 @@ export function menuEmailDate(product: ProductWithOptions, weekOf: string, weekd
   return addDays(cutoffDate(product, weekOf), ((weekday - product.cutoffWeekday + 6) % 7) + 1);
 }
 
-/** The next week's cutoff date: where a move's last day must stop, so two weeks cannot overlap. */
+/** The next week's cutoff date: when the menu email says the week after is charged. */
 export function nextCutoffDate(product: ProductWithOptions, weekOf: string): string {
   return cutoffDate(product, addDays(weekOf, 7));
 }
@@ -350,8 +350,8 @@ export function nextWeekFirstDay(weekOf: string): string {
 
 /**
  * Whether a week's pickup days may be `firstDay` and `lastDay` (docs/SPEC.md §7.2): the first after the week's
- * cutoff date, the last not before the first, and the last before the next week's ordinary first day, so two
- * weeks cannot overlap (issue 309). One fault, in that order.
+ * cutoff date, the last not before the first, and the last before the next week's ordinary first day, so a
+ * week cannot run into the next week's ordinary days (issue 309, DEC-067). One fault, in that order.
  */
 export function checkMove(
   product: ProductWithOptions,
