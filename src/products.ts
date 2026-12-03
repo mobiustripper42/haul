@@ -25,6 +25,10 @@ export type ProductWithOptions = {
   salesOpen?: Date | null;
   /** Issue 282: absent reads as null. */
   salesClose?: Date | null;
+  /** Issue 283: the first pickup day, in days from the week's Sunday; absent reads as 0. */
+  pickupFirstOffset?: number;
+  /** Issue 283: the last pickup day, in days from the week's Sunday; absent reads as 1. */
+  pickupLastOffset?: number;
   optionTypes: ProductOptionType[];
 };
 

@@ -119,7 +119,7 @@ const CLOSED_AT = new Date("2027-02-02T15:00:00.000Z");
 const close = (weekOf: string) => services.repo.closePickupWeek(product.id, weekOf, null, CLOSED_AT);
 
 /** The week's title with its ordinary days, as the page's language writes it. */
-const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(weekOf, changed), "en");
+const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(product, weekOf, changed), "en");
 
 /** The page's markup, and each Upcoming row's runs of text, in order. */
 const render = async (): Promise<{ html: string; rows: string[][] }> => {

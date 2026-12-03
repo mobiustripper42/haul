@@ -137,7 +137,7 @@ const formsOf = (html: string) =>
     };
   });
 
-const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(weekOf, null), "en");
+const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(product, weekOf, null), "en");
 /** `text` as sentencesOf reads it: every space collapsed, a non-breaking one (issue 272) included. */
 const spaced = (text: string): string => text.replace(/\s+/g, " ");
 

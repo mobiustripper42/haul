@@ -183,7 +183,7 @@ const render = async (query?: Query) => {
 const namesNoWeek = (text: string): boolean => [FEB_7, FEB_14].every((weekOf) => !text.includes(titleOf(weekOf)));
 
 /** The title of the week of `weekOf` as the page's language writes it, with its row's days. */
-const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(weekOf, changed), "en");
+const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(product, weekOf, changed), "en");
 
 /** The page's two columns, left first: each outermost div holding exactly one Card. */
 const columnsOf = (element: ReactElement): ReactElement[] => {
@@ -359,7 +359,7 @@ describe("AC3b (issue 136) — the next pickup", () => {
     signIn(member);
     const { runs, text } = await render();
     expect(text).toContain(titleOf(FEB_7, moved));
-    expect(runs).toContain(pickupWhereLine(t, pickupWeek(FEB_7, moved), "en"));
+    expect(runs).toContain(pickupWhereLine(t, pickupWeek(product, FEB_7, moved), "en"));
   });
 
   it("AC3b: on a closed week's own Monday pickup day the week is still seen as closed, and passed over to the week after", async () => {

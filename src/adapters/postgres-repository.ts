@@ -77,6 +77,8 @@ type ProductRow = {
   last_pickup_date: string | null;
   sales_open: Date | null;
   sales_close: Date | null;
+  pickup_first_offset: number;
+  pickup_last_offset: number;
 };
 
 type OptionRow = {
@@ -425,7 +427,8 @@ export class PostgresRepository implements Repository {
     const products = await this.db.query<ProductRow>(
       `select id, name, cap, to_char(first_pickup_date, 'YYYY-MM-DD') as first_pickup_date,
               cutoff_weekday, cutoff_time::text as cutoff_time, billing,
-              to_char(last_pickup_date, 'YYYY-MM-DD') as last_pickup_date, sales_open, sales_close
+              to_char(last_pickup_date, 'YYYY-MM-DD') as last_pickup_date, sales_open, sales_close,
+              pickup_first_offset, pickup_last_offset
          from products where ${where} order by name`,
       parameters,
     );
@@ -475,6 +478,8 @@ export class PostgresRepository implements Repository {
         lastPickupDate: row.last_pickup_date,
         salesOpen: row.sales_open,
         salesClose: row.sales_close,
+        pickupFirstOffset: row.pickup_first_offset,
+        pickupLastOffset: row.pickup_last_offset,
         optionTypes,
       };
     });
@@ -862,14 +867,18 @@ export class PostgresRepository implements Repository {
       weekly_cents: number;
       first_day: string | null;
       last_day: string | null;
+      pickup_first_offset: number;
+      pickup_last_offset: number;
       declined_week: string | null;
       needs_card: boolean;
     }>(
       `select s.id, s.status, s.cancelled_at, (s.status = 'active' and not s.comped and s.square_card_id is null) as needs_card, to_char(l.pickup_date, 'YYYY-MM-DD') as pickup_date, ${clevelandDay("l.paid_at")} as charged_date,
               s.first_charge_cents, s.weekly_cents,
               (select to_char(min(declined.pickup_date), 'YYYY-MM-DD') ${DECLINED_ROWS}) as declined_week,
-              to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day
+              to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day,
+              p.pickup_first_offset, p.pickup_last_offset
          from subscriptions s
+         join products p on p.id = s.product_id
          join ledger l on l.subscription_id = s.id
          left join pickup_weeks w on w.product_id = s.product_id and w.week_of = l.pickup_date
         where s.member_id = $1 and s.product_id = $2 and s.status = any($3::text[]) and l.paid_at is not null
@@ -879,7 +888,11 @@ export class PostgresRepository implements Repository {
     );
     const row = found.rows[0];
     if (!row) return null;
-    const week = pickupWeek(row.pickup_date, { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day });
+    const week = pickupWeek(
+      { pickupFirstOffset: row.pickup_first_offset, pickupLastOffset: row.pickup_last_offset },
+      row.pickup_date,
+      { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day },
+    );
     const newest = (await this.optionsOf([row.id])).get(row.id);
     return {
       confirmation: {
@@ -887,6 +900,7 @@ export class PostgresRepository implements Repository {
         pickupDate: row.pickup_date,
         firstDay: week.firstDay,
         lastDay: week.lastDay,
+        moved: week.moved,
         chargedDate: row.charged_date,
         firstChargeCents: row.first_charge_cents,
         weeklyCents: row.weekly_cents,
@@ -1334,15 +1348,19 @@ export class PostgresRepository implements Repository {
       closed: boolean;
       first_day: string | null;
       last_day: string | null;
+      pickup_first_offset: number;
+      pickup_last_offset: number;
       options: NamedPick[];
     }>(
       `select l.id as ledger_id, s.id as subscription_id, s.status, s.member_id, m.square_customer_id as customer_id,
               s.square_card_id as card_id, l.charge_sent_at, l.amount_cents, l.attempt, to_char(l.pickup_date, 'YYYY-MM-DD') as pickup_date,
               s.created_at, ${weekClosed("s.product_id", "l.pickup_date")} as closed,
               to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day,
+              p.pickup_first_offset, p.pickup_last_offset,
               ${namedPicksFor("s.id", "l.pickup_date")} as options
          from ledger l
          join subscriptions s on s.id = l.subscription_id
+         join products p on p.id = s.product_id
          join members m on m.id = s.member_id
          left join pickup_weeks w on w.product_id = s.product_id and w.week_of = l.pickup_date
         where ${where} and m.square_customer_id is not null
@@ -1364,7 +1382,11 @@ export class PostgresRepository implements Repository {
       pickupDate: row.pickup_date,
       createdAt: row.created_at,
       closed: row.closed,
-      lastPickupDay: pickupWeek(row.pickup_date, { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day }).lastDay,
+      lastPickupDay: pickupWeek(
+        { pickupFirstOffset: row.pickup_first_offset, pickupLastOffset: row.pickup_last_offset },
+        row.pickup_date,
+        { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day },
+      ).lastDay,
       options: row.options,
     }));
   }

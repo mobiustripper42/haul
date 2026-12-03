@@ -21,7 +21,7 @@ export function deliverSignupConfirmation(
 ): Promise<EmailReceipt> {
   const t = createTranslator(member.language);
   const weekly = formatUsdWhole(confirmation.weeklyCents);
-  const week = { weekOf: confirmation.pickupDate, firstDay: confirmation.firstDay, lastDay: confirmation.lastDay };
+  const week = { weekOf: confirmation.pickupDate, firstDay: confirmation.firstDay, lastDay: confirmation.lastDay, moved: confirmation.moved };
   const subject = t("email.signupConfirmation.subject");
   const heading =
     member.firstName === null ? t("supperClub.done.title") : t("email.signupConfirmation.heading", { firstName: member.firstName });

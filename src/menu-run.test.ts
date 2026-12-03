@@ -163,7 +163,7 @@ function inSequence(text: string, parts: readonly string[]): string[] {
 }
 
 const titleOf = (week: PickupWeek, language: Language = "en") => weekTitle(createTranslator(language), week, language);
-const ordinary = (weekOf: string) => pickupWeek(weekOf, null);
+const ordinary = (weekOf: string) => pickupWeek(product, weekOf, null);
 
 /**
  * The menu email `who` gets for `week`, a meal line for each of `meals` (each box's picks), in their language; with
@@ -464,7 +464,10 @@ describe("AC4 — when the menu email goes out, and only once", () => {
 });
 
 describe("AC5 — the menu email", () => {
-  const WEEK_DAYS = ordinary(WEEK);
+  let WEEK_DAYS: PickupWeek;
+  beforeEach(() => {
+    WEEK_DAYS = ordinary(WEEK);
+  });
 
   it("AC5: in English: the menu email for the week, each menu option's name and lines in position order, the meal, the week after's charge date, the Upcoming weeks link and the off link", async () => {
     await assign(WEEK);
@@ -485,7 +488,7 @@ describe("AC5 — the menu email", () => {
   });
 
   it("AC5: a moved week is named by its moved days, in the heading and the pickup line", async () => {
-    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17" };
+    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17", moved: true };
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: moved.firstDay, lastDay: moved.lastDay });
     await assign(WEEK);
     const ada = await withRow("paid");
@@ -748,5 +751,23 @@ describe("AC9 (issue 231) — the reminders' day counts are settings rows", () =
 describe("Issue 186, AC2 — MenuRunDeps", () => {
   it("AC2 (issue 186): MenuRunDeps has no menuUrl field, so a caller passing one fails typecheck", () => {
     expectTypeOf<MenuRunDeps>().not.toHaveProperty("menuUrl");
+  });
+});
+
+// Issue 283, AC8: the Supper Club picked up on Tuesday only, from Tuesday, January 5. Its first week is the week of
+// Sunday, January 3, before its first pickup date, and that week is closed.
+describe("AC8 (issue 283) — the run reads a product's weeks from its first week", () => {
+  beforeEach(async () => {
+    repo = new InMemoryRepository();
+    product = repo.addProduct({ name: "Supper Club", cap: 50, firstPickupDate: "2027-01-05", cutoffWeekday: 1, cutoffTime: "24:00:00", pickupFirstOffset: 2, pickupLastOffset: 2, optionTypes: [] });
+    await repo.closePickupWeek(product.id, FIRST, null, new Date("2026-12-15T15:00:00.000Z"));
+  });
+
+  it("AC8: the closed first week is never the current one: long before, the current week is January 10", async () => {
+    expect((await currentWeekMenu(repo, product, new Date("2026-12-20T17:00:00.000Z")))?.week.weekOf).toBe("2027-01-10");
+  });
+
+  it("AC8: the closed first week gets no missing-menu reminder: on Saturday January 2, only January 10 counts", async () => {
+    expect((await run(at("2027-01-02T17:00:00.000Z"))).reminder.weeks).toEqual(["2027-01-10"]);
   });
 });

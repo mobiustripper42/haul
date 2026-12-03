@@ -1,5 +1,5 @@
 // The weeks screen and its actions read the calendar the same way, so they cannot disagree about which weeks exist.
-import { upcomingWeeks, type AdminWeek, type ChangedWeek } from "@core/pickup-week.js";
+import { firstWeek, upcomingWeeks, type AdminWeek, type ChangedWeek } from "@core/pickup-week.js";
 import { requireSupperClub, type ProductWithOptions } from "@core/products.js";
 import type { Repository } from "@core/ports/repository.js";
 
@@ -16,8 +16,8 @@ export type Calendar = {
 /** The Supper Club's upcoming weeks at `now`, with the rows that make them differ from ordinary weeks. */
 export async function loadCalendar(repo: Repository, now: Date): Promise<Calendar> {
   const product = await requireSupperClub(repo);
-  const changed = await repo.listChangedWeeks(product.id, product.firstPickupDate);
+  const changed = await repo.listChangedWeeks(product.id, firstWeek(product));
   const weeks = upcomingWeeks(product, now, changed);
-  const menus = await repo.listWeekMenus(product.id, weeks[0]?.weekOf ?? product.firstPickupDate);
+  const menus = await repo.listWeekMenus(product.id, weeks[0]?.weekOf ?? firstWeek(product));
   return { product, weeks, changed, menus };
 }

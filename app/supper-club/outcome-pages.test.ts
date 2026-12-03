@@ -252,7 +252,7 @@ describe("AC13 — the confirmation", () => {
     const texts = doneTexts((await render()).element);
     const first = texts.findIndex((text) => text.includes(formatPickupDate("2027-01-02", "en")));
     expect(first).toBeGreaterThan(-1);
-    expect(texts[first + 1]).toBe(pickupWhereLine(t, week, "en"));
+    expect(texts[first + 1]).toBe(pickupWhereLine(t, { ...week, moved: true }, "en"));
   });
 });
 

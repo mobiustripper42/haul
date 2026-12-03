@@ -179,5 +179,27 @@ export function runProductContract(
         expect(await repo.listProducts()).toEqual([]);
       });
     });
+
+    // Issue 283: a product's pickup days, day counts from its week's Sunday, read through both reads. A product stored
+    // without them reads 0 and 1, the Sunday and the Monday after.
+    describe("AC5 (issue 283) — the product's pickup days", () => {
+      const daysOf = (product: ProductWithOptions | null | undefined) => ({
+        pickupFirstOffset: product?.pickupFirstOffset,
+        pickupLastOffset: product?.pickupLastOffset,
+      });
+      const THURSDAY: ProductInput = { ...BOX, name: "Thursday", pickupFirstOffset: -3, pickupLastOffset: -3 };
+
+      it("AC5: a product stored with -3 and -3 carries them through findProductByName and listProducts", async () => {
+        await addProduct(THURSDAY);
+        expect(daysOf(await repo.findProductByName("Thursday"))).toEqual({ pickupFirstOffset: -3, pickupLastOffset: -3 });
+        expect(daysOf((await repo.listProducts()).find((product) => product.name === "Thursday"))).toEqual({ pickupFirstOffset: -3, pickupLastOffset: -3 });
+      });
+
+      it("AC5: a product stored without them reads 0 and 1 through findProductByName and listProducts", async () => {
+        await addProduct(BOX);
+        expect(daysOf(await repo.findProductByName("Box"))).toEqual({ pickupFirstOffset: 0, pickupLastOffset: 1 });
+        expect(daysOf((await repo.listProducts()).find((product) => product.name === "Box"))).toEqual({ pickupFirstOffset: 0, pickupLastOffset: 1 });
+      });
+    });
   });
 }

@@ -11,7 +11,7 @@ import type { SignupConfirmation } from "@core/ports/repository.js";
 export function SignupBox({ t, language, confirmation }: { t: Translator; language: Language; confirmation: SignupConfirmation }) {
   const first = formatUsdWhole(confirmation.firstChargeCents);
   const weekly = formatUsdWhole(confirmation.weeklyCents);
-  const week = { weekOf: confirmation.pickupDate, firstDay: confirmation.firstDay, lastDay: confirmation.lastDay };
+  const week = { weekOf: confirmation.pickupDate, firstDay: confirmation.firstDay, lastDay: confirmation.lastDay, moved: confirmation.moved };
   const label = "text-label text-teal-muted";
   return (
     <>

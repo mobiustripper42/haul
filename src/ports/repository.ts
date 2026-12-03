@@ -106,13 +106,15 @@ export type PendingSignupInput = {
 
 /**
  * `chargedDate` is the day the first charge was paid, `YYYY-MM-DD` in America/New_York. `pickupDate` is the week's
- * Sunday key; `firstDay` and `lastDay` are its days as `pickup_weeks` holds them now.
+ * Sunday key; `firstDay` and `lastDay` are its days as `pickup_weeks` holds them now, or its product's ordinary days;
+ * `moved` is whether they differ from the product's ordinary ones (issue 283).
  */
 export type SignupConfirmation = {
   subscriptionId: string;
   pickupDate: string;
   firstDay: string;
   lastDay: string;
+  moved: boolean;
   chargedDate: string;
   firstChargeCents: number;
   weeklyCents: number;

@@ -1,6 +1,6 @@
 // The weekly lists' three routes and the screen read the week the same way, so they cannot disagree about which week
 // is shown (issue 142).
-import { defaultListedWeek, listableWeeks, type AdminWeek } from "@core/pickup-week.js";
+import { defaultListedWeek, firstWeek, listableWeeks, type AdminWeek } from "@core/pickup-week.js";
 import type { Repository } from "@core/ports/repository.js";
 import { requireSupperClub, type ProductWithOptions } from "@core/products.js";
 
@@ -14,7 +14,7 @@ export async function loadWeekLists(
   week: string | undefined,
 ): Promise<{ product: ProductWithOptions; weeks: AdminWeek[]; week: AdminWeek; cutoffPassed: boolean }> {
   const product = await requireSupperClub(repo);
-  const changed = await repo.listChangedWeeks(product.id, product.firstPickupDate);
+  const changed = await repo.listChangedWeeks(product.id, firstWeek(product));
   const weeks = listableWeeks(product, now, changed);
   // When every week from the current one on is closed, the default is the first listed week, a past one with nothing to
   // pack: the admin picks another from the dropdown.
