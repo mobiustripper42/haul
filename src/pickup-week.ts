@@ -343,10 +343,15 @@ export function nextCutoffDate(product: ProductWithOptions, weekOf: string): str
   return cutoffDate(product, addDays(weekOf, 7));
 }
 
+/** The next week's ordinary first day: a move's last day must come before it (issue 309, DEC-067). */
+export function nextWeekFirstDay(weekOf: string): string {
+  return pickupWeek(addDays(weekOf, 7), null).firstDay;
+}
+
 /**
  * Whether a week's pickup days may be `firstDay` and `lastDay` (docs/SPEC.md §7.2): the first after the week's
- * cutoff date, the last not before the first, and the last no later than the next week's cutoff date, so two
- * weeks cannot overlap. One fault, in that order.
+ * cutoff date, the last not before the first, and the last before the next week's ordinary first day, so two
+ * weeks cannot overlap (issue 309). One fault, in that order.
  */
 export function checkMove(
   product: ProductWithOptions,
@@ -356,7 +361,7 @@ export function checkMove(
 ): "ok" | "beforeCutoff" | "order" | "overlapsNext" {
   if (firstDay <= cutoffDate(product, weekOf)) return "beforeCutoff";
   if (lastDay < firstDay) return "order";
-  if (lastDay > nextCutoffDate(product, weekOf)) return "overlapsNext";
+  if (lastDay >= nextWeekFirstDay(weekOf)) return "overlapsNext";
   return "ok";
 }
 

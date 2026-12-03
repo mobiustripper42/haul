@@ -284,6 +284,22 @@ describe("AC9–AC11 — moveWeek", () => {
   });
 });
 
+// Issue 309: a move whose last day runs past the next week's cutoff. Where the bound falls is checkMove's
+// (src/pickup-week-calendar.test.ts); here one move it takes and one it refuses. February 14's next week starts on
+// Sunday, February 21; its cutoff is the end of Monday, February 15.
+describe("AC4 (issue 309) — moveWeek, a late move", () => {
+  it("AC4 (issue 309): Tuesday and Wednesday after the week's Sunday are saved: back to the weeks, the row holds those days", async () => {
+    await expect(redirectOf(moveWeek(form({ week: OPEN, firstDay: "2027-02-16", lastDay: "2027-02-17" })))).resolves.toBe(WEEKS_PATH);
+    expect(await rowOf(OPEN)).toEqual(changed(OPEN, { firstDay: "2027-02-16", lastDay: "2027-02-17" }));
+  });
+
+  it("AC4 (issue 309): a last day on the next week's Sunday is refused: back with overlapsNext and the dates entered, nothing written", async () => {
+    const url = await redirectOf(moveWeek(form({ week: OPEN, firstDay: "2027-02-16", lastDay: "2027-02-21" })));
+    expect(landing(url)).toEqual({ path: WEEKS_PATH, query: { move: OPEN, error: "overlapsNext", first: "2027-02-16", last: "2027-02-21" } });
+    expect(await rowOf(OPEN)).toBeNull();
+  });
+});
+
 // Issue 140: a week's menu. What the repository stores is the menu contract's (src/adapters/menu-contract.ts); these
 // hold which weeks the action lets take a menu, what it writes, as whom, and where the admin lands.
 describe("AC9–AC11, AC13, AC14 (issue 140) — assignMenu", () => {

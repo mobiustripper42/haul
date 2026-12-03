@@ -222,7 +222,6 @@ export const es = {
   "admin.weeks.saveDays": "Guardar días",
   "admin.weeks.errorBeforeCutoff": "Elige un día después del {cutoff}. La recogida no puede ser en la fecha límite ni antes.",
   "admin.weeks.errorOrder": "El último día no puede ser anterior al primero.",
-  "admin.weeks.errorOverlapsNext": "El {day} choca con la fecha límite de la semana siguiente, el final del {cutoff}. Elige un día igual o anterior.",
   "admin.weeks.menuLine": "Menú: {name}",
   "admin.weeks.noMenuYet": "Aún no hay menú",
   "admin.weeks.assignMenu": "Asignar menú",

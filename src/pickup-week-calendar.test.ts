@@ -3,7 +3,7 @@
 // src/pickup-week.test.ts; these hold the functions the screen, the actions and signup share.
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "./i18n.js";
-import { checkMove, cutoffDate, cutoffInstant, isMoved, pickupWeek, upcomingWeeks, weekTitle, type ChangedWeek } from "./pickup-week.js";
+import { checkMove, cutoffDate, cutoffInstant, isMoved, nextWeekFirstDay, pickupWeek, upcomingWeeks, weekTitle, type ChangedWeek } from "./pickup-week.js";
 import type { ProductWithOptions } from "./products.js";
 
 const product = (over: Partial<ProductWithOptions> = {}): ProductWithOptions => ({
@@ -202,7 +202,8 @@ describe("AC2, AC6–AC9 — what upcomingWeeks says of a changed week", () => {
   });
 });
 
-// The week of January 24: its cutoff is dated Monday, January 18; the next week's, Monday, January 25.
+// The week of January 24: its cutoff is dated Monday, January 18; the next week's ordinary first day is Sunday,
+// January 31 (issue 309).
 describe("AC9 — checkMove", () => {
   it.each([
     ["Saturday and Sunday", "2027-01-23", "2027-01-24"],
@@ -223,22 +224,45 @@ describe("AC9 — checkMove", () => {
     expect(checkMove(product(), "2027-01-24", "2027-01-24", "2027-01-23")).toBe("order");
   });
 
-  it('AC9: a last day after the next week\'s cutoff date is "overlapsNext"', () => {
-    expect(checkMove(product(), "2027-01-24", "2027-01-24", "2027-01-26")).toBe("overlapsNext");
+  it('AC9: a last day on the next week\'s ordinary first day is "overlapsNext"', () => {
+    expect(checkMove(product(), "2027-01-24", "2027-01-24", "2027-01-31")).toBe("overlapsNext");
   });
 
   it.each([
     ["beforeCutoff before order", "2027-01-18", "2027-01-17", "beforeCutoff"],
-    ["beforeCutoff before overlapsNext", "2027-01-18", "2027-01-26", "beforeCutoff"],
-    ["order before overlapsNext", "2027-01-27", "2027-01-26", "order"],
+    ["beforeCutoff before overlapsNext", "2027-01-18", "2027-01-31", "beforeCutoff"],
+    ["order before overlapsNext", "2027-02-02", "2027-02-01", "order"],
   ])("AC9: with two faults it reports one, %s", (_what, firstDay, lastDay, fault) => {
     expect(checkMove(product(), "2027-01-24", firstDay, lastDay)).toBe(fault);
   });
 
-  it("AC9: both bounds are the product's cutoff weekday: a Friday cutoff dates them Friday, January 22 and Friday, January 29", () => {
+  it("AC9: the first bound is the product's cutoff weekday: a Friday cutoff dates it Friday, January 22", () => {
     const friday = product(FRIDAY_EVENING);
     expect(checkMove(friday, "2027-01-24", "2027-01-22", "2027-01-23")).toBe("beforeCutoff");
     expect(checkMove(friday, "2027-01-24", "2027-01-23", "2027-01-29")).toBe("ok");
-    expect(checkMove(friday, "2027-01-24", "2027-01-23", "2027-01-30")).toBe("overlapsNext");
+    expect(checkMove(friday, "2027-01-24", "2027-01-23", "2027-01-31")).toBe("overlapsNext");
+  });
+});
+
+// Issue 309: a moved week's last day may run up to the day before the next week's ordinary first day, whatever the
+// cutoff. The fault order, the first-day rule and the last day of January 31 are the AC9 block's above.
+describe("AC1, AC2 (issue 309) — a move's last day runs up to the next week's first day", () => {
+  it.each([
+    ["Tuesday and Wednesday after the week's Sunday", "2027-01-26", "2027-01-27"],
+    ["a last day on the Saturday before the next week's Sunday", "2027-01-24", "2027-01-30"],
+  ])('AC1 (issue 309): %s is "ok"', (_what, firstDay, lastDay) => {
+    expect(checkMove(product(), "2027-01-24", firstDay, lastDay)).toBe("ok");
+  });
+
+  it('AC1 (issue 309): the limit does not follow the cutoff: with a Friday cutoff, Saturday the 23rd to Saturday the 30th is "ok"', () => {
+    expect(checkMove(product(FRIDAY_EVENING), "2027-01-24", "2027-01-23", "2027-01-30")).toBe("ok");
+  });
+
+  it('AC2 (issue 309): a last day past the next week\'s ordinary first day, Monday, February 1, is "overlapsNext"', () => {
+    expect(checkMove(product(), "2027-01-24", "2027-01-24", "2027-02-01")).toBe("overlapsNext");
+  });
+
+  it("AC2 (issue 309): the next week's ordinary first day after the week of January 24 is Sunday, January 31", () => {
+    expect(nextWeekFirstDay("2027-01-24")).toBe("2027-01-31");
   });
 });

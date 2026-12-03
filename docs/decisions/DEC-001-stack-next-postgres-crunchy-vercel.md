@@ -3,7 +3,7 @@ schema: 1
 id: DEC-001
 title: "Stack: Next.js and Postgres; the hosts are chosen when their accounts exist"
 topic: "Stack & hosting"
-status: "draft"
+status: "active"
 date: "2026-10-25"
 ruling: "Haul is a Next.js App Router app with a framework-free domain core, backed by Postgres, local in dev. The app host and the production Postgres host are undecided: Vercel and Crunchy Bridge are candidates, settled in task 1.8."
 claims:

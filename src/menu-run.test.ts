@@ -167,9 +167,10 @@ const ordinary = (weekOf: string) => pickupWeek(weekOf, null);
 
 /**
  * The menu email `who` gets for `week`, a meal line for each of `meals` (each box's picks), in their language; with
- * `note`, the week's note block above the heading (issue 231), and with none, no block.
+ * `note`, the week's note block above the heading (issue 231), and with none, no block; `charged` is the date its charge
+ * line carries, January 17's week after's cutoff date unless given (issue 309).
  */
-function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: string | null = null): EmailMessage {
+function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: string | null = null, charged: string = CHARGED): EmailMessage {
   const t = createTranslator(who.language);
   return {
     to: who.email,
@@ -181,7 +182,7 @@ function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: stri
         menus: AUTUMN_MENUS,
         meals: meals.map((picks) => t("email.menu.meal", { picks })).join("\n"),
         pickupLine: t("menu.pickup", { pickup: pickupWhereLine(t, week, who.language) }),
-        date: formatPickupDate(CHARGED, who.language),
+        date: formatPickupDate(charged, who.language),
         link: ACCOUNT_WEEKS_URL,
         offLink: menuEmailOffLink(SITE_URL, who.id, SECRET),
         note: noteBlock(note === null ? null : t("email.menu.note", { note }), "above"),
@@ -369,14 +370,6 @@ describe("AC3 — who gets the menu email", () => {
     expect(await repo.switchPicks(ada.subscriptionId, picks(1, 1), NEXT, 8000)).toBe("switched");
     await run();
     expect(sentTo(ada.member)).toEqual([menuEmailFor(ada.member, ordinary(WEEK), ["2 people · Standard"])]);
-  });
-
-  it("AC3: the week is the current one, not merely the next to cut off: with January 17 closed the run's week is January 24, before its own email day", async () => {
-    await assign(NEXT);
-    await withRow("paid", { week: NEXT });
-    await repo.closePickupWeek(product.id, WEEK, null, new Date("2027-01-12T15:00:00.000Z"));
-    expect((await run()).menuEmail).toEqual({ weekOf: NEXT, sent: 0 });
-    expect(email.sent).toEqual([]);
   });
 
   it("AC3: with no current week at all, the report's week is null", async () => {
@@ -740,6 +733,86 @@ describe("AC9 (issue 231) — the reminders' day counts are settings rows", () =
 
   it("AC9 (issue 231): MISSING_MENU_DAYS is gone from the menu run's exports", () => {
     expect(Object.keys(menuRunModule)).not.toContain("MISSING_MENU_DAYS");
+  });
+});
+
+// Issue 309 (DEC-066): the menu email goes to the week whose cutoff last passed, while it is listed, open and its pickup
+// is not over; the public page keeps currentWeekMenu's week. With no week moved, every firing is AC3 to AC5's above.
+describe("AC6–AC8, AC10 (issue 309) — the menu email's week is the one just charged", () => {
+  /** Thursday January 21, 15:00 in Cleveland: January 24's email day. Its cutoff, the end of the 18th, has passed; January 31's has not. */
+  const JAN_21 = new Date("2027-01-21T20:00:00.000Z");
+  /** When January 17's menu went out: its own email day. */
+  const WEEK_SENT_AT = RUN_AT;
+  /** The charge line's date in January 24's menu email: January 31's cutoff date. */
+  const NEXT_CHARGED = "2027-01-25";
+
+  const move = (weekOf: string, firstDay: string, lastDay: string) => repo.savePickupWeek(product.id, { weekOf, closedAt: null, note: null, firstDay, lastDay });
+
+  /**
+   * AC6's state: January 17 moved to Thursday the 21st and Friday the 22nd, its winter menu stamped sent; January 24
+   * holding the autumn menu, not yet sent; a member with a paid row for January 24.
+   */
+  async function lateMove(): Promise<{ who: Subscriber; winter: Menu }> {
+    const winter = await repo.createMenu({ name: "Winter roots", texts: { [optionId(1, 0)]: "Beef stew", [optionId(1, 1)]: "Mushroom stew" } });
+    await move(WEEK, "2027-01-21", "2027-01-22");
+    await assign(WEEK, winter);
+    await repo.markWeekMenuSent(product.id, WEEK, WEEK_SENT_AT);
+    await assign(NEXT);
+    return { who: await withRow("paid", { week: NEXT }), winter };
+  }
+
+  it("AC6 (issue 309): with January 17 still being picked up, January 24's menu email goes out on its day: one email, January 24 stamped, January 17's stamp unchanged", async () => {
+    const { who, winter } = await lateMove();
+
+    const report = await run({ now: JAN_21 });
+
+    expect(sentTo(who.member)).toEqual([menuEmailFor(who.member, ordinary(NEXT), ["2 people · Standard"], null, NEXT_CHARGED)]);
+    expect(report.menuEmail).toEqual({ weekOf: NEXT, sent: 1 });
+    expect(await repo.findWeekMenu(product.id, NEXT)).toEqual({ menu: autumn, sentAt: JAN_21 });
+    expect(await repo.findWeekMenu(product.id, WEEK)).toEqual({ menu: winter, sentAt: WEEK_SENT_AT });
+  });
+
+  it("AC7 (issue 309): a week whose moved pickup is already over gets no menu email: nothing sent, nothing stamped, the week null", async () => {
+    await move(NEXT, "2027-01-19", "2027-01-20");
+    await assign(NEXT);
+    await withRow("paid", { week: NEXT });
+
+    expect((await run({ now: JAN_21 })).menuEmail).toEqual({ weekOf: null, sent: 0 });
+    expect(email.sent).toEqual([]);
+    expect((await repo.findWeekMenu(product.id, NEXT))?.sentAt).toBeNull();
+  });
+
+  it("AC7 (issue 309): the same while January 17, moved to the 21st and 22nd, keeps January 24 among the listed weeks", async () => {
+    await move(WEEK, "2027-01-21", "2027-01-22");
+    await move(NEXT, "2027-01-19", "2027-01-20");
+    await assign(NEXT);
+    await withRow("paid", { week: NEXT });
+
+    expect((await run({ now: JAN_21 })).menuEmail).toEqual({ weekOf: null, sent: 0 });
+    expect(email.sent).toEqual([]);
+    expect((await repo.findWeekMenu(product.id, NEXT))?.sentAt).toBeNull();
+  });
+
+  it("AC8 (issue 309): a closed week gets no menu email, and the run does not reach ahead: with January 17 closed, January 24 is neither emailed nor stamped, and the week is null", async () => {
+    await assign(NEXT);
+    await withRow("paid", { week: NEXT });
+    await repo.closePickupWeek(product.id, WEEK, null, new Date("2027-01-12T15:00:00.000Z"));
+
+    expect((await run()).menuEmail).toEqual({ weekOf: null, sent: 0 });
+    expect(email.sent).toEqual([]);
+    expect((await repo.findWeekMenu(product.id, NEXT))?.sentAt).toBeNull();
+  });
+
+  it("AC8 (issue 309): before the product's first cutoff has passed, the report's week is null", async () => {
+    expect((await run(at("2026-12-20T17:00:00.000Z"))).menuEmail.weekOf).toBeNull();
+  });
+
+  it("AC10 (issue 309): the public page still shows the week being picked up: January 17 with its moved days on the 21st, January 24 on the 23rd", async () => {
+    await lateMove();
+    await repo.markWeekMenuSent(product.id, NEXT, JAN_21);
+
+    expect((await currentWeekMenu(repo, product, JAN_21))?.week).toMatchObject({ weekOf: WEEK, firstDay: "2027-01-21", lastDay: "2027-01-22" });
+    expect((await currentWeekMenu(repo, product, new Date("2027-01-23T17:00:00.000Z")))?.week.weekOf).toBe(NEXT);
   });
 });
 
