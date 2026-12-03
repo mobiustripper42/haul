@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admin: products, Past open</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&amp;family=Oswald:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#f7f7f7}
+a{color:#003f4c}a:hover{color:#487878}
+.bar{display:flex}.burger{display:none}.wide{display:flex}.show{display:flex}
+.cols{display:flex;flex-direction:row;align-items:flex-start}
+.btnrow{display:flex;flex-direction:row}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tbl{display:block}.rows{display:none}.card{padding:20px}
+@media (max-width:1023px){.bar{display:none}.burger{display:flex}.wide{display:none}.cols{flex-direction:column;align-items:stretch}.card{padding:16px}}
+@media (max-width:719px){.tbl{display:none}.rows{display:flex}}
+@media (max-width:639px){.btnrow{flex-direction:column}.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+</helmet>
+<div style="width: 1280px; min-height: 690px; background: #f7f7f7; font-family: 'Montserrat', system-ui, sans-serif;">
+<dc-import name="AdminProducts" past="open" hint-size="1280px,690px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 690}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
