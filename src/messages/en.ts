@@ -165,6 +165,7 @@ export const en = {
 
 ## Moving pickup days
 - On Weeks, Move days changes a week's pickup days. The cutoff stays where it was. Put back returns the usual days.
+- The last day has to come before the next week's pickup starts. While a moved week is still being picked up, Weekly lists opens on it, so pick the next week to see its counts.
 
 ## Members
 - Members lists everyone who has subscribed. Search by name, email or phone, and download the list as a spreadsheet.
@@ -296,7 +297,7 @@ export const en = {
   "admin.weeks.saveDays": "Save days",
   "admin.weeks.errorBeforeCutoff": "Pick a day after {cutoff}. Pickup can't be on or before the cutoff date.",
   "admin.weeks.errorOrder": "The last day can't be before the first day.",
-  "admin.weeks.errorOverlapsNext": "{day} runs into the next week's cutoff, the end of {cutoff}. Pick a day on or before it.",
+  "admin.weeks.errorOverlapsNext": "Pick a day before {next}. Pickup can't run into the next week's.",
   "admin.weeks.menuLine": "Menu: {name}",
   "admin.weeks.noMenuYet": "No menu yet",
   "admin.weeks.assignMenu": "Assign menu",

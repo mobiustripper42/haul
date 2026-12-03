@@ -72,6 +72,8 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-054 — A member sees a week's menu once the farm assigns it, marked Proposed
 - DEC-061 — The Square member and order import is not built
 - DEC-062 — The CSA is two phases, split where shares go on sale
+- DEC-066 — The menu email goes to the week whose cutoff last passed
+- DEC-067 — A moved week ends before the next week's ordinary first day
 
 ### Interface
 - DEC-008 — Every screen has a desktop and a mobile design, both first class

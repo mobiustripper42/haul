@@ -3,7 +3,7 @@ schema: 1
 id: DEC-036
 title: "The weekly menu is published by the daily run"
 topic: "Product rules"
-status: "active"
+status: "superseded"
 date: "2026-11-14"
 ruling: "A daily run emails the current week's menu on the configured weekday and stamps the week sent, which is when the public page shows it; the off link is the member id signed under the session secret, with no expiry."
 claims:
@@ -19,6 +19,7 @@ claims:
     target: "members.menu_emails"
   - kind: "env"
     target: "MENU_EMAIL_WEEKDAY"
+superseded_by: DEC-066
 revisit_if: "The farm wants the menu on the page before it is emailed, a changed menu re-sent, or the off link to expire"
 ---
 
