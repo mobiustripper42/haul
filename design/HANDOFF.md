@@ -9,7 +9,7 @@ Visual specs from the claude.ai Design canvas "OCF Member Portal Screens". They 
 - The app is multilingual (all strings in translation files). The mockups show an English/Español switch as an example only; no language beyond English is promised.
 
 ## screens/approved/
-One folder per canvas, because each canvas has its own `Main.dc.html`: `phase-1/` holds the canvas "OCF Member Portal Screens" (sign in, Eric 2026-10-27; every Phase 1 screen, Eric 2026-11-03) and `phase-2/` the canvas "OCF Member Portal Screens · Phase 2" (every Phase 2 screen, Eric 2026-11-03). One source file per screen; the other files only mount it at desktop (1280) or mobile (390) width with props that pick a state. File names are the canvas's, so a repo file and a canvas artboard match by name.
+One folder per canvas, because each canvas has its own `Main.dc.html`: `phase-1/` holds the canvas "OCF Member Portal Screens" (sign in, Eric 2026-10-27; every Phase 1 screen, Eric 2026-11-03), `phase-2/` the canvas "OCF Member Portal Screens · Phase 2" (every Phase 2 screen, Eric 2026-11-03) and `phase-3/` the canvas "OCF Member Portal Screens · Phase 3" (every Phase 3 screen, Eric 2026-12-03). One source file per screen; the other files only mount it at desktop (1280) or mobile (390) width with props that pick a state. File names are the canvas's, so a repo file and a canvas artboard match by name.
 
 **Words.** The spec gives almost no screen wording, so most strings are proposed, marked as such on each row's orange sticky on the canvas and repeated below. Strings the app already has in `src/messages/` are used as they are: "Email me a code", "6-digit code", "Send a new code", "Use a different email". Where a frame and `docs/SPEC.md` disagree, the spec is right.
 
@@ -140,8 +140,87 @@ Every Phase 2 screen with a face: the member's account pages, the public menu pa
 
 **Not in `components/ui/`** beyond the Phase 1 list: the header nav and its mobile menu panel, the row list with a badge and a button, the status badge in four kinds, a success notice and a neutral notice (Notice has danger icons only, issue #45), a confirm card with a coloured edge, a textarea, a data table, a print layout.
 
+## screens/approved/phase-3/ (Eric, 2026-12-03)
+Every Phase 3 screen with a face: the CSA sales page and its buy flow, the purchase email, the account pages for a member with a share, the admin's product list and a season's members, and the landing page. No screen for 3.12 (laid out like the terms pages, `phase-1/Legal.dc.html`), 3.13 or 3.15. Sample dates are January 2027; the sample member is Maria Lopez, a Full share, $795, bought January 4, and where she holds both products, Portioned for 2 · Standard at $42.
+
+**Drawn from the app, not from the earlier frames.** These frames copy the chrome as built on `feature/csa-build`: the one-bar header of DEC-047 and DEC-056 with a drawer below 1024px, no language switch, the footer, `Shell` widths, the `card`, `btn-*`, `notice`, `badge` and `list-row` looks from `app/globals.css`. Where a Phase 1 or Phase 2 frame and the app differ, these follow the app. Each source carries a `menu` prop (closed | open) for the drawer.
+
+**Sample values are the seed's** (`db/seeds/summer-2027.ts`): Full share $795, Half share $395, cap 300, Tuesdays, June 1 to October 26, 2027. See Open, 1.
+
+**Words.** Every string is proposed, on each row's orange sticky on the canvas and below. Strings the app already has in `src/messages/en.ts` are used as they are (the decline notice, "Create an account", "Sign in", "Go to your account", "Back to ohiocityfarm.com", the details form, the Supper Club card). Where a frame and `docs/SPEC.md` disagree, the spec is right.
+
+**Decisions (Eric, 2026-12-03).**
+- Inside a product, the admin header shows the product's name in a band under the bar, at every width, as the menu item it already was (the `btn-menu` look with a back arrow, unstyled). Chosen over the name beside the farm's name and the name first in the bar.
+- A member holding both products sees one Upcoming weeks list by date, the products mixed, each row naming its product with the product's name semibold. The pickup date stays on top, bold.
+- History is everything, newest first, like an audit. A share's one payment shows from the day it is paid.
+
+### CSA sales page (3.4)
+- `Main.dc.html` is the one source. Props: `pane` (buy | soldout | notopen | closed | already | done), `account` (out | in), `payError` (none | declined | soldout). Mounts for this task: `CsaMobile`, `CsaSoldOut`, `CsaMobileSoldOut`.
+- The Supper Club page's two columns (`app/supper-club/join-page.tsx`): information left, the buy card right; on a phone the card follows the information.
+- **Left:** eyebrow "SUMMER CSA · JUNE TO OCTOBER 2027", title "A weekly share of the farm's harvest", a photo, the intro, the Re:Source line (muted), the card "In a share" (four bullets and a hint), the panel "THE TWO SIZES" (a photo and two bullets), the pickup line with [PICKUP HOURS], the donated-share line (muted, `docs/SPEC.md` §6.2).
+- **Photos** are grey placeholders labelled "[PHOTO: …]", 16:9 and 3:2, 8px radius. The app has no image component yet; this task adds the first.
+- **Right card "Buy a summer share":** "1. Share size?" (the option picker: "Full share / $795 for the season", "Half share / $395 for the season"), the hint "One payment covers the whole season, June 1 to October 26.", then "2. Your account". Signed out: "Sign in or create an account to buy.", then "Create an account" (primary) and "Sign in" (secondary), side by side, stacked below 640px.
+- **Sold out** (`pane=soldout`) replaces the buy card, as `sold-out-card.tsx` does: "Summer shares are sold out", "All the shares for this season are taken.", "Questions? Email the farm at [SENDER ADDRESS].", "Back to ohiocityfarm.com". Shares do not reopen during a season, so there is no "check back" line.
+- The facts in the left column were read from ohiocityfarm.com/csa on 2026-12-03 and reworded. Copy and photos wait on Lenny (question 5 of the Phase 3 handoff).
+
+### Buy a share (3.5)
+- Same source. Mounts: `CsaSignedIn`, `CsaMobileSignedIn`, `CsaMobileDeclined`, `CsaMobileSoldOutPaying`, `CsaAlready`, `CsaMobileAlready`, `CsaNotOpen`, `CsaMobileClosed`, `CsaDone`, `CsaMobileDone`.
+- **Signed in** (`account=in`): "Signed in as Maria Lopez, name@example.com.", then "3. Payment" in the same card: "Card" (Square's entry, drawn as a 40px field), "Secure card entry by Square. Your card is charged once, today.", the price panel with one row ("Today, for the whole season", $795) and the note "First pickup: Tuesday, June 1. Nothing more is charged after today.", the one-time consent ("I agree to pay $795 today for a Full share, and to the Terms and Privacy Policy. A share can't be cancelled or refunded."), "Buy and pay $795", "Limited supply of shares. No sales tax."
+- **Declined:** the app's decline notice above the pay button. **Sold out while paying** (`pane=soldout`, `payError=soldout`): the notice "Summer shares sold out before your payment went through. Nothing was charged." on the sold-out card.
+- **Not on sale yet** (`pane=notopen`) and **sales closed** (`pane=closed`) replace the buy card like sold out: "Summer shares are not on sale yet" / "Sales open [SALES OPEN DATE]. Come back then to choose a size and buy."; "Summer share sales have closed" / "Sales for this season closed [SALES CLOSE DATE]." The dates are the product row's `sales_open` and `sales_close`.
+- **Already** (`pane=already`): "You already have a summer share", "Nothing was charged.", "Go to your account".
+- **Done** (`pane=done`): the done mark, "You have a summer share", the thank-you line, "Your share" (SHARE SIZE, PAID TODAY; "First pickup: Tuesday, June 1" and the pickup line), "What happens next" (three steps), "Go to your account", "Back to ohiocityfarm.com". Drawn as one card at both widths; follow `.pane-done` as built where it differs.
+- Already and done hide the information column below 1024px, as built. A member who holds a share is signed in, so those two states show the member header.
+- Create account and sign in use the Phase 1 panes and pages unchanged. No frames here.
+- The signed-in header on this page shows the proposed links for a member with nothing yet: Supper Club, CSA shares, This week's menu, Your account, Upcoming weeks, History. Task 3.15's matrix settles them.
+
+### Purchase confirmation email (3.6)
+- `EmailShare.dc.html`, one frame. Laid out like `phase-1/ConfirmEmail.dc.html`, doubling as the receipt. Subject "Receipt: your Summer CSA 2027 share". The box: share, the charge and its date, "the whole season", first pickup. Then "Pickup", "Good to know", "Your account", "Go to your account", "Questions? Reply to this email." Footer: why they got it, Terms, Privacy. Sender and pickup hours are placeholders.
+
+### Your share on Your account (3.7)
+- `Account.dc.html`; prop `holds` (share | both | none). Mounts for this task: `AccountShareMobile`, `AccountShareMobileMenu`.
+- The share card: eyebrow "SUMMER CSA 2027", "Full share" with a `success` badge "Paid", "First pickup: Tuesday, June 1", the pickup line (muted), "The season runs June 1 to October 26, 2027. Paid in full on January 4: nothing more is charged." (muted), the hint "A share can't be cancelled or refunded." No buttons: a share has no switch, no card and no cancel.
+- "Your details" is as built. "Email me the weekly menu" shows only to a Supper Club member. Save is drawn in its off state ("Saved").
+- `AccountShareMobileMenu` shows the proposed header links for a share-only member: Supper Club, Your account, Upcoming weeks, History.
+- No DEC-055 notice for a share-only member: the header link is the way to the Supper Club.
+
+### The other account pages, a share only (3.8)
+- `Weeks.dc.html`; props `holds` (share | both) and `when` (winter | season; only winter is Phase 3). Mount: `WeeksShareMobile`. Upcoming weeks: "Your share has no weeks to show yet." and "Its pickup weeks appear here before the season starts. First pickup: Tuesday, June 1." History: one row, "Summer CSA 2027", "Full share", "Paid January 4, for the whole season", Paid, $795.
+- That History row is the June 1 week's ledger row under DEC-064. The page as built lists a week once it has passed; a share's payment shows from the day it is paid (Eric, 2026-12-03), titled by the season.
+- `UpdateCardShare.dc.html`; prop `page` (card | cancel). Mounts: `UpdateCardShareMobile`, `CancelShareMobile`. DEC-055's shape: the back link, the heading, an info notice. Update your card: "Your summer share is paid in full." / "Nothing more is charged, so there is no card to update." Cancel: "You have no Supper Club subscription." / "Your summer share can't be cancelled or refunded." with "Join the Supper Club".
+
+### A member holding both products (3.9)
+- Mounts: `AccountBoth`, `AccountBothMobile` (`Account`, `holds=both`); `WeeksBoth`, `WeeksBothMobile` (`Weeks`, `holds=both`).
+- Your account: one card per product, each with an eyebrow naming it ("SUPPER CLUB", "SUMMER CSA 2027"), Supper Club first and as built otherwise.
+- Upcoming weeks: one list by date. Each row is the date (bold), then a line with the product's name semibold and its size, then the row's status line as built. Until Phase 4 a share has no weeks, so the list is the Supper Club's and one line under it reads "Summer CSA 2027 · Full share: its weeks join this list before the season starts. First pickup: Tuesday, June 1."
+- History: one list, newest first, each row naming its product the same way.
+- The header drops the Supper Club link.
+
+### Admin per product (3.10)
+- `AdminProducts.dc.html`; prop `past` (closed | open). Mounts: `AdminProductsPast`, `AdminProductsMobile`, `AdminProductsMobileMenu`. The admin's first page: "Products", "Each product has its own members and screens. Open one to work in it.", one row per product (name as a link, a badge, a line for its kind and pickup, a count line, "Open"), then "Past" (the disclosure) holding ended products. Badges: "On sale" (`success`), "Ended" (`outline`). Its header holds Handbook, Your account and Sign out.
+- `AdminMembers.dc.html`; props `product` (supper | csa) and `productAt` (band | left | bar; only band is approved). Mounts for this task: `AdminSupperMobile`, `AdminSupperMobileMenu`.
+- **A product's header:** the bar holds only that product's links (Supper Club: Members, Menus, Weeks, Weekly lists; a season: Members), then Your account and Sign out. Under the bar, inside the header, a band: `sage-soft` fill, a `divider` hairline above, 44px tall, the bar's width and gutter, holding the product's name as a menu item with a back arrow. The name and the farm's name both go to the product list. The band shows at every width, so a phone or the iPad names the product with the drawer closed. In the drawer the name sits first, over a hairline, then the links.
+- The Supper Club's screens are as built apart from the header. The Past row ("Fall CSA 2026") is made-up sample data.
+
+### A season's members (3.11)
+- `AdminMembers` with `product=csa`. Mounts: `AdminCsaMembers`, `AdminCsaMembersMobile`, `AdminCsaMobileMenu`. The Supper Club's list (`app/admin/members-list.tsx`) with other columns: Name, Email, Phone, Share, Bought. No Status column: every share is paid. The line under the title counts each size: "112 of 300 shares sold · 71 Full share, 41 Half share". Below 720px the rows carry a "Paid" badge, "Full share · bought Jan 4, 2027" and the contact line. "Download spreadsheet" stays.
+- `AdminCsaMember.dc.html` (+ `AdminCsaMemberMobile`): the back link "All members", the name with a "Paid" badge, one card (SHARE, BOUGHT, PAID, FIRST PICKUP, EMAIL, PHONE), the hint "A share has no cancel. Every refund is done in Square." No cancel button.
+
+### Landing page at / (3.14)
+- `Landing.dc.html` (+ `LandingMobile`): the public header with "Sign in"; eyebrow "OHIO CITY FARM · MEMBERS", "Supper Club and CSA shares", one line; then one card per product, side by side and stacked below 1024px: a photo, an eyebrow, a title, two lines, the prices, a gold button ("Join the Supper Club", "Buy a summer share"), and on the Supper Club's a quiet "See this week's menu". One gold button to a card. Then "Already a member? Sign in".
+- A signed-in member still goes to Your account. `AccountNone` and `AccountNoneMobileMenu` (`Account`, `holds=none`) show a member with neither product: one info notice, "You have no subscription or share." / "Join the Supper Club or buy a summer share any time while there are spots.", with both buttons, and the proposed header links.
+
+### Open (Eric or Lenny)
+1. **The seed and the farm's CSA page disagree.** The seed has Full and Half share, Tuesdays, 22 pickups. ohiocityfarm.com/csa (read 2026-12-03) has a Whole Share and a Farmer's Choice Share over 20 weeks, three price levels (Fair Farm Labor, Access, Farm Champion), pickup Friday to Sunday at the farm and a Saturday stop in Chagrin Falls. `docs/SPEC.md` §6.2 says 20 weeks. The frames follow the seed.
+2. **Does buying a share save the card?** Update your card for a share-only member says there is no card. Phase 5 delivery would need one.
+3. **How many weeks Upcoming weeks shows.** 12 today (`CALENDAR_WEEKS`). With products mixed, a window of calendar weeks, maybe with the rest folded under "More weeks". Phase 4.
+4. **Does History list things that are not weeks** (a size or menu switch, a card update, a cancel)? Not today.
+5. **Where "No subscription yet" lives** now that the admin has two products. Not drawn on the season's member list.
+6. **Handbook** is on the product list's header only.
+7. **Header links per kind of member** are proposed; task 3.15's matrix settles them.
+
 ## Placeholders in every screen
-Prices ($50 for 2 people, $80 for 3–4), [FIRST PICKUP DATE], [PICKUP HOURS], [SENDER ADDRESS] and [DATE] wait on OCF; the consent wording waits on task 1.12; the legal text on open question 17; [MENU EMAIL DAY] and [DAYS] on task 2.8's spec.
+Prices ($50 for 2 people, $80 for 3–4), [FIRST PICKUP DATE], [PICKUP HOURS], [SENDER ADDRESS], [DATE], [SALES OPEN DATE], [SALES CLOSE DATE] and the photos wait on OCF; the consent wording waits on task 1.12; the legal text on open question 17; [MENU EMAIL DAY] and [DAYS] on task 2.8's spec.
 
 ## Reading a .dc.html
 Plain HTML with inline styles inside `<x-dc>`. `{{name}}` holes and `<sc-if>` / `<sc-for>` are the mock's template syntax; the class at the bottom shows the state logic (steps, sorting, search). A mount file holds a `<dc-import name="X" …>` whose attributes are the source's props. `support.js` belongs to the canvas runtime and is not included, so the files will not render standalone.

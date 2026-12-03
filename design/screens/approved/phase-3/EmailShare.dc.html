@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Purchase confirmation email</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&amp;family=Oswald:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#e3ebe8}
+a{color:#003f4c}a:hover{color:#487878}
+.bar{display:flex}.burger{display:none}.wide{display:flex}.show{display:flex}
+.cols{display:flex;flex-direction:row;align-items:flex-start}
+.btnrow{display:flex;flex-direction:row}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.tbl{display:block}.rows{display:none}.card{padding:20px}
+@media (max-width:1023px){.bar{display:none}.burger{display:flex}.wide{display:none}.cols{flex-direction:column;align-items:stretch}.card{padding:16px}}
+@media (max-width:719px){.tbl{display:none}.rows{display:flex}}
+@media (max-width:639px){.btnrow{flex-direction:column}.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+</helmet>
+<div style="width: 640px; min-height: 1020px; box-sizing: border-box; background: #e3ebe8; padding: 24px 40px; font-family: 'Montserrat', Arial, sans-serif; color: #1e2a2d; font-size: 14px; line-height: 22px; display: flex; flex-direction: column; gap: 16px;"><div style="font-size: 12px; line-height: 18px; color: #55615f; display: flex; flex-direction: column; gap: 2px;"><span><strong style="font-weight: 600; color: #1e2a2d;">From:</strong> Ohio City Farm &lt;[SENDER ADDRESS]&gt;</span><span><strong style="font-weight: 600; color: #1e2a2d;">Subject:</strong> Receipt: your Summer CSA 2027 share</span></div><div style="background: #ffffff; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column;"><div style="padding: 20px 32px; border-bottom: 1px solid #c7d5d1; display: flex; flex-direction: column;"><span style="font-family: 'Oswald', Arial, sans-serif; font-size: 19px; line-height: 22px; letter-spacing: 0.12em; color: #003f4c;">OHIO CITY FARM</span><span style="font-size: 11px; line-height: 14px; color: #55615f;">by Re:Source Cleveland</span></div><div style="padding: 28px 32px; display: flex; flex-direction: column; gap: 20px;"><h1 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-weight: 400; font-size: 24px; line-height: 30px; letter-spacing: 0.03em; color: #003f4c;">You have a summer share, Maria</h1><p style="margin: 0;">Thank you for buying a share. Here is what you bought.</p><div style="background: #f7f7f7; border-radius: 8px; padding: 16px 20px; display: flex; flex-direction: column; gap: 8px;"><div style="display: flex; justify-content: space-between; gap: 16px;"><span style="color: #55615f;">Share</span><strong style="font-weight: 600;">Summer CSA 2027 · Full share</strong></div><div style="display: flex; justify-content: space-between; gap: 16px;"><span style="color: #55615f;">Charged January 4, 2027</span><strong style="font-weight: 600;">$795</strong></div><div style="display: flex; justify-content: space-between; gap: 16px;"><span style="color: #55615f;">For</span><strong style="font-weight: 600;">the whole season</strong></div><div style="display: flex; justify-content: space-between; gap: 16px;"><span style="color: #55615f;">First pickup</span><strong style="font-weight: 600;">Tuesday, June 1</strong></div></div><div style="display: flex; flex-direction: column; gap: 8px;"><h2 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-weight: 500; font-size: 17px; line-height: 22px; letter-spacing: 0.04em; color: #003f4c;">Pickup</h2><p style="margin: 0;">Tuesdays, June 1 to October 26, at the farm store, 2304 Bridge Ave, Cleveland. Hours: [PICKUP HOURS]. Give your name at the counter.</p></div><div style="display: flex; flex-direction: column; gap: 8px;"><h2 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-weight: 500; font-size: 17px; line-height: 22px; letter-spacing: 0.04em; color: #003f4c;">Good to know</h2><p style="margin: 0;">Your share is paid in full: nothing more is charged. A share can't be cancelled or refunded. A share you do not pick up is donated to Re:Source Cleveland's Pantry Program for Newcomers.</p></div><div style="display: flex; flex-direction: column; gap: 8px;"><h2 style="margin: 0; font-family: 'Oswald', Arial, sans-serif; font-weight: 500; font-size: 17px; line-height: 22px; letter-spacing: 0.04em; color: #003f4c;">Your account</h2><p style="margin: 0;">You sign in with your email. We send you a 6-digit code each time, no password.</p></div><div><a href="#" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; box-sizing: border-box; padding: 0 24px; border-radius: 8px; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.02em; text-align: center; text-decoration: none; background: #c8b43d; color: #003f4c;">Go to your account</a></div><p style="margin: 0;">Questions? Reply to this email.</p><p style="margin: 0;">— Ohio City Farm</p></div><div style="padding: 16px 32px; border-top: 1px solid #c7d5d1; font-size: 12px; line-height: 18px; color: #55615f; display: flex; flex-direction: column; gap: 4px;"><span>You are getting this email because you bought a CSA share.</span><span>Ohio City Farm · 2304 Bridge Ave, Cleveland, OH · <a href="#" style="color: #003f4c; text-decoration: underline;">Terms</a> · <a href="#" style="color: #003f4c; text-decoration: underline;">Privacy</a></span></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 640, "height": 1020}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
