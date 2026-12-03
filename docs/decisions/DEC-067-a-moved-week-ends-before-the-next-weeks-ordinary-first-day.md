@@ -5,7 +5,7 @@ title: "A moved week ends before the next week's ordinary first day"
 topic: "Product rules"
 status: "active"
 date: "2026-12-02"
-ruling: "A moved week's last day comes before the next week's ordinary first day, where it used to stop at the next week's cutoff date. The first day still comes after the week's own cutoff date. The app checks both; the database neither bound."
+ruling: "A moved week's last day comes before the next week's ordinary first day, where it used to stop at the next week's cutoff date. The first day's rule is unchanged. Only the app checks the last day's limit; the database does not."
 claims:
   - kind: "spec"
     target: "§7.2"
