@@ -14,7 +14,7 @@ import { Eyebrow } from "../../components/ui/eyebrow";
 import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Panel } from "../../components/ui/panel";
-import { Shell } from "../../components/ui/shell";
+import { SalesColumns } from "../../components/ui/sales-columns";
 import { getTranslator } from "../language";
 import { SUPPER_CLUB_PATH } from "./paths";
 import { RETURN_TO_COOKIE, getSignedInMember } from "../session";
@@ -57,33 +57,35 @@ export async function JoinPage({
   const accountPane = pane === "create-account" || pane === "sign-in";
   if (accountPane && member) redirect(SUPPER_CLUB_PATH);
   const account = pane === "sign-in" ? "sign-in-current" : "sign-in";
-  const wide = pane === "none" ? "" : " wide-only";
   return (
     <>
       {await SiteHeader({ account, wideOnly: accountPane, ...(pane === "none" ? { current: "supper-club" as const } : {}) })}
-      <Shell width={pane === "none" ? "page" : "pane"}>
-        <section className={`flex min-w-0 flex-1 flex-col gap-5${wide}`}>
-          <div className="flex flex-col gap-2">
-            <Eyebrow tone="muted">{t("supperClub.eyebrow")}</Eyebrow>
-            <Heading>{t("supperClub.title")}</Heading>
-          </div>
-          <p>{t("supperClub.intro")}</p>
-          <p className="text-ink-muted">{t("supperClub.team")}</p>
-          <Card width="fill">
-            <p className="font-display text-section text-teal">{t("supperClub.everyWeek")}</p>
-            <BulletList items={EVERY_WEEK.map((key) => t(key))} />
-            <Hint>{t("supperClub.allergens")}</Hint>
-          </Card>
-          <Panel title={t("supperClub.sampleTitle")}>
-            <BulletList items={SAMPLE_WEEK.map((key) => t(key))} />
-            <Hint>{t("supperClub.sampleVegan")}</Hint>
-          </Panel>
-          <p>
-            <strong className="font-semibold">{t("supperClub.pickupWhen")}</strong> {t("supperClub.pickupWhere")}
-          </p>
-        </section>
-        <section className="min-w-0 flex-1">{children}</section>
-      </Shell>
+      {SalesColumns({
+        pane: pane !== "none",
+        left: (
+          <>
+            <div className="flex flex-col gap-2">
+              <Eyebrow tone="muted">{t("supperClub.eyebrow")}</Eyebrow>
+              <Heading>{t("supperClub.title")}</Heading>
+            </div>
+            <p>{t("supperClub.intro")}</p>
+            <p className="text-ink-muted">{t("supperClub.team")}</p>
+            <Card width="fill">
+              <p className="font-display text-section text-teal">{t("supperClub.everyWeek")}</p>
+              <BulletList items={EVERY_WEEK.map((key) => t(key))} />
+              <Hint>{t("supperClub.allergens")}</Hint>
+            </Card>
+            <Panel title={t("supperClub.sampleTitle")}>
+              <BulletList items={SAMPLE_WEEK.map((key) => t(key))} />
+              <Hint>{t("supperClub.sampleVegan")}</Hint>
+            </Panel>
+            <p>
+              <strong className="font-semibold">{t("supperClub.pickupWhen")}</strong> {t("supperClub.pickupWhere")}
+            </p>
+          </>
+        ),
+        children,
+      })}
     </>
   );
 }

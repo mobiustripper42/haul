@@ -531,12 +531,12 @@ describe("issue 57 — the sold-out card", () => {
   describe("AC9, AC15, AC16 — what the card is given", () => {
     it("AC9: payError=soldout at the cap gives the card its notice", async () => {
       await soldOut();
-      expect(soldOutCardOf((await render({ payError: "soldout" })).element)?.notice).toBe(true);
+      expect(soldOutCardOf((await render({ payError: "soldout" })).element)?.notice).toBe(t("supperClub.soldOut.notice"));
     });
 
     it("AC9: the notice shows on payError=soldout alone: another payError gives the card none", async () => {
       await soldOut();
-      expect(soldOutCardOf((await render({ payError: "declined" })).element)?.notice).toBe(false);
+      expect(soldOutCardOf((await render({ payError: "declined" })).element)?.notice).toBeUndefined();
     });
 
     it("AC16: the farm's email, when set, is what the card is given; unset it is given none", async () => {

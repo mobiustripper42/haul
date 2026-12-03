@@ -30,6 +30,7 @@ import { seed as menus } from "./seeds/menus.js";
 import { seed as pickupWeeks } from "./seeds/pickup-weeks.js";
 import { seed as subscribers } from "./seeds/subscribers.js";
 import { seed as summer2027, SUMMER_CSA_2027_PRODUCT_NAME } from "./seeds/summer-2027.js";
+import { seed as summer2027ShareHolder } from "./seeds/summer-2027-share-holder.js";
 import { seed as supperClub } from "./seeds/supper-club.js";
 import { seed as weekLists } from "./seeds/week-lists.js";
 
@@ -44,6 +45,7 @@ export const SEEDS: Readonly<Record<string, Seed>> = {
   "pickup-weeks": pickupWeeks,
   subscribers,
   "summer-2027": summer2027,
+  "summer-2027-share-holder": summer2027ShareHolder,
   "supper-club": supperClub,
   "week-lists": weekLists,
 };
