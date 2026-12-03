@@ -5,7 +5,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, "feature/**"]
+    # "task/**" so a pull request stacked on a task branch is tested too. A push to a task branch
+    # starts no run of its own (`push` below), so each push to such a pull request runs once.
+    branches: [main, "feature/**", "task/**"]
   push:
     branches: [main, "feature/**"]
 
