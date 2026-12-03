@@ -17,7 +17,7 @@ import type { Member } from "./members.js";
 import type { EmailPort } from "./ports/email.js";
 import { PaymentsError, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, AuditEventDetail, PendingCharge, Repository } from "./ports/repository.js";
-import { requireSupperClub, type ProductWithOptions } from "./products.js";
+import { isPrepaid, requireSupperClub, type ProductWithOptions } from "./products.js";
 import { deliverSignupConfirmation } from "./signup-email.js";
 
 /**
@@ -100,15 +100,26 @@ async function chargeRunBody(deps: ChargeRunDeps): Promise<ChargeRunReport> {
     report.enrolled = enrolled.pending + enrolled.zeroCents + enrolled.byWeekCredit.length + enrolled.locked.length;
     report.locked = enrolled.locked.length;
     // After the commit, as the receipt is: a row paid by a week credit is paid, and its member is told so.
-    for (const row of enrolled.byWeekCredit) await sendWeekCreditReceipt(deps, product.id, weekOf, row.memberId);
+    for (const row of enrolled.byWeekCredit) await sendWeekCreditReceipt(deps, product, weekOf, row.memberId);
     // Issue 196: a locked week is told the same way: its member's card is still declined and no meal is coming.
-    for (const row of enrolled.locked) await sendLockedNotice(deps, product.id, weekOf, row.memberId);
+    for (const row of enrolled.locked) await sendLockedNotice(deps, product, weekOf, row.memberId);
   }
-  for (const row of await repo.listPendingCharges(product.id)) {
+  // Issue 282 (DEC-064): a lost charge is resolved for every product, though only the Supper Club's weeks are enrolled.
+  for (const each of await repo.listProducts()) {
+    // One product's failed read must not stop the products after it.
+    let rows: PendingCharge[];
     try {
-      await settle(deps, product, row, report);
+      rows = await repo.listPendingCharges(each.id);
     } catch (error) {
-      logFailure("row", error);
+      logFailure("list", error);
+      continue;
+    }
+    for (const row of rows) {
+      try {
+        await settle(deps, each, row, report);
+      } catch (error) {
+        logFailure("row", error);
+      }
     }
   }
   return report;
@@ -120,7 +131,7 @@ function logFailure(step: string, error: unknown): void {
 }
 
 /**
- * One row. A stranded signup (its subscription still `pending`), a closed week's row and a row whose charge is out (a
+ * One row of `product`'s. A stranded signup (its subscription still `pending`), a closed week's row and a row whose charge is out (a
  * member's charge, which the run never sends) are looked up, never charged; an active subscription's row with
  * no card on file is declined `NO_CARD`; any other is charged on the card on file. What Square took, however found, is
  * confirmed, a found payment of a card the member entered saving its card as the member's own charge would; a decline is recorded; anything else
@@ -128,7 +139,6 @@ function logFailure(step: string, error: unknown): void {
  */
 async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: PendingCharge, report: ChargeRunReport): Promise<void> {
   const { repo, payments, clock } = deps;
-  const productId = product.id;
   const stranded = row.subscriptionStatus === "pending";
   try {
     let paymentId: string;
@@ -141,8 +151,7 @@ async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: Pen
         // charge is out is never dropped: its member's charge may yet turn up as a payment, and the row stays as it is. A
         // cancelled subscription's, sent ten minutes or more before this lookup started and not found, has no member to
         // enter another card: its charge ends, by the stamp this run listed, so a charge taken over meanwhile is left alone.
-        const last = { weekOf: row.pickupDate, firstDay: row.pickupDate, lastDay: row.lastPickupDay };
-        if (!stranded && row.chargeSentAt === null && pickupOver(last, clevelandDate(deps.now)) && (await dropRow(repo, row.ledgerId))) report.dropped++;
+        if (!stranded && row.chargeSentAt === null && pickupOver({ lastDay: row.lastPickupDay }, clevelandDate(deps.now)) && (await dropRow(repo, row.ledgerId))) report.dropped++;
         const sentAt = row.chargeSentAt;
         if (sentAt !== null && row.subscriptionStatus === "cancelled" && lookupStartedAt.getTime() - sentAt.getTime() >= RESEND_AFTER_MS) {
           await repo.withActor(CHARGE_RUN_ACTOR, (scoped) => scoped.abandonCharge(row.ledgerId, sentAt));
@@ -152,12 +161,12 @@ async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: Pen
       ({ paymentId, amountCents: chargedCents } = found);
     } else if (row.cardId === null) {
       // An active subscription whose member has no card on file: nothing to charge, and nothing is sent to Square.
-      await declineAndEmail(deps, productId, row, "NO_CARD", report);
+      await declineAndEmail(deps, product, row, "NO_CARD", report);
       return;
     } else {
       const result = await sendCharge(payments, { row, line: chargeLine(product.name, row), sourceId: row.cardId, customerId: row.customerId, customerInitiated: false });
       if (result.outcome === "declined") {
-        await declineAndEmail(deps, productId, row, result.code, report);
+        await declineAndEmail(deps, product, row, result.code, report);
         return;
       }
       ({ paymentId } = result);
@@ -186,7 +195,7 @@ async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: Pen
     }
     if (confirmed === "confirmed") {
       report.paid++;
-      await sendEmail(deps, productId, row, stranded, paidAt);
+      await sendEmail(deps, product, row, stranded, paidAt);
     }
   } catch (error) {
     logFailure("charge", error);
@@ -198,12 +207,12 @@ async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: Pen
  * A charge's decline, or a `NO_CARD` one: the row declined and counted, and the `cardDeclined` email sent only by the
  * firing that turned the row declined: a loser of the race has nothing to tell the member.
  */
-async function declineAndEmail(deps: ChargeRunDeps, productId: string, row: PendingCharge, code: string, report: ChargeRunReport): Promise<void> {
+async function declineAndEmail(deps: ChargeRunDeps, product: ProductWithOptions, row: PendingCharge, code: string, report: ChargeRunReport): Promise<void> {
   const flipped = await recordDecline(deps.repo, CHARGE_RUN_ACTOR, row.memberId, row.ledgerId, code, row.attempt);
   report.declined++;
   if (!flipped) return;
   await sendMemberEmail(deps, row.memberId, async (member) => {
-    const week = await weekNamed(deps.repo, productId, row.pickupDate, member.language);
+    const week = await weekNamed(deps.repo, product, row.pickupDate, member.language);
     return renderEmail("cardDeclined", member.language, { week, amount: formatUsdWhole(row.amountCents), link: deps.cardUrl }, deps.siteUrl);
   });
 }
@@ -228,32 +237,35 @@ const sendMemberEmail = (
 
 /**
  * The email for a row this run flipped to paid: the signup confirmation for a stranded signup, the member never having
- * had one, and the receipt for any other.
+ * had one, and the receipt for any other. Issue 282: a prepaid product's row gets neither, both naming the Supper Club; its
+ * confirmation is task 3.6's.
  */
-function sendEmail(deps: ChargeRunDeps, productId: string, row: PendingCharge, stranded: boolean, paidAt: Date): Promise<void> {
+function sendEmail(deps: ChargeRunDeps, product: ProductWithOptions, row: PendingCharge, stranded: boolean, paidAt: Date): Promise<void> {
   const { repo, email, siteUrl, accountUrl } = deps;
+  const productId = product.id;
+  if (isPrepaid(product)) return Promise.resolve();
   return sendMemberEmail(deps, row.memberId, async (member) => {
     if (stranded) {
       const confirmation = await repo.findSignupConfirmation(row.memberId, productId);
       if (confirmation) await deliverSignupConfirmation(email, member, confirmation, accountUrl, siteUrl);
       return null;
     }
-    return renderReceipt(repo, productId, row, paidAt, member, siteUrl);
+    return renderReceipt(repo, product, row, paidAt, member, siteUrl);
   });
 }
 
 /** The receipt for a week a week credit paid, to its member: a failed send is logged and undoes nothing, as the receipt's. */
-function sendWeekCreditReceipt(deps: ChargeRunDeps, productId: string, pickupDate: string, memberId: string): Promise<void> {
+function sendWeekCreditReceipt(deps: ChargeRunDeps, product: ProductWithOptions, pickupDate: string, memberId: string): Promise<void> {
   return sendMemberEmail(deps, memberId, async (member) => {
-    const week = await weekNamed(deps.repo, productId, pickupDate, member.language);
+    const week = await weekNamed(deps.repo, product, pickupDate, member.language);
     return renderEmail("weekCreditReceipt", member.language, { week }, deps.siteUrl);
   });
 }
 
 /** Issue 196: the notice for a week locked by a declined card, to its member, linking to Update your card: no meal is coming. A failed send is logged and undoes nothing. */
-function sendLockedNotice(deps: ChargeRunDeps, productId: string, pickupDate: string, memberId: string): Promise<void> {
+function sendLockedNotice(deps: ChargeRunDeps, product: ProductWithOptions, pickupDate: string, memberId: string): Promise<void> {
   return sendMemberEmail(deps, memberId, async (member) => {
-    const week = await weekNamed(deps.repo, productId, pickupDate, member.language);
+    const week = await weekNamed(deps.repo, product, pickupDate, member.language);
     return renderEmail("cardLocked", member.language, { week, link: deps.cardUrl }, deps.siteUrl);
   });
 }

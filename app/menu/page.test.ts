@@ -115,8 +115,8 @@ describe("AC7 — the menu, once its email has gone out", () => {
     const html = await render();
     const menu = ["Standard", "Squash soup", "Rye bread", "Vegan", "Lentil soup", "Barley salad"];
     expect(inOrder(html, menu)).toEqual(menu);
-    expect(textsOf(html)).toContain(heading(pickupWeek(WEEK, null)));
-    expect(carries(html, pickupOf(pickupWeek(WEEK, null)))).toBe(true);
+    expect(textsOf(html)).toContain(heading(pickupWeek(product, WEEK, null)));
+    expect(carries(html, pickupOf(pickupWeek(product, WEEK, null)))).toBe(true);
     expect(textsOf(html)).toContain(JOIN_BODY);
     expect(joinsSupperClub(html)).toBe(true);
   });
@@ -133,7 +133,7 @@ describe("AC7 — the menu, once its email has gone out", () => {
   });
 
   it("AC7: a moved week is named by its moved days, and Pick up names them", async () => {
-    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17" };
+    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17", moved: true };
     await services.repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: moved.firstDay, lastDay: moved.lastDay });
     await sent();
     const html = await render();
@@ -145,7 +145,7 @@ describe("AC7 — the menu, once its email has gone out", () => {
     await services.repo.assignWeekMenu(product.id, WEEK, autumn.id);
     await services.repo.closePickupWeek(product.id, WEEK, null, new Date("2027-01-12T15:00:00.000Z"));
     await sent(NEXT);
-    expect(textsOf(await render())).toContain(heading(pickupWeek(NEXT, null)));
+    expect(textsOf(await render())).toContain(heading(pickupWeek(product, NEXT, null)));
   });
 });
 
@@ -162,7 +162,7 @@ describe("AC6 (issue 231) — the week's note on the menu page", () => {
     await noteOn(WEEK);
     await sent();
     const html = await render();
-    expect(textsOf(html)).toContain(heading(pickupWeek(WEEK, null)));
+    expect(textsOf(html)).toContain(heading(pickupWeek(product, WEEK, null)));
     expect(textsOf(html)).toContain(t("menu.note", { note: NOTE }));
     expect(carries(html, NOTE)).toBe(true);
   });

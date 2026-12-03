@@ -50,7 +50,7 @@ export async function closeWeek(formData: FormData): Promise<void> {
         async () => {
           const siteUrl = getSiteUrl();
           const t = createTranslator(member.language);
-          const title = weekTitle(t, pickupWeek(week.weekOf, null), member.language);
+          const title = weekTitle(t, pickupWeek(product, week.weekOf, null), member.language);
           const block = noteBlock(note === null ? null : t("email.weekClosed.note", { note }), "below");
           const { subject, text } = renderEmail(
             notice === "weekCredit" ? "weekClosedCredit" : "weekClosedNoCharge",
@@ -128,7 +128,7 @@ export async function moveWeek(formData: FormData): Promise<void> {
         redirect(`${ADMIN_WEEKS_PATH}?${new URLSearchParams({ move: week.weekOf, error: fault, first: firstDay, last: lastDay })}#${OPEN_PANEL}`);
       }
     }
-    const ordinary = pickupWeek(week.weekOf, null);
+    const ordinary = pickupWeek(product, week.weekOf, null);
     const ordinaryDays = putBack || (firstDay === ordinary.firstDay && lastDay === ordinary.lastDay);
     await repo.withActor({ member: admin.id }, (scoped) =>
       scoped.savePickupWeek(product.id, {

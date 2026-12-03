@@ -103,7 +103,7 @@ const weekCredit = async (subscriptionId: string, weekOf: string): Promise<void>
   await services.repo.closePickupWeek(product.id, weekOf, null, new Date(`${weekOf}T16:00:00.000Z`));
 };
 
-const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(weekOf, null), "en");
+const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(product, weekOf, null), "en");
 
 /** The page's markup, React's script dropped and entities decoded, so a week's title can be found in it. */
 const render = async (): Promise<{ html: string }> => ({ html: screenMarkup(renderToStaticMarkup(await CancelSupperClub())) });

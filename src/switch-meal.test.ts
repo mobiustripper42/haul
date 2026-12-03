@@ -45,7 +45,7 @@ const FEB_21 = "2027-02-21";
 /** A listed week: an ordinary Sunday and Monday, open unless closed, its cutoff to come unless passed. */
 const week = (weekOf: string, { closed = false, cutoffPassed = false } = {}): AdminWeek => {
   const closedAt = closed ? new Date("2027-01-20T15:00:00.000Z") : null;
-  return { ...pickupWeek(weekOf, null), cutoff: new Date(`${weekOf}T05:00:00.000Z`), closedAt, note: null, moved: false, cutoffPassed, canReopen: closed };
+  return { ...pickupWeek(PRODUCT, weekOf, null), cutoff: new Date(`${weekOf}T05:00:00.000Z`), closedAt, note: null, moved: false, ordinary: pickupWeek(PRODUCT, weekOf, null), cutoffPassed, canReopen: closed };
 };
 
 /** A member's ledger: the weeks paid, the weeks their unspent week credits were granted for, and the weeks skipped. */

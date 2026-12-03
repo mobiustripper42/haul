@@ -42,6 +42,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-052 — Every charge Haul sends Square says the seller started it
 - DEC-053 — A member-present charge goes to the token first; the card is saved from it
 - DEC-063 — Every charge is a Square order with one line: product, picks and week
+- DEC-064 — A season is a product charged once up front
 
 ### Data model
 - DEC-006 — Product choices are option types and options, priced by sum
@@ -58,6 +59,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-032 — A week credit is a meal of the picks that were charged
 - DEC-033 — A week credit holds the picks in effect for the week it answers for
 - DEC-037 — The app connects as haul_app, which cannot rewrite the audit log or truncate
+- DEC-065 — A product's pickup days are day counts from its week's Sunday
 
 ### Product rules
 - DEC-007 — Configuration is edited with SQL and seeds, not admin screens

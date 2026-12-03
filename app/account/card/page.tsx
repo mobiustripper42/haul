@@ -75,13 +75,13 @@ export default async function UpdateCard({ searchParams }: { searchParams: Promi
       text: t("account.card.paid", {
         amount: formatUsdWhole(paidRow.amountCents),
         card: cardWords,
-        week: await weekNamed(repo, product.id, paidRow.pickupDate, language),
+        week: await weekNamed(repo, product, paidRow.pickupDate, language),
       }),
     };
   } else if (state === "paidNoCard" && paidRow) {
     notice = {
       lead: t("account.card.paidNoCardLead"),
-      text: t("account.card.paidNoCard", { amount: formatUsdWhole(paidRow.amountCents), week: await weekNamed(repo, product.id, paidRow.pickupDate, language) }),
+      text: t("account.card.paidNoCard", { amount: formatUsdWhole(paidRow.amountCents), week: await weekNamed(repo, product, paidRow.pickupDate, language) }),
     };
   } else if (state === "declined") {
     notice = { lead: t("account.card.refusedLead"), text: t("account.card.refused") };

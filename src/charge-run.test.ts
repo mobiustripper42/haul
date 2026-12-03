@@ -20,7 +20,7 @@ import { formatPickupDate, pickupWeek, upcomingWeeks, weekTitle } from "./pickup
 import { EmailSendError } from "./ports/email.js";
 import { PaymentsError } from "./ports/payments.js";
 import type { Actor, PendingCharge, PendingSignup } from "./ports/repository.js";
-import { priceOfChoices, type ProductWithOptions } from "./products.js";
+import { priceOfChoices, type Billing, type ProductWithOptions } from "./products.js";
 import { errorFields } from "./record-event.js";
 import { deliverSignupConfirmation } from "./signup-email.js";
 
@@ -506,7 +506,7 @@ describe("AC7 — the receipt", () => {
   it("AC7: one receipt to the member, in English: the amount, the date charged and the week's days, then the questions line, the sign-off and the footer", async () => {
     const ada = await subscriber({ choices: picks(1, 1) });
     await run();
-    const week = weekTitle(en, pickupWeek(WEEK, null), "en");
+    const week = weekTitle(en, pickupWeek(product, WEEK, null), "en");
     const date = formatPickupDate("2027-01-05", "en");
     expect(email.sent).toEqual([receipt(ada, { amount: formatUsdWhole(8500), date, week })]);
   });
@@ -514,7 +514,7 @@ describe("AC7 — the receipt", () => {
   it("AC7: a member whose language is Spanish gets the receipt in Spanish", async () => {
     const ana = await subscriber({ language: "es" });
     await run();
-    const week = weekTitle(es, pickupWeek(WEEK, null), "es");
+    const week = weekTitle(es, pickupWeek(product, WEEK, null), "es");
     const date = formatPickupDate("2027-01-05", "es");
     expect(email.sent).toEqual([receipt(ana, { amount: formatUsdWhole(5000), date, week })]);
   });
@@ -523,7 +523,7 @@ describe("AC7 — the receipt", () => {
     const ada = await subscriber();
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: "2027-01-09", lastDay: "2027-01-10" });
     await run();
-    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10" }, "en");
+    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10", moved: true }, "en");
     expect(email.sent).toEqual([receipt(ada, { amount: formatUsdWhole(5000), date: formatPickupDate("2027-01-05", "en"), week: moved })]);
   });
 
@@ -531,7 +531,7 @@ describe("AC7 — the receipt", () => {
     const ada = await subscriber();
     // 03:30Z on January 7 is 22:30 on Wednesday January 6 in Cleveland.
     await run(RUN_AT, () => new Date("2027-01-07T03:30:00.000Z"));
-    const week = weekTitle(en, pickupWeek(WEEK, null), "en");
+    const week = weekTitle(en, pickupWeek(product, WEEK, null), "en");
     expect(email.sent).toEqual([receipt(ada, { amount: formatUsdWhole(5000), date: formatPickupDate("2027-01-06", "en"), week })]);
   });
 
@@ -718,7 +718,10 @@ describe("issue 150 — a week paid by a week credit", () => {
   const en = createTranslator("en");
   const es = createTranslator("es");
   const JAN_24 = "2027-01-24";
-  const TITLE = weekTitle(en, pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, WEEK, null), "en");
+  });
 
   /** The week credit receipt `who` gets for the week titled `week`, in their language. */
   const weekCreditReceipt = (who: Subscriber, week: string) => ({ to: who.member.email, ...renderEmail("weekCreditReceipt", who.member.language, { week }, SITE_URL) });
@@ -741,7 +744,7 @@ describe("issue 150 — a week paid by a week credit", () => {
     const ana = await subscriber({ language: "es" });
     await close(FIRST);
     await run();
-    expect(email.sent).toEqual([weekCreditReceipt(ana, weekTitle(es, pickupWeek(WEEK, null), "es"))]);
+    expect(email.sent).toEqual([weekCreditReceipt(ana, weekTitle(es, pickupWeek(product, WEEK, null), "es"))]);
   });
 
   it("AC3: a moved week is named by its moved days, as the receipt names it", async () => {
@@ -749,7 +752,7 @@ describe("issue 150 — a week paid by a week credit", () => {
     await close(FIRST);
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: "2027-01-09", lastDay: "2027-01-10" });
     await run();
-    expect(email.sent).toEqual([weekCreditReceipt(ada, weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10" }, "en"))]);
+    expect(email.sent).toEqual([weekCreditReceipt(ada, weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10", moved: true }, "en"))]);
   });
 
   it("AC3: a second firing enrols no new row, so it sends no second receipt", async () => {
@@ -852,7 +855,10 @@ describe("issue 150 — a week paid by a week credit", () => {
 describe("issue 135 — AC3: the decline email", () => {
   const en = createTranslator("en");
   const es = createTranslator("es");
-  const TITLE = weekTitle(en, pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, WEEK, null), "en");
+  });
 
   /** The decline email `who` gets, in their language, for `amount` and `week`, its link CARD_URL unless `link` is given. */
   const declinedEmail = (who: Subscriber, values: { amount: string; week: string; link?: string }) => ({
@@ -871,7 +877,7 @@ describe("issue 135 — AC3: the decline email", () => {
     const ana = await subscriber({ language: "es" });
     payments.declineCard(ana.cardId ?? "no card", "GENERIC_DECLINE");
     await run();
-    const week = weekTitle(es, pickupWeek(WEEK, null), "es");
+    const week = weekTitle(es, pickupWeek(product, WEEK, null), "es");
     expect(email.sent).toEqual([declinedEmail(ana, { amount: formatUsdWhole(5000), week })]);
   });
 
@@ -889,7 +895,7 @@ describe("issue 135 — AC3: the decline email", () => {
     payments.declineCard(ada.cardId ?? "no card", "GENERIC_DECLINE");
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: "2027-01-09", lastDay: "2027-01-10" });
     await run();
-    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10" }, "en");
+    const moved = weekTitle(en, { weekOf: WEEK, firstDay: "2027-01-09", lastDay: "2027-01-10", moved: true }, "en");
     expect(email.sent).toEqual([declinedEmail(ada, { amount: formatUsdWhole(5000), week: moved })]);
   });
 
@@ -945,7 +951,10 @@ describe("issue 196 — a locked week", () => {
   /** Tuesday January 12, 07:00 in Cleveland: January 17's cutoff has passed. */
   const LOCK_AT = new Date("2027-01-12T12:00:00.000Z");
   const LOCK_ANSWERED_AT = new Date("2027-01-12T12:00:30.000Z");
-  const TITLE = weekTitle(en, pickupWeek(NEXT, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, NEXT, null), "en");
+  });
 
   /** A subscriber whose January 10 was declined: the firing at LOCK_AT enrols January 17, which it locks. */
   const declined = async (over: Parameters<typeof subscriber>[0] = {}): Promise<Subscriber> => {
@@ -980,7 +989,7 @@ describe("issue 196 — a locked week", () => {
   it("AC3: a member whose language is Spanish gets it in Spanish", async () => {
     const ana = await declined({ language: "es" });
     await runLocked();
-    const week = weekTitle(es, pickupWeek(NEXT, null), "es");
+    const week = weekTitle(es, pickupWeek(product, NEXT, null), "es");
     expect(email.sent).toEqual([lockedEmail(ana, CARD_URL, week)]);
   });
 
@@ -1183,7 +1192,10 @@ describe("issue 174 — one firing at a time", () => {
 // charge and no email for a comp, and a week credit's receipt still sent when the comp's week is paid by one. Each comp
 // has a card, so only the comp keeps its week from the charge.
 describe("issue 194 — a comped subscription", () => {
-  const TITLE = weekTitle(createTranslator("en"), pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(createTranslator("en"), pickupWeek(product, WEEK, null), "en");
+  });
 
   it("AC2: a comped subscription's week is not charged and gets no email from the run; a subscription not comped is charged and gets its receipt", async () => {
     const ada = await subscriber();
@@ -1209,7 +1221,10 @@ describe("issue 194 — a comped subscription", () => {
 // payment saves, confirms and records is settlePaid's (src/ledger-charge.test.ts), and here takes one case each way.
 describe("issue 254 — a charge out, and no card", () => {
   const en = createTranslator("en");
-  const TITLE = weekTitle(en, pickupWeek(WEEK, null), "en");
+  let TITLE: string;
+  beforeEach(() => {
+    TITLE = weekTitle(en, pickupWeek(product, WEEK, null), "en");
+  });
   const FAR = "2027-03-07";
 
   const refused = (): PaymentsError => new PaymentsError({ status: 402, category: "PAYMENT_METHOD_ERROR", code: "CVV_FAILURE", detail: SQUARE_TEXT });
@@ -1484,5 +1499,113 @@ describe("AC3 (issue 297) — the run's charge names what it pays for", () => {
     };
     const line = chargeLine("Supper Club", row);
     expect(payments.charges).toMatchObject([{ amountCents: 8500, line, orderKey: orderKey(row, line) }]);
+  });
+});
+
+// Issue 282: the run resolves a lost charge for every product, not the Supper Club's alone (AC7), and the Supper Club's
+// emails go to a weekly product's row only, by its charge type (AC8). Which rows are listed is the repository's
+// (src/adapters/charge-run-contract.ts); here a second product's lost charge is taken through the run.
+describe("issue 282 — a lost charge on another product", () => {
+  const SHARE_FIRST = "2027-06-06";
+  const SHARE_CENTS = 79500;
+
+  /** A second product beside the Supper Club, charged as `billing`, with one size. */
+  const secondProduct = (billing: Billing): ProductWithOptions =>
+    repo.addProduct({
+      name: "Summer Share",
+      cap: 300,
+      firstPickupDate: SHARE_FIRST,
+      cutoffWeekday: 1,
+      cutoffTime: "24:00:00",
+      billing,
+      lastPickupDate: "2027-10-31",
+      optionTypes: [{ name: "Share size", position: 1, options: [{ name: "Full share", priceCents: SHARE_CENTS, position: 1 }] }],
+    });
+
+  /**
+   * A member with a Square customer and a pending subscription to `on` whose one ledger row's charge is out, as a member's
+   * charge leaves it (DEC-053), and the payment Square took for it under the row's ledger id, for the row's amount.
+   */
+  async function lostCharge(on: ProductWithOptions) {
+    const n = ++members;
+    const emailAddress = `member-${n}@example.com`;
+    const saved = await repo.saveAccount({ email: emailAddress, firstName: `Member${n}`, lastName: "Lovelace", phone: "216-555-0100", language: "en" });
+    const customerId = payments.addCustomer({ email: emailAddress, createdAt: SIGNED_UP_AT, updatedAt: SIGNED_UP_AT }).id;
+    await repo.setMemberSquareCustomer(saved.id, customerId);
+    const [size] = on.optionTypes;
+    const signup = await repo.savePendingSignup({
+      memberId: saved.id,
+      productId: on.id,
+      choices: { [size?.id ?? "no size type"]: size?.options[0]?.id ?? "no such size" },
+      firstChargeCents: SHARE_CENTS,
+      weeklyCents: SHARE_CENTS,
+      pickupDate: SHARE_FIRST,
+      consentText: "I agree to one charge for the season.",
+      consentAt: SIGNED_UP_AT,
+    });
+    expect(await repo.startSignupCharge(signup.subscriptionId, SIGNED_UP_AT)).toEqual({ amountCents: SHARE_CENTS, attempt: 1 });
+    const line = chargeLine(on.name, signup);
+    const taken = await payments.charge({
+      customerId,
+      sourceId: `cnon:card-${n}`,
+      amountCents: SHARE_CENTS,
+      idempotencyKey: `${signup.ledgerId}:1`,
+      referenceId: signup.ledgerId,
+      customerInitiated: true,
+      line,
+      orderKey: orderKey(signup, line),
+    });
+    if (taken.outcome !== "paid") throw new Error("the fake did not take the payment");
+    const member = await repo.findMemberById(saved.id);
+    if (!member) throw new Error("the member just saved is gone");
+    return { member, signup, paymentId: taken.paymentId };
+  }
+
+  it.each(["weekly", "prepaid"] as const)("AC7: a %s product's lost charge is resolved: the row paid with the payment's id, the subscription active, counted in paid", async (billing) => {
+    const share = secondProduct(billing);
+    const { member, signup, paymentId } = await lostCharge(share);
+    const confirm = vi.spyOn(repo, "confirmSignupRows");
+    expect(await run()).toEqual(report({ paid: 1 }));
+    expect(confirm.mock.calls.map(([ledgerId, paid, amountCents]) => [ledgerId, paid, amountCents])).toEqual([[signup.ledgerId, paymentId, SHARE_CENTS]]);
+    expect((await repo.listMemberWeeks(signup.subscriptionId)).paid.map((row) => [row.weekOf, row.amountCents])).toEqual([[SHARE_FIRST, SHARE_CENTS]]);
+    expect(await repo.findActiveSubscription(member.id, share.id)).toEqual({ id: signup.subscriptionId });
+  });
+
+  it("AC8: a prepaid product's row the run confirms gets no email: no signup confirmation and no receipt to its member", async () => {
+    const { member, signup } = await lostCharge(secondProduct("prepaid"));
+    expect(await run()).toEqual(report({ paid: 1 }));
+    expect((await repo.listMemberWeeks(signup.subscriptionId)).paid.map((row) => row.weekOf)).toEqual([SHARE_FIRST]);
+    expect(email.sent.filter((message) => message.to === member.email)).toEqual([]);
+  });
+
+  it("AC8: a weekly product's stranded row the run confirms gets the signup confirmation, built from findSignupConfirmation for that product with the caller's links", async () => {
+    const share = secondProduct("weekly");
+    const { member } = await lostCharge(share);
+    await run();
+    const confirmation = await repo.findSignupConfirmation(member.id, share.id);
+    expect(confirmation).not.toBeNull();
+    const expected = new FakeEmail();
+    if (confirmation) await deliverSignupConfirmation(expected, member, confirmation, ACCOUNT_URL, SITE_URL);
+    expect(expected.sent).toHaveLength(1);
+    expect(email.sent).toEqual(expected.sent);
+  });
+
+  // listProducts orders by name, so the Summer Share is read before the Supper Club: its throw is the one that would stop
+  // the run before the other product is reached. The Supper Club's throw comes after the share is settled.
+  it.each(["Summer Share", "Supper Club"])("AC7: a failed read of the %s's pending charges does not stop the other product's: its lost charge is paid, counted in paid, and runCharges resolves", async (throwing) => {
+    const share = secondProduct("prepaid");
+    const shared = await lostCharge(share);
+    const supper = await subscriber({ paid: false });
+    await squareTookSignup(supper);
+    expect((await repo.listProducts()).map((each) => each.name)).toEqual(["Summer Share", "Supper Club"]);
+    const failing = throwing === share.name ? share : product;
+    const [other, otherWeek] = failing === share ? [supper.signup, FIRST] : [shared.signup, SHARE_FIRST];
+    const real = repo.listPendingCharges.bind(repo);
+    vi.spyOn(repo, "listPendingCharges").mockImplementation(async (productId) => {
+      if (productId === failing.id) throw new Error("connection reset");
+      return real(productId);
+    });
+    await expect(run()).resolves.toMatchObject({ paid: 1 });
+    expect((await repo.listMemberWeeks(other.subscriptionId)).paid.map((row) => row.weekOf)).toEqual([otherWeek]);
   });
 });

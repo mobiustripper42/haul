@@ -28,7 +28,7 @@ import {
 } from "../ports/repository.js";
 import { pickupWeek, type ChangedWeek } from "../pickup-week.js";
 import { sameChoices } from "../switch-meal.js";
-import { isSoldOut, type ProductOptionType, type ProductWithOptions } from "../products.js";
+import { isSoldOut, type Billing, type ProductOptionType, type ProductWithOptions } from "../products.js";
 import { CODE_TTL_MS } from "../sign-in/code.js";
 import type { SaveHold, SignInCode } from "../sign-in/store.js";
 import { createPool, type Pool, type PoolClient } from "./pg-connect.js";
@@ -73,9 +73,16 @@ type ProductRow = {
   first_pickup_date: string;
   cutoff_weekday: number;
   cutoff_time: string;
+  billing: Billing;
+  last_pickup_date: string | null;
+  sales_open: Date | null;
+  sales_close: Date | null;
+  pickup_first_offset: number;
+  pickup_last_offset: number;
 };
 
 type OptionRow = {
+  product_id: string;
   option_type_id: string;
   option_type_name: string;
   option_type_position: number;
@@ -407,57 +414,75 @@ export class PostgresRepository implements Repository {
     await this.db.query("delete from email_changes where member_id = $1", [memberId]);
   }
 
+  async listProducts(): Promise<ProductWithOptions[]> {
+    return this.readProducts("true", []);
+  }
+
   async findProductByName(name: string): Promise<ProductWithOptions | null> {
-    const product = await this.db.query<ProductRow>(
+    return (await this.readProducts("name = $1", [name]))[0] ?? null;
+  }
+
+  /** The one read of products and their option types, by name, behind `findProductByName` and `listProducts` (issue 282). */
+  private async readProducts(where: string, parameters: string[]): Promise<ProductWithOptions[]> {
+    const products = await this.db.query<ProductRow>(
       `select id, name, cap, to_char(first_pickup_date, 'YYYY-MM-DD') as first_pickup_date,
-              cutoff_weekday, cutoff_time::text as cutoff_time
-         from products where name = $1`,
-      [name],
+              cutoff_weekday, cutoff_time::text as cutoff_time, billing,
+              to_char(last_pickup_date, 'YYYY-MM-DD') as last_pickup_date, sales_open, sales_close,
+              pickup_first_offset, pickup_last_offset
+         from products where ${where} order by name`,
+      parameters,
     );
-    const row = product.rows[0];
-    if (!row) return null;
+    if (products.rows.length === 0) return [];
 
     const { rows } = await this.db.query<OptionRow>(
-      `select t.id as option_type_id, t.name as option_type_name, t.position as option_type_position,
+      `select t.product_id, t.id as option_type_id, t.name as option_type_name, t.position as option_type_position,
               t.menu_texts as option_type_menu_texts,
               o.id as option_id, o.name as option_name, o.price_cents, o.position as option_position
          from option_types t
          left join options o on o.option_type_id = t.id
-        where t.product_id = $1
+        where t.product_id = any($1::uuid[])
         order by t.position, t.name, o.position, o.name`,
-      [row.id],
+      [products.rows.map((row) => row.id)],
     );
-    const optionTypes: ProductOptionType[] = [];
-    for (const r of rows) {
-      let type = optionTypes.at(-1);
-      if (type?.id !== r.option_type_id) {
-        type = {
-          id: r.option_type_id,
-          name: r.option_type_name,
-          position: r.option_type_position,
-          menuTexts: r.option_type_menu_texts,
-          options: [],
-        };
-        optionTypes.push(type);
+    return products.rows.map((row) => {
+      const optionTypes: ProductOptionType[] = [];
+      for (const r of rows.filter((r) => r.product_id === row.id)) {
+        let type = optionTypes.at(-1);
+        if (type?.id !== r.option_type_id) {
+          type = {
+            id: r.option_type_id,
+            name: r.option_type_name,
+            position: r.option_type_position,
+            menuTexts: r.option_type_menu_texts,
+            options: [],
+          };
+          optionTypes.push(type);
+        }
+        if (r.option_id !== null) {
+          type.options.push({
+            id: r.option_id,
+            name: r.option_name as string,
+            priceCents: r.price_cents as number,
+            position: r.option_position as number,
+          });
+        }
       }
-      if (r.option_id !== null) {
-        type.options.push({
-          id: r.option_id,
-          name: r.option_name as string,
-          priceCents: r.price_cents as number,
-          position: r.option_position as number,
-        });
-      }
-    }
-    return {
-      id: row.id,
-      name: row.name,
-      cap: row.cap,
-      firstPickupDate: row.first_pickup_date,
-      cutoffWeekday: row.cutoff_weekday,
-      cutoffTime: row.cutoff_time,
-      optionTypes,
-    };
+      return {
+        id: row.id,
+        name: row.name,
+        cap: row.cap,
+        firstPickupDate: row.first_pickup_date,
+        cutoffWeekday: row.cutoff_weekday,
+        cutoffTime: row.cutoff_time,
+        billing: row.billing,
+        lastPickupDate: row.last_pickup_date,
+        salesOpen: row.sales_open,
+        salesClose: row.sales_close,
+        pickupFirstOffset: row.pickup_first_offset,
+        pickupLastOffset: row.pickup_last_offset,
+        optionTypes,
+      };
+    });
   }
 
   async setMemberSquareCustomer(memberId: string, customerId: string): Promise<void> {
@@ -842,14 +867,18 @@ export class PostgresRepository implements Repository {
       weekly_cents: number;
       first_day: string | null;
       last_day: string | null;
+      pickup_first_offset: number;
+      pickup_last_offset: number;
       declined_week: string | null;
       needs_card: boolean;
     }>(
       `select s.id, s.status, s.cancelled_at, (s.status = 'active' and not s.comped and s.square_card_id is null) as needs_card, to_char(l.pickup_date, 'YYYY-MM-DD') as pickup_date, ${clevelandDay("l.paid_at")} as charged_date,
               s.first_charge_cents, s.weekly_cents,
               (select to_char(min(declined.pickup_date), 'YYYY-MM-DD') ${DECLINED_ROWS}) as declined_week,
-              to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day
+              to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day,
+              p.pickup_first_offset, p.pickup_last_offset
          from subscriptions s
+         join products p on p.id = s.product_id
          join ledger l on l.subscription_id = s.id
          left join pickup_weeks w on w.product_id = s.product_id and w.week_of = l.pickup_date
         where s.member_id = $1 and s.product_id = $2 and s.status = any($3::text[]) and l.paid_at is not null
@@ -859,7 +888,11 @@ export class PostgresRepository implements Repository {
     );
     const row = found.rows[0];
     if (!row) return null;
-    const week = pickupWeek(row.pickup_date, { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day });
+    const week = pickupWeek(
+      { pickupFirstOffset: row.pickup_first_offset, pickupLastOffset: row.pickup_last_offset },
+      row.pickup_date,
+      { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day },
+    );
     const newest = (await this.optionsOf([row.id])).get(row.id);
     return {
       confirmation: {
@@ -867,6 +900,7 @@ export class PostgresRepository implements Repository {
         pickupDate: row.pickup_date,
         firstDay: week.firstDay,
         lastDay: week.lastDay,
+        moved: week.moved,
         chargedDate: row.charged_date,
         firstChargeCents: row.first_charge_cents,
         weeklyCents: row.weekly_cents,
@@ -1225,7 +1259,8 @@ export class PostgresRepository implements Repository {
    * (issue 194), or one whose picks in effect for the week (DEC-033) sum to 0 cents, gets the same row, spending nothing; any other gets a `pending` row at
    * the sum. The spend rides on the insert, so a row that conflicts spends nothing. Issue 196: an `active` subscription holding
    * a `declined` row for an earlier week is locked, and gets a `locked` row at 0 cents first of all: before a week credit,
-   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Returns what it wrote, by kind.
+   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Issue 282: a `prepaid` product's
+   * week is never enrolled. Returns what it wrote, by kind.
    */
   async enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek> {
     if (!UUID_SHAPE.test(productId)) return { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
@@ -1241,6 +1276,7 @@ export class PostgresRepository implements Repository {
                                  from subscription_options so join options o on o.id = so.option_id
                                 where so.subscription_id = s.id and ${inEffectFor("$2::date")}) picked
           where s.product_id = $1 and ${dueIgnoringDecline("$2", "$3")}
+            and exists (select 1 from products p where p.id = s.product_id and p.billing = 'weekly')
             and (s.status = 'active' or not ${holdsDeclinedRowBefore("$2::date")})
             and not ${weekClosed("s.product_id", "$2::date")}
        ), inserted as (
@@ -1312,15 +1348,19 @@ export class PostgresRepository implements Repository {
       closed: boolean;
       first_day: string | null;
       last_day: string | null;
+      pickup_first_offset: number;
+      pickup_last_offset: number;
       options: NamedPick[];
     }>(
       `select l.id as ledger_id, s.id as subscription_id, s.status, s.member_id, m.square_customer_id as customer_id,
               s.square_card_id as card_id, l.charge_sent_at, l.amount_cents, l.attempt, to_char(l.pickup_date, 'YYYY-MM-DD') as pickup_date,
               s.created_at, ${weekClosed("s.product_id", "l.pickup_date")} as closed,
               to_char(w.first_day, 'YYYY-MM-DD') as first_day, to_char(w.last_day, 'YYYY-MM-DD') as last_day,
+              p.pickup_first_offset, p.pickup_last_offset,
               ${namedPicksFor("s.id", "l.pickup_date")} as options
          from ledger l
          join subscriptions s on s.id = l.subscription_id
+         join products p on p.id = s.product_id
          join members m on m.id = s.member_id
          left join pickup_weeks w on w.product_id = s.product_id and w.week_of = l.pickup_date
         where ${where} and m.square_customer_id is not null
@@ -1342,7 +1382,11 @@ export class PostgresRepository implements Repository {
       pickupDate: row.pickup_date,
       createdAt: row.created_at,
       closed: row.closed,
-      lastPickupDay: pickupWeek(row.pickup_date, { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day }).lastDay,
+      lastPickupDay: pickupWeek(
+        { pickupFirstOffset: row.pickup_first_offset, pickupLastOffset: row.pickup_last_offset },
+        row.pickup_date,
+        { weekOf: row.pickup_date, closedAt: null, note: null, firstDay: row.first_day, lastDay: row.last_day },
+      ).lastDay,
       options: row.options,
     }));
   }

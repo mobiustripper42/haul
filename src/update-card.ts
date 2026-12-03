@@ -97,7 +97,6 @@ async function saveAlone(deps: UpdateCardDeps, memberId: string, subscriptionId:
  */
 async function settle(deps: UpdateCardDeps, memberId: string, product: ProductWithOptions, row: PendingCharge, first: boolean, sourceId: string): Promise<UpdateCardResult> {
   const { repo, payments, clock } = deps;
-  const productId = product.id;
   const actor: Actor = { member: memberId };
 
   const finish = async (): Promise<UpdateCardResult | { unknown: unknown }> => {
@@ -127,7 +126,7 @@ async function settle(deps: UpdateCardDeps, memberId: string, product: ProductWi
     }
     // Only the call that turned the row paid emails: a row already paid has had its receipt, whether or not the card was saved.
     if (confirmed === "confirmed") {
-      await sendMemberEmail(deps, "card update", memberId, (member) => renderReceipt(repo, productId, row, paidAt, member, deps.siteUrl));
+      await sendMemberEmail(deps, "card update", memberId, (member) => renderReceipt(repo, product, row, paidAt, member, deps.siteUrl));
     }
     return confirmed === "confirmed" && !cardSaved ? { outcome: "paidNoCard", ledgerId: row.ledgerId } : { outcome: "paid", ledgerId: row.ledgerId };
   };

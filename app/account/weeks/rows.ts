@@ -1,6 +1,6 @@
 import { historyRows, lastPickup, lockedWeek, upcomingRows, type HistoryRow, type UpcomingRow } from "@core/account-weeks.js";
 import { memberMenuLines } from "@core/menus.js";
-import { nextPickup, pastWeeks, upcomingWeeks, weeksFrom, type AdminWeek, type ChangedWeek } from "@core/pickup-week.js";
+import { firstWeek, nextPickup, pastWeeks, upcomingWeeks, weeksFrom, type AdminWeek, type ChangedWeek } from "@core/pickup-week.js";
 import type { MemberWeeks } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { getRepository } from "../../services";
@@ -9,7 +9,7 @@ import type { Subscribed } from "../subscriber";
 /** The product's changed weeks and the subscription's ledger: the paired read every loader here starts from. */
 async function readWeeks(product: ProductWithOptions, subscriptionId: string): Promise<[ChangedWeek[], MemberWeeks]> {
   const repo = getRepository();
-  return Promise.all([repo.listChangedWeeks(product.id, product.firstPickupDate), repo.listMemberWeeks(subscriptionId)]);
+  return Promise.all([repo.listChangedWeeks(product.id, firstWeek(product)), repo.listMemberWeeks(subscriptionId)]);
 }
 
 /**
@@ -81,5 +81,5 @@ export async function loadWeekMenus({ product, confirmation }: Subscribed, rows:
 export async function loadLastPickup(product: ProductWithOptions, subscriptionId: string, now: Date): Promise<ReturnType<typeof lastPickup>> {
   const [changed, ledger] = await readWeeks(product, subscriptionId);
   const upcoming = upcomingRows(upcomingWeeks(product, now, changed), ledger, product);
-  return lastPickup(upcoming, historyOf(product, now, changed, ledger, product.firstPickupDate));
+  return lastPickup(upcoming, historyOf(product, now, changed, ledger, firstWeek(product)));
 }

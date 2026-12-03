@@ -1,6 +1,6 @@
 import { pluralKey, type Language, type Translator } from "@core/i18n.js";
 import type { Menu } from "@core/menus.js";
-import { cutoffDate, formatPickupDate, isDate, listedWeekTitle, nextCutoffDate, pickupWeek, weekTitle, type AdminWeek } from "@core/pickup-week.js";
+import { cutoffDate, firstWeek, formatPickupDate, isDate, listedWeekTitle, nextCutoffDate, weekTitle, type AdminWeek } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { Badge } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
@@ -251,7 +251,7 @@ function WeekRow({ week, wording, query }: { week: AdminWeek; wording: Wording; 
           {showMove && <Badge kind="moved">{t("admin.weeks.badgeMoved")}</Badge>}
           {week.note !== null && <Badge kind="note">{t("admin.weeks.badgeNote")}</Badge>}
         </div>
-        {showMove && <Hint>{t("admin.weeks.movedFrom", { days: weekTitle(t, pickupWeek(week.weekOf, null), language) })}</Hint>}
+        {showMove && <Hint>{t("admin.weeks.movedFrom", { days: weekTitle(t, week.ordinary, language) })}</Hint>}
         <Hint>{cutoffLine}</Hint>
         {!closed && (menuName !== null ? <Hint>{t("admin.weeks.menuLine", { name: menuName })}</Hint> : <Hint danger>{t("admin.weeks.noMenuYet")}</Hint>)}
         {closedLine !== null && <Hint>{closedLine}</Hint>}
@@ -277,7 +277,7 @@ export default async function AdminWeeks({ searchParams }: { searchParams: Promi
   const [t, language, query] = await Promise.all([getTranslator(), getLanguage(), searchParams]);
   const repo = getRepository();
   const { product, weeks, menus: weekMenus } = await loadCalendar(repo, new Date());
-  const [counts, menus] = await Promise.all([repo.listWeekCounts(product.id, weeks[0]?.weekOf ?? product.firstPickupDate), repo.listMenus()]);
+  const [counts, menus] = await Promise.all([repo.listWeekCounts(product.id, weeks[0]?.weekOf ?? firstWeek(product)), repo.listMenus()]);
   const wording: Wording = { t, language, product, counts, menus, weekMenus };
   const closing = weeks.find((week) => week.weekOf === one(query.close) && week.closedAt === null);
   const reopening = weeks.find((week) => week.weekOf === one(query.reopen) && week.canReopen);

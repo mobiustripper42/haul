@@ -7,6 +7,7 @@ import { menuSections, type Menu } from "./menus.js";
 import {
   addDays,
   clevelandDate,
+  firstWeek,
   formatPickupDate,
   menuEmailDate,
   nextCutoffDate,
@@ -76,7 +77,7 @@ export async function currentWeekMenu(
   product: ProductWithOptions,
   now: Date,
 ): Promise<{ week: AdminWeek; menu: Menu | null; sentAt: Date | null } | null> {
-  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, product.firstPickupDate));
+  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, firstWeek(product)));
   const first = weeks[0];
   const week = first ? nextPickup(weeks, first.weekOf) : null;
   if (!week) return null;
@@ -192,7 +193,7 @@ async function reminderWeeks(
   const today = clevelandDate(now);
   const last = addDays(today, days);
   const weeks: AdminWeek[] = [];
-  for (const week of upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, product.firstPickupDate))) {
+  for (const week of upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, firstWeek(product)))) {
     if (week.closedAt === null && week.firstDay >= today && week.firstDay <= last && (await lacks(week))) weeks.push(week);
   }
   return weeks;

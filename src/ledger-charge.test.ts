@@ -12,9 +12,9 @@ import { InMemoryRepository } from "./adapters/in-memory-repository.js";
 import { runCharges } from "./charge-run.js";
 import { sha256Key } from "./customer-match.js";
 import { createTranslator } from "./i18n.js";
-import { chargeLine, orderKey, sendCharge, settlePaid, takeCharge } from "./ledger-charge.js";
+import { chargeLine, orderKey, sendCharge, settlePaid, takeCharge, weekNamed } from "./ledger-charge.js";
 import { mealLabel } from "./member-list.js";
-import { monthDay } from "./pickup-week.js";
+import { monthDay, pickupWeek, weekTitle } from "./pickup-week.js";
 import { IDEMPOTENCY_KEY_MAX, IdempotencyKeyReusedError, OrderAlreadyPaidError, PaymentsError, type Card, type ChargeLine } from "./ports/payments.js";
 import type { Actor, PendingSignup, PendingSignupInput, Repository } from "./ports/repository.js";
 
@@ -132,6 +132,24 @@ describe("chargeLine (issue 297)", () => {
       note: createTranslator("en")("square.line.week", { date: monthDay("2027-01-17", "en") }),
     });
     expect(line.note).toContain(monthDay("2027-01-17", "en"));
+  });
+});
+
+// Issue 283: a week's name in a receipt or notice is read through the product's own pickup days. The title's own rule is
+// weekTitle's (src/pickup-week-calendar.test.ts); here weekNamed hands it the product's week.
+describe("weekNamed (issue 283)", () => {
+  it("AC6: for a product picked up the Thursday before its Sunday, the week of June 13 is named as weekTitle names that product's ordinary week", async () => {
+    const thursday = repo.addProduct({
+      name: "Thursday",
+      cap: 50,
+      firstPickupDate: "2027-06-10",
+      cutoffWeekday: 1,
+      cutoffTime: "24:00",
+      pickupFirstOffset: -3,
+      pickupLastOffset: -3,
+      optionTypes: [],
+    });
+    expect(await weekNamed(repo, thursday, "2027-06-13", "en")).toBe(weekTitle(createTranslator("en"), pickupWeek(thursday, "2027-06-13", null), "en"));
   });
 });
 

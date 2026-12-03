@@ -60,7 +60,7 @@ async function pickupDayOf(product: ProductWithOptions, out: PendingSignup | nul
   const repo = getRepository();
   if (out) {
     const changed = (await repo.listChangedWeeks(product.id, out.pickupDate)).find((week) => week.weekOf === out.pickupDate) ?? null;
-    return pickupWeek(out.pickupDate, changed).firstDay;
+    return pickupWeek(product, out.pickupDate, changed).firstDay;
   }
   const now = new Date();
   return firstPickup(product, now, await repo.listChangedWeeks(product.id, clevelandDate(now))).firstDay;
