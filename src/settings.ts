@@ -29,6 +29,6 @@ export async function wholeNumberSetting(repo: Repository, key: string, fallback
     const value = Number(raw.trim());
     if (below === undefined || value < below) return value;
   }
-  console.error("setting is not a whole number, using the fallback", { key, fallback });
+  console.error("setting is not a whole number, or is too large, using the fallback", { key, fallback });
   return fallback;
 }
