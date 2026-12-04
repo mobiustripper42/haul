@@ -25,6 +25,8 @@ const row = (over: Partial<Subscriber> = {}): Subscriber => ({
   status: "active",
   refundOwed: false,
   cardDeclined: false,
+  employee: false,
+  role: "member",
   ...over,
 });
 

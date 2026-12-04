@@ -150,6 +150,9 @@ export type Subscriber = {
   status: "active" | "cancelled";
   refundOwed: boolean;
   cardDeclined: boolean;
+  /** Issue 315: the member's employee mark and role, as stored. */
+  employee: boolean;
+  role: Role;
 };
 
 /**
@@ -164,6 +167,9 @@ export type UnsubscribedMember = {
   phone: string | null;
   createdDate: string;
   confirmed: boolean;
+  /** Issue 315: the member's employee mark and role, as stored. */
+  employee: boolean;
+  role: Role;
 };
 
 /**
@@ -499,6 +505,8 @@ export interface Repository extends SignInStore, RateLimitStore {
   /** Issue 231: the `settings` row's value for `key`; null when it has none. */
   readSetting(key: string): Promise<string | null>;
   setMenuEmails(memberId: string, on: boolean): Promise<Member | null>;
+  /** Issue 315: sets or clears the member's employee mark; null, writing nothing, when there is no such member. */
+  setEmployee(memberId: string, on: boolean): Promise<Member | null>;
   /**
    * Issue 174: a token when this call took the run's lease (none held, or the held one expired at or before `at`), held
    * until `until`; null otherwise.

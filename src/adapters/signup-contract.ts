@@ -1049,6 +1049,8 @@ export function runSignupContract(
             status: "active",
             refundOwed: false,
             cardDeclined: false,
+            employee: false,
+            role: "member",
           },
         ]);
       });
@@ -1408,6 +1410,8 @@ export function runSignupContract(
               phone: "216-555-0100",
               createdDate: clevelandDate(member.createdAt),
               confirmed: false,
+              employee: false,
+              role: "member",
             },
           ]);
         });
@@ -1467,6 +1471,44 @@ export function runSignupContract(
           await newMember("linh@example.com");
 
           expect(await unsubscribed()).toEqual(["linh@example.com", "grace@example.com", "ada@example.com"]);
+        });
+      });
+    });
+
+    // Issue 315, AC11: both lists carry each row's employee mark and role as stored, and the screen asks isEmployee
+    // (src/members.test.ts), so the rule has no copy in SQL. How a mark is set is the repository contract's.
+    describe("issue 315 — the employee mark and role on both lists", () => {
+      const confirmed = async (who: string): Promise<PendingSignup> => {
+        const signup = await saved({ memberId: who });
+        expect(await repo.confirmSignupRows(signup.ledgerId, `PAYMENT_${signup.ledgerId}`, signup.amountCents, PAID_AT)).toBe("confirmed");
+        return signup;
+      };
+
+      it("AC11: listSubscribers gives each row its member's mark and role: a marked member, an unmarked admin and an unmarked member", async () => {
+        const marked = await confirmed(memberId);
+        await repo.setEmployee(memberId, true);
+        const lenny = await repo.createMember({ email: "lenny@example.com", role: "admin" });
+        const admins = await confirmed(lenny.id);
+        const plain = await confirmed((await repo.createMember({ email: "grace@example.com" })).id);
+
+        const rows = await repo.listSubscribers(product.id);
+
+        expect(Object.fromEntries(rows.map((row) => [row.subscriptionId, { employee: row.employee, role: row.role }]))).toEqual({
+          [marked.subscriptionId]: { employee: true, role: "member" },
+          [admins.subscriptionId]: { employee: false, role: "admin" },
+          [plain.subscriptionId]: { employee: false, role: "member" },
+        });
+      });
+
+      it("AC11: listUnsubscribedMembers gives each row its mark and role: a marked member and an unmarked one", async () => {
+        await repo.setEmployee(memberId, true);
+        const grace = await repo.createMember({ email: "grace@example.com" });
+
+        const rows = await repo.listUnsubscribedMembers(product.id);
+
+        expect(Object.fromEntries(rows.map((row) => [row.memberId, { employee: row.employee, role: row.role }]))).toEqual({
+          [memberId]: { employee: true, role: "member" },
+          [grace.id]: { employee: false, role: "member" },
         });
       });
     });

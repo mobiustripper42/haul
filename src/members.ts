@@ -24,7 +24,14 @@ export type Member = {
   squareCustomerId: string | null;
   /** Issue 141: whether the weekly menu email goes to the member; sign-in codes, receipts and card notices ignore it. */
   menuEmails: boolean;
+  /** Issue 315: an admin's mark that the member is a Re:Source Cleveland employee; absent reads as false. */
+  employee?: boolean;
 };
+
+/** Issue 315: whether the person counts as an employee: the mark is set, or the role is admin. */
+export function isEmployee(member: { employee?: boolean; role: Role }): boolean {
+  return member.employee === true || member.role === "admin";
+}
 
 /** The member's name as a person reads it, "First Last", whichever is stored; `null` with neither. */
 export function memberDisplayName(member: Pick<Member, "firstName" | "lastName">): string | null {

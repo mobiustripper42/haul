@@ -18,6 +18,7 @@ import { TextLink } from "../../components/ui/text-link";
 import { fill } from "../fill";
 import { adminMemberPath } from "../paths";
 import { SubscriptionStatus } from "../subscription-badges";
+import { EmployeeBadge } from "./employee-badge";
 
 /**
  * The words the page has translated for this list, which a client component cannot get for itself. `noMatch`
@@ -39,6 +40,8 @@ export type MembersListText = {
   joinedLine: string;
   past: string;
   earlier: string;
+  /** Issue 315: the Employee badge's word. */
+  employee: string;
 };
 
 const SORT_BY_ID = "members-sort";
@@ -66,6 +69,15 @@ export function MembersList({ rows, text, language }: { rows: MemberRow[]; text:
     });
   /** The person's name, linking to their current subscription's member page. */
   const nameOf = ({ current }: MemberRow) => <TextLink href={adminMemberPath(current.subscriptionId)}>{subscriberName(current)}</TextLink>;
+  /** The Employee badge, for the person's current row. */
+  const employeeOf = ({ current }: MemberRow) => <EmployeeBadge person={current} label={text.employee} />;
+  /** The name with the Employee badge after it, for the table's name cell. */
+  const nameWithBadge = (person: MemberRow) => (
+    <span className="flex flex-wrap items-center gap-2">
+      {nameOf(person)}
+      {employeeOf(person)}
+    </span>
+  );
   /** A person's toggle, "{n} earlier". */
   const toggleOf = (person: MemberRow) => (
     <RolldownToggle open={open.has(person.memberId)} onToggle={() => toggle(person.memberId)}>
@@ -121,11 +133,11 @@ export function MembersList({ rows, text, language }: { rows: MemberRow[]; text:
             person.earlier.length > 0 ? (
               // -mb-3: the toggle's 44px touch box takes back the cell's bottom padding, so the earlier lines sit close under it.
               <div className="-mb-3 flex flex-col items-start">
-                {nameOf(person)}
+                {nameWithBadge(person)}
                 {toggleOf(person)}
               </div>
             ) : (
-              nameOf(person)
+              nameWithBadge(person)
             ),
             person.current.email,
             formatPhone(person.current.phone),
@@ -157,7 +169,12 @@ export function MembersList({ rows, text, language }: { rows: MemberRow[]; text:
         rows={shown.map((person) => ({
           id: person.current.subscriptionId,
           title: nameOf(person),
-          badge: statusOf(person.current),
+          badge: (
+            <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+              {employeeOf(person)}
+              {statusOf(person.current)}
+            </span>
+          ),
           detail: joinedLineOf(person.current),
           note: [person.current.email, formatPhone(person.current.phone)].filter(Boolean).join(" · "),
           under:
