@@ -17,7 +17,8 @@ All estimates from planning poker between Eric and Claude, 2026-10-24/25. Where 
 higher number won.
 Phase 3 was pokered between Eric and Claude on 2026-11-29: tasks 3.1–3.13 in the planning chat, one
 task per turn, and tasks 3.14 and 3.15 in a Claude Code session. Phases 4–7 carry draft numbers
-only and are pokered at each phase's start.
+only and are pokered at each phase's start. Tasks 2.17–2.19, the two discounts, were pokered between
+Eric and Claude in a Claude Code session on 2026-12-03.
 Tests are baked into every task estimate — no separate testing tasks.
 Every screen is two designs, desktop and mobile, and the points include both.
 Hours for pricing, and how they were derived: `docs/ESTIMATE-2026-10-25.md` (a dated snapshot).
@@ -141,8 +142,11 @@ pickup.
 | 2.14 | Menu translation: port, provider, stored translations | 5 | [#146](https://github.com/mobiustripper42/haul/issues/146) |
 | 2.15 | Admin handbook for Lenny, with phone screenshots | 3 | [#147](https://github.com/mobiustripper42/haul/issues/147) · Written last; linked from the admin area |
 | 2.16 | Rehearsal week in production with real early members | 3 | [#148](https://github.com/mobiustripper42/haul/issues/148) · Eric, Annabel, Lenny as real subscriptions starting that week — no test flag (spec §7.10). After 2.1–2.15. Needs one real Monday cutoff before the first January charge (date pending spec open questions 1, 2, 5); real charges, refunded by hand; fixes it finds are extra |
+| 2.17 | Promo code at the Supper Club's pay step | 5 | No issue yet · Added 2026-12-03 (Eric). A code the operator writes with SQL or a seed takes its percent off the first charge; later weeks are full price (spec §7.14). No admin screen (DEC-007), no use limit, no end date. The first code is the employee test code, 10%. `/csa` is left out: it has no pay step until task 3.5 |
+| 2.18 | Employee mark on a member, set by an admin | 3 | No issue yet · Added 2026-12-03 (Eric). A yes/no on the member, set on the admin members page, in both of its lists: subscribers, and members with no subscription. The percent is a setting, 10% as the example. Changes no charge by itself. Split from 2.19: as one row they read as 13 |
+| 2.19 | A marked member pays the percent off every charge | 8 | No issue yet · Added 2026-12-03 (Eric). After 2.18. The signup charge, every weekly charge and the weekly amount after a switch, plus every screen and email that shows a member their price. The weekly run reuses the comp's 0-cent override in `enrolWeek` (issue 194). A week already on the ledger keeps its amount, and the member is not asked to agree again (spec §7.14) |
 
-**Phase 2 total: 95 pts + 2.2b** (2.1's 13 re-split as 5 + 8 on 2026-11-10, 2.1c's 3 added; 2.2b unpointed; 2.4's 5 re-split as 5 + 5 + 5 on 2026-11-11)
+**Phase 2 total: 113 pts + 2.2b** (2.17–2.19's 16 added on 2026-12-03, to 97: the 95 here before had missed 2.7's re-point from 2 to 4; 2.1's 13 re-split as 5 + 8 on 2026-11-10, 2.1c's 3 added; 2.2b unpointed; 2.4's 5 re-split as 5 + 5 + 5 on 2026-11-11)
 
 **Ejection point:** a January week runs end to end — menu out, charges in, pick list ready — with
 nobody touching it.
