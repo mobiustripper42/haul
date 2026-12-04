@@ -9,7 +9,10 @@ import { DataTable } from "../../components/ui/data-table";
 import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { RowList } from "../../components/ui/row-list";
+import { TextLink } from "../../components/ui/text-link";
 import { fill } from "../fill";
+import { adminAccountPath } from "../paths";
+import { EmployeeBadge } from "./employee-badge";
 
 /**
  * Issue 263: the words the page has translated for the never-subscribed card. `accountMadeLine` holds `{date}`.
@@ -21,6 +24,8 @@ export type NeverSubscribedText = {
   columns: Record<"name" | "email" | "phone" | "accountMade", string>;
   notConfirmed: string;
   accountMadeLine: string;
+  /** Issue 315: the Employee badge's word. */
+  employee: string;
 };
 
 /**
@@ -30,6 +35,8 @@ export type NeverSubscribedText = {
  */
 export function NeverSubscribedList({ rows, text, language }: { rows: UnsubscribedMember[]; text: NeverSubscribedText; language: Language }) {
   const notConfirmed = <Badge kind="unconfirmed">{text.notConfirmed}</Badge>;
+  const nameOf = (row: UnsubscribedMember) => <TextLink href={adminAccountPath(row.memberId)}>{subscriberName(row)}</TextLink>;
+  const employeeOf = (row: UnsubscribedMember) => <EmployeeBadge person={row} label={text.employee} />;
   return (
     <Card width="fill">
       <Heading level={2}>{text.title}</Heading>
@@ -48,7 +55,10 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
             rows={rows.map((row) => ({
               id: row.memberId,
               cells: [
-                subscriberName(row),
+                <span key="name" className="flex flex-wrap items-center gap-2">
+                  {nameOf(row)}
+                  {employeeOf(row)}
+                </span>,
                 <span key="email" className="flex flex-wrap items-center gap-2">
                   {row.email}
                   {!row.confirmed && notConfirmed}
@@ -61,8 +71,13 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
           <RowList
             rows={rows.map((row) => ({
               id: row.memberId,
-              title: subscriberName(row),
-              badge: row.confirmed ? null : notConfirmed,
+              title: nameOf(row),
+              badge: (
+                <span className="inline-flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                  {employeeOf(row)}
+                  {!row.confirmed && notConfirmed}
+                </span>
+              ),
               detail: fill(text.accountMadeLine, { date: formatShortDate(row.createdDate, language) }),
               note: [row.email, formatPhone(row.phone)].filter(Boolean).join(" · "),
             }))}

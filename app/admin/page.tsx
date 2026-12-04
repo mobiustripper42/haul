@@ -80,6 +80,7 @@ export default async function Admin() {
                   joinedLine: t("admin.members.joinedLine", { meal: "{meal}", date: "{date}" }),
                   past: t("admin.members.past"),
                   earlier: t("admin.members.earlier", { n: "{n}" }),
+                  employee: t("admin.member.employeeBadge"),
                 }}
               />
             )}
@@ -99,6 +100,7 @@ export default async function Admin() {
               },
               notConfirmed: t("admin.members.notConfirmed"),
               accountMadeLine: t("admin.members.accountMadeLine", { date: "{date}" }),
+              employee: t("admin.member.employeeBadge"),
             }}
           />
         </div>

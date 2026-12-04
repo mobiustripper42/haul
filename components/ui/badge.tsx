@@ -19,6 +19,8 @@ const LOOKS = {
   locked: OUTLINE,
   /** An account whose email is not confirmed (issue 263): the plain outline, no icon. */
   unconfirmed: OUTLINE,
+  /** A person who counts as a Re:Source Cleveland employee (issue 315): the plain outline, no icon. */
+  employee: OUTLINE,
 } as const;
 
 export type BadgeKind = keyof typeof LOOKS;

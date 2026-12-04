@@ -37,6 +37,7 @@ export const AUDIT_ENTRY_POINTS: AuditEntryPoints = {
   "app/account/cancel/actions.ts#cancelSubscription": { none: "writes subscriptions; audited by trigger" },
   "app/account/card/actions.ts#saveCard": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved"] },
   "app/admin/members/[subscription]/actions.ts#cancelForMember": { none: "writes subscriptions; audited by trigger" },
+  "app/admin/members/actions.ts#setEmployeeMark": { none: "writes members; audited by trigger" },
   "app/account/details-actions.ts#saveDetails": { records: ["rate_limit_refusal"] },
   "app/account/details-actions.ts#confirmEmailChange": { records: ["email_changed"] },
   "app/account/details-actions.ts#resendEmailChange": { records: ["rate_limit_refusal"] },

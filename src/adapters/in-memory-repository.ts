@@ -129,6 +129,7 @@ export class InMemoryRepository implements Repository {
       emailConfirmedAt: null,
       squareCustomerId: null,
       menuEmails: true,
+      employee: false,
     };
     this.members.set(member.id, member);
     return copy(member);
@@ -659,6 +660,16 @@ export class InMemoryRepository implements Repository {
     return copy(replaced);
   }
 
+  /** Issue 315: sets or clears the member's employee mark; null, writing nothing, when there is no such member. */
+  async setEmployee(memberId: string, on: boolean): Promise<Member | null> {
+    const member = this.members.get(memberId);
+    if (!member) return null;
+    // A new object, not a mutation: `withActor` restores the map's entries on rollback.
+    const replaced: Member = { ...member, employee: on };
+    this.members.set(memberId, replaced);
+    return copy(replaced);
+  }
+
   async listWeekCredits(productId: string, weekOf: string): Promise<WeekCredit[]> {
     return this.creditsOfWeek(productId, weekOf).map((credit) => ({
       id: credit.id,
@@ -1056,6 +1067,8 @@ export class InMemoryRepository implements Repository {
         status: subscription.status as "active" | "cancelled",
         refundOwed: subscription.status === "cancelled" && this.unspentCreditsOf(subscription.id) > 0,
         cardDeclined: subscription.status === "active" && this.holdsDeclinedRow(subscription.id),
+        employee: member.employee === true,
+        role: member.role,
       }));
   }
 
@@ -1073,6 +1086,8 @@ export class InMemoryRepository implements Repository {
         phone: member.phone,
         createdDate: clevelandDate(member.createdAt),
         confirmed: member.emailConfirmedAt !== null,
+        employee: member.employee === true,
+        role: member.role,
       }));
   }
 

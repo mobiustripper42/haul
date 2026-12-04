@@ -356,8 +356,9 @@ Two discounts, both in Phase 2 (Eric, 2026-12-03). Neither depends on the other.
   charged at full price. A code has nothing to do with being an employee. Codes are rows the operator
   writes with SQL or a seed (DEC-007): there is no admin screen for them, no limit on how many
   members use one and no end date. The first code, used for testing, is an employee code for 10% off.
-- **Employee discount.** An admin marks a member as a Re:Source Cleveland employee on the admin
-  members page, which also lists members with no subscription. While the mark is set, the member gets a
+- **Employee discount.** An admin marks a member as a Re:Source Cleveland employee on that
+  person's admin page, reached from either list on the admin members page (subscribers, and members
+  with no subscription). An admin counts as an employee with no mark. While the mark is set, the member gets a
   percent off every charge: the signup charge, every weekly charge and the weekly amount after a
   switch. The percent is a setting, 10% as the example. The discount starts with the next charge
   after the mark is set: a week already on the ledger keeps its amount, and a member marked after

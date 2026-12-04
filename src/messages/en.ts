@@ -130,6 +130,13 @@ export const en = {
   "admin.member.confirm": "Cancel their Supper Club",
   "admin.member.keep": "Keep it",
   "admin.member.cancelFor": "Cancel for this member",
+  "admin.member.employeeBadge": "Employee",
+  "admin.member.employeeTitle": "Employee",
+  "admin.member.employeeNo": "Not marked as a Re:Source Cleveland employee.",
+  "admin.member.employeeYes": "Marked as a Re:Source Cleveland employee.",
+  "admin.member.employeeAdmin": "Admins count as employees.",
+  "admin.member.markEmployee": "Mark as employee",
+  "admin.member.unmarkEmployee": "Remove the employee mark",
   "admin.nav.members": "Members",
   "admin.nav.menus": "Menus",
   "admin.nav.weeks": "Weeks",
@@ -173,6 +180,7 @@ export const en = {
 - Refund owed: they cancelled while holding a week credit. Refund one week in Square.
 - To cancel for a member, open them and use Cancel for this member. Do it only when they asked. Their last paid pickup still happens.
 - No subscription yet lists people who made an account and never paid.
+- To mark a Re:Source Cleveland employee, open them and use Mark as employee. You can open anyone under Members or under No subscription yet. Admins count as employees.
 
 ## What the app leaves to you
 - Every refund is done in Square. The app never refunds.

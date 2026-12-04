@@ -45,10 +45,11 @@ type MemberRow = {
   email_confirmed_at: Date | null;
   square_customer_id: string | null;
   menu_emails: boolean;
+  employee: boolean;
 };
 
 const MEMBER_COLUMNS =
-  "id, email, language, role, created_at, first_name, last_name, phone, email_confirmed_at, square_customer_id, menu_emails";
+  "id, email, language, role, created_at, first_name, last_name, phone, email_confirmed_at, square_customer_id, menu_emails, employee";
 
 const toMember = (row: MemberRow): Member => ({
   id: row.id,
@@ -62,6 +63,7 @@ const toMember = (row: MemberRow): Member => ({
   emailConfirmedAt: row.email_confirmed_at,
   squareCustomerId: row.square_customer_id,
   menuEmails: row.menu_emails,
+  employee: row.employee,
 });
 
 type EmailChangeRow = { member_id: string; new_email: string; code_hash: string; expires_at: Date; attempts: number };
@@ -1144,6 +1146,13 @@ export class PostgresRepository implements Repository {
     return rows[0] ? toMember(rows[0]) : null;
   }
 
+  /** Issue 315: sets or clears the member's employee mark; null, writing nothing, for an id that is no member's. */
+  async setEmployee(memberId: string, on: boolean): Promise<Member | null> {
+    if (!UUID_SHAPE.test(memberId)) return null;
+    const { rows } = await this.db.query<MemberRow>(`update members set employee = $2 where id = $1 returning ${MEMBER_COLUMNS}`, [memberId, on]);
+    return rows[0] ? toMember(rows[0]) : null;
+  }
+
   /**
    * A week credit for each `paid` ledger row of the product's subscriptions for the week that has none, granted at
    * `now`, with a copy of the row's picks beside it (`rowPicks`: DEC-033, and the spent week credit's for a row one paid); with `ledgerId`, for that row alone. The one home for
@@ -1671,12 +1680,15 @@ export class PostgresRepository implements Repository {
       status: "active" | "cancelled";
       refund_owed: boolean;
       card_declined: boolean;
+      employee: boolean;
+      role: Role;
     }>(
       `select s.id, s.member_id, m.first_name, m.last_name, m.email, m.phone,
               ${clevelandDay("paid.first_paid_at")} as joined, s.status,
               (s.status = 'cancelled'
                 and exists (select 1 from week_credits c where c.subscription_id = s.id and c.spent_on is null)) as refund_owed,
-              (s.status = 'active' and ${HOLDS_DECLINED_ROW}) as card_declined
+              (s.status = 'active' and ${HOLDS_DECLINED_ROW}) as card_declined,
+              m.employee, m.role
          from subscriptions s
          join members m on m.id = s.member_id
          join lateral (
@@ -1700,6 +1712,8 @@ export class PostgresRepository implements Repository {
       status: row.status,
       refundOwed: row.refund_owed,
       cardDeclined: row.card_declined,
+      employee: row.employee,
+      role: row.role,
     }));
   }
 
@@ -1716,9 +1730,12 @@ export class PostgresRepository implements Repository {
       phone: string | null;
       created: string;
       confirmed: boolean;
+      employee: boolean;
+      role: Role;
     }>(
       `select m.id, m.first_name, m.last_name, m.email, m.phone,
-              ${clevelandDay("m.created_at")} as created, (m.email_confirmed_at is not null) as confirmed
+              ${clevelandDay("m.created_at")} as created, (m.email_confirmed_at is not null) as confirmed,
+              m.employee, m.role
          from members m
         where m.role = 'member'
           and not exists (
@@ -1737,6 +1754,8 @@ export class PostgresRepository implements Repository {
       phone: row.phone,
       createdDate: row.created,
       confirmed: row.confirmed,
+      employee: row.employee,
+      role: row.role,
     }));
   }
 

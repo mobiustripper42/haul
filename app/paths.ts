@@ -92,3 +92,5 @@ export const menuEmailsOffPath = (memberId: string, token: string): string => `$
 export const adminMemberPath = (subscriptionId: string): string => `/admin/members/${encodeURIComponent(subscriptionId)}`;
 /** The value of the admin member page's `cancel` query that opens the confirm card, as Switch opens its pickers. */
 export const ADMIN_MEMBER_CANCEL_OPEN = "1";
+/** Issue 315: the admin's page for any member, subscriber or not. */
+export const adminAccountPath = (memberId: string): string => `/admin/members/account/${encodeURIComponent(memberId)}`;
