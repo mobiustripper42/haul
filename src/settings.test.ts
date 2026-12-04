@@ -51,3 +51,28 @@ describe("AC9 (issue 231) — wholeNumberSetting", () => {
     },
   );
 });
+
+// Issue 316: `below` is the one home for "100 or more is the default"; employeeDiscountPercent takes one case through it
+// (src/employee-discount.test.ts).
+describe("AC2 (issue 316) — wholeNumberSetting with below", () => {
+  const BELOW = 100;
+
+  it("AC2: a whole number under below is that number, and nothing is logged", async () => {
+    repo.setSetting(KEY, "99");
+    expect(await wholeNumberSetting(repo, KEY, FALLBACK, BELOW)).toBe(99);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it.each(["100", "250"])("AC2: a row holding %j, at or above below, is the fallback, with one log line naming the key", async (value) => {
+    repo.setSetting(KEY, value);
+    expect(await wholeNumberSetting(repo, KEY, FALLBACK, BELOW)).toBe(FALLBACK);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(inspect(logged.mock.calls[0], { depth: 5 })).toContain(KEY);
+  });
+
+  it("AC2: with no below, as the reminders read it, 100 is 100", async () => {
+    repo.setSetting(KEY, "100");
+    expect(await wholeNumberSetting(repo, KEY, FALLBACK)).toBe(100);
+    expect(logged).not.toHaveBeenCalled();
+  });
+});

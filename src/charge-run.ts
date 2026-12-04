@@ -1,4 +1,5 @@
 import { renderEmail } from "./email-templates.js";
+import { employeeDiscountPercent, memberSignupConfirmation } from "./employee-discount.js";
 import {
   chargeLine,
   logStepFailure,
@@ -96,7 +97,9 @@ async function chargeRunBody(deps: ChargeRunDeps): Promise<ChargeRunReport> {
   const weekOf = latestCutoffWeek(product, now);
   const report = zeroReport(weekOf, false);
   if (weekOf !== null) {
-    const enrolled = await repo.withActor(CHARGE_RUN_ACTOR, (scoped) => scoped.enrolWeek(product.id, weekOf, cutoffInstant(product, weekOf)));
+    // Issue 316: read once per firing; every enrol of the firing takes the same percent.
+    const employeePercent = await employeeDiscountPercent(repo);
+    const enrolled = await repo.withActor(CHARGE_RUN_ACTOR, (scoped) => scoped.enrolWeek(product.id, weekOf, cutoffInstant(product, weekOf), employeePercent));
     report.enrolled = enrolled.pending + enrolled.zeroCents + enrolled.byWeekCredit.length + enrolled.locked.length;
     report.locked = enrolled.locked.length;
     // After the commit, as the receipt is: a row paid by a week credit is paid, and its member is told so.
@@ -234,7 +237,7 @@ function sendEmail(deps: ChargeRunDeps, productId: string, row: PendingCharge, s
   const { repo, email, siteUrl, accountUrl } = deps;
   return sendMemberEmail(deps, row.memberId, async (member) => {
     if (stranded) {
-      const confirmation = await repo.findSignupConfirmation(row.memberId, productId);
+      const confirmation = await memberSignupConfirmation(repo, member, productId);
       if (confirmation) await deliverSignupConfirmation(email, member, confirmation, accountUrl, siteUrl);
       return null;
     }

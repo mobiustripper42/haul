@@ -181,6 +181,8 @@ export const en = {
 - To cancel for a member, open them and use Cancel for this member. Do it only when they asked. Their last paid pickup still happens.
 - No subscription yet lists people who made an account and never paid.
 - To mark a Re:Source Cleveland employee, open them and use Mark as employee. You can open anyone under Members or under No subscription yet. Admins count as employees.
+- An employee pays less on every charge, starting with the next one. A week already charged keeps its price. Eric sets the percent.
+- The app sends no email when you set or remove the mark. Tell the person yourself.
 
 ## What the app leaves to you
 - Every refund is done in Square. The app never refunds.
@@ -377,6 +379,8 @@ export const en = {
   "supperClub.testCard": "Test card",
   "supperClub.todayLabel": "Today, for your first week",
   "supperClub.weeklyLabel": "Then every week, at the cutoff",
+  "supperClub.discountLabel": "Employee discount",
+  "supperClub.discountValue": "{percent}% off",
   "supperClub.pickupLine":
     "First pickup: {date}. After that, your card is charged {price} at the end of each Monday for the following week's pickup, until you cancel.",
   "supperClub.consent":

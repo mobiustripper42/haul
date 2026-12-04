@@ -22,6 +22,7 @@ import { PaymentsError } from "./ports/payments.js";
 import type { Actor, PendingCharge, PendingSignup } from "./ports/repository.js";
 import { priceOfChoices, type ProductWithOptions } from "./products.js";
 import { errorFields } from "./record-event.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "./settings.js";
 import { deliverSignupConfirmation } from "./signup-email.js";
 
 // The Supper Club's weeks: January 3 is the first. January 10's cutoff is the end of Monday the 4th in Cleveland,
@@ -1484,5 +1485,94 @@ describe("AC3 (issue 297) — the run's charge names what it pays for", () => {
     };
     const line = chargeLine("Supper Club", row);
     expect(payments.charges).toMatchObject([{ amountCents: 8500, line, orderKey: orderKey(row, line) }]);
+  });
+});
+
+// Issue 316: the employee discount through the run. What enrolWeek writes for each kind of subscription, the mark as it
+// stands at enrolment and the rows the discount leaves alone are the repository's (src/adapters/charge-run-contract.ts);
+// who is an employee and the arithmetic are src/employee-discount.test.ts's. Here the run reads the setting once and
+// passes it, an employee and a member each take one case through it, a row already on the ledger is charged its amount,
+// and a stranded signup's confirmation carries the discounted weekly amount.
+describe("issue 316 — the employee discount", () => {
+  const discountAt = (percent: number) => repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, String(percent));
+  const mark = async (who: Subscriber): Promise<Member> => {
+    const marked = await repo.setEmployee(who.member.id, true);
+    if (!marked) throw new Error("the member just saved is gone");
+    return marked;
+  };
+  /** A subscriber whose member is an admin: the member subscriber() saves next is made first, with the admin role. */
+  const adminSubscriber = async (): Promise<Subscriber> => {
+    await repo.createMember({ email: `member-${members + 1}@example.com`, role: "admin" });
+    return subscriber();
+  };
+  const chargedTo = (who: Subscriber): number[] => payments.charges.filter((charge) => charge.customerId === who.customerId).map((charge) => charge.amountCents);
+  const weekPaidAt = async (who: Subscriber): Promise<number | undefined> =>
+    (await repo.listMemberWeeks(who.signup.subscriptionId)).paid.find((row) => row.weekOf === WEEK)?.amountCents;
+
+  it("AC4: with the setting at 10, a marked member and an unmarked admin are charged their picks less 10 percent, an unmarked member the sum, and each charge is its row's amount", async () => {
+    discountAt(10);
+    const ada = await subscriber();
+    await mark(ada);
+    const grace = await adminSubscriber();
+    const bob = await subscriber();
+    expect(await run()).toEqual(report({ enrolled: 3, paid: 3 }));
+    expect([chargedTo(ada), chargedTo(grace), chargedTo(bob)]).toEqual([[4500], [4500], [5000]]);
+    expect([await weekPaidAt(ada), await weekPaidAt(grace), await weekPaidAt(bob)]).toEqual([4500, 4500, 5000]);
+  });
+
+  it("AC4: the percent is the setting's, read at the firing: at 15 a marked member's week is charged 4250", async () => {
+    discountAt(15);
+    const ada = await subscriber();
+    await mark(ada);
+    await run();
+    expect(chargedTo(ada)).toEqual([4250]);
+  });
+
+  it("AC4: one firing reads the setting once, however many employees and members are due", async () => {
+    discountAt(10);
+    await mark(await subscriber());
+    await adminSubscriber();
+    await subscriber();
+    const read = vi.spyOn(repo, "readSetting");
+    await run();
+    expect(read.mock.calls.filter(([key]) => key === EMPLOYEE_DISCOUNT_PERCENT_KEY)).toHaveLength(1);
+  });
+
+  it("AC6: a row on the ledger before the mark was set is charged its own amount, 5000", async () => {
+    discountAt(10);
+    const ada = await subscriber();
+    await repo.addLedgerRow(ada.signup.subscriptionId, WEEK, "pending", 5000);
+    await mark(ada);
+    await run();
+    expect(chargedTo(ada)).toEqual([5000]);
+    expect(await weekPaidAt(ada)).toBe(5000);
+  });
+
+  it("AC10: a stranded employee signup the run confirms gets the signup confirmation carrying the amount charged and the discounted weekly amount", async () => {
+    discountAt(10);
+    const saved = await repo.saveAccount({ email: "stranded@example.com", firstName: "Ada", lastName: "Lovelace", phone: "216-555-0100", language: "en" });
+    const member = await repo.setEmployee(saved.id, true);
+    if (!member) throw new Error("the member just saved is gone");
+    const customerId = payments.addCustomer({ email: member.email, createdAt: SIGNED_UP_AT, updatedAt: SIGNED_UP_AT }).id;
+    await repo.setMemberSquareCustomer(member.id, customerId);
+    // As signUp leaves an employee's signup: the first charge discounted, the weekly amount the full price.
+    const signup = await repo.savePendingSignup({
+      memberId: member.id,
+      productId: product.id,
+      choices: picks(),
+      firstChargeCents: 4500,
+      weeklyCents: 5000,
+      pickupDate: FIRST,
+      consentText: "I agree to a weekly charge until I cancel.",
+      consentAt: SIGNED_UP_AT,
+    });
+    await repo.startSignupCharge(signup.subscriptionId, SIGNED_UP_AT);
+    await squareTookSignup({ member, customerId, cardId: null, sourceId: "cnon:card-stranded", signup });
+    await run();
+    const stored = await repo.findSignupConfirmation(member.id, product.id);
+    expect(stored).toMatchObject({ firstChargeCents: 4500, weeklyCents: 5000 });
+    const expected = new FakeEmail();
+    if (stored) await deliverSignupConfirmation(expected, member, { ...stored, weeklyCents: 4500 }, ACCOUNT_URL, SITE_URL);
+    expect(email.sent).toEqual(expected.sent);
   });
 });

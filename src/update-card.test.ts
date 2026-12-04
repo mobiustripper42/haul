@@ -20,6 +20,7 @@ import { clevelandDate, formatPickupDate, pickupWeek, weekTitle, type PickupWeek
 import { IdempotencyKeyReusedError, PaymentsError, type Card } from "./ports/payments.js";
 import type { Actor } from "./ports/repository.js";
 import type { ProductWithOptions } from "./products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "./settings.js";
 import { updateCard, type UpdateCardResult } from "./update-card.js";
 
 // The Supper Club's weeks: January 3 is the first. By NOW, Wednesday January 20, the cutoffs of January 17 and 24
@@ -878,5 +879,22 @@ describe("AC3 (issue 297) — the card update's charge names what it pays for", 
     const row = { ledgerId: jan17, amountCents: 8000, pickupDate: JAN_17, options: ADA_PICKS };
     const line = chargeLine("Supper Club", row);
     expect(payments.charges).toMatchObject([{ line, orderKey: orderKey(row, line) }]);
+  });
+});
+
+// Issue 316: a week already on the ledger keeps its amount when the mark is set. That the charge sent is the row's amount
+// is sendCharge's (src/ledger-charge.test.ts), and that enrolment leaves the row alone the repository's
+// (src/adapters/charge-run-contract.ts); here the card update charges the row it claims at its amount.
+describe("AC6 (issue 316) — an employee's declined week", () => {
+  it("AC6: with the mark set after the week was declined at 5000, the card update charges 5000 and the week is paid at 5000", async () => {
+    const jan17 = await declined(JAN_17, 5000);
+    expect(await repo.setEmployee(ada.member.id, true)).not.toBeNull();
+    repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+    expect(await update()).toEqual({ outcome: "paid", ledgerId: jan17 });
+    expect(payments.charges.map((charge) => charge.amountCents)).toEqual([5000]);
+    expect(await paidWeeks()).toEqual([
+      [FIRST, 5000],
+      [JAN_17, 5000],
+    ]);
   });
 });

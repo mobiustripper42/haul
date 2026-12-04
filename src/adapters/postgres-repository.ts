@@ -157,6 +157,12 @@ const inEffectFor = (weekExpr: string): string =>
                     where latest.subscription_id = so.subscription_id and latest.from_week <= ${weekExpr})`;
 
 /**
+ * Issue 316: a condition on the members row aliased `alias`: the member is an employee, the mark set or the role admin. A
+ * second copy of `isEmployee` (`src/members.ts`), since the query cannot call it; the repository contract holds the two together.
+ */
+const isEmployeeSql = (alias: string): string => `(${alias}.employee or ${alias}.role = 'admin')`;
+
+/**
  * Issue 297: a scalar expression: the picks of the set in effect (`inEffectFor`) for the week `weekExpr` gives, of the
  * subscription `subscriptionExpr`, named, as a jsonb array of `{ typeName, optionName }` in option-type order; `[]` when no
  * set starts on or before the week. The one home of it, used by `findOptionsForWeeks` and the pending reads (`findPendingSignup`,
@@ -1234,18 +1240,22 @@ export class PostgresRepository implements Repository {
    * (issue 194), or one whose picks in effect for the week (DEC-033) sum to 0 cents, gets the same row, spending nothing; any other gets a `pending` row at
    * the sum. The spend rides on the insert, so a row that conflicts spends nothing. Issue 196: an `active` subscription holding
    * a `declined` row for an earlier week is locked, and gets a `locked` row at 0 cents first of all: before a week credit,
-   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Returns what it wrote, by kind.
+   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Issue 316: the sum an
+   * employee's `pending` row is written at has `employeePercent` off it, in integer division (`discountedCents`' rule). Returns
+   * what it wrote, by kind.
    */
-  async enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek> {
+  async enrolWeek(productId: string, weekOf: string, cutoff: Date, employeePercent: number): Promise<EnrolledWeek> {
     if (!UUID_SHAPE.test(productId)) return { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
     const { rows } = await this.db.query<{ ledger_id: string; member_id: string; status: string; by_credit: boolean }>(
       `with due as (
          select s.id as subscription_id, s.member_id, s.created_at, s.comped, picked.cents,
+                ${isEmployeeSql("m")} as employee,
                 ${holdsDeclinedRowBefore("$2::date")} as locked,
                 (select c.id from week_credits c join ledger granted on granted.id = c.granted_for
                   where c.subscription_id = s.id and c.spent_on is null and granted.pickup_date < $2::date
                   order by granted.pickup_date, c.id limit 1) as credit_id
            from subscriptions s
+           join members m on m.id = s.member_id
            cross join lateral (select sum(o.price_cents)::int as cents
                                  from subscription_options so join options o on o.id = so.option_id
                                 where so.subscription_id = s.id and ${inEffectFor("$2::date")}) picked
@@ -1255,7 +1265,9 @@ export class PostgresRepository implements Repository {
        ), inserted as (
          insert into ledger (subscription_id, pickup_date, amount_cents, status, attempt, paid_at)
          select subscription_id, $2::date,
-                case when locked or credit_id is not null or comped then 0 else cents end,
+                case when locked or credit_id is not null or comped then 0
+                     when employee then cents - cents * $4::int / 100
+                     else cents end,
                 case when locked then 'locked' when credit_id is not null or comped or cents = 0 then 'paid' else 'pending' end,
                 1,
                 case when not locked and (credit_id is not null or comped or cents = 0) then $3::timestamptz end
@@ -1273,7 +1285,7 @@ export class PostgresRepository implements Repository {
        select inserted.id as ledger_id, due.member_id, inserted.status, (inserted.id in (select ledger_id from spent)) as by_credit
          from inserted join due on due.subscription_id = inserted.subscription_id
         order by due.created_at, due.subscription_id`,
-      [productId, weekOf, cutoff],
+      [productId, weekOf, cutoff, employeePercent],
     );
     return {
       pending: rows.filter((row) => row.status === "pending").length,

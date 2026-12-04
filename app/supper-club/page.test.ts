@@ -12,9 +12,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { createTranslator } from "@core/i18n.js";
+import { formatUsdWhole } from "@core/money.js";
 import { formatPickupDate } from "@core/pickup-week.js";
 import type { PendingSignupInput } from "@core/ports/repository.js";
 import type { ProductInput, ProductWithOptions } from "@core/products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
@@ -293,7 +295,7 @@ describe("issue 56 — the payment section", () => {
     await signIn();
     const wordings: SectionProps["wordings"] = sectionOf((await render()).element)?.wordings ?? {};
     expect(Object.keys(wordings).sort()).toEqual(["5000", "8000"]);
-    expect(wordings["8000"]).toEqual(paymentWording(t, { priceCents: 8000, firstPickup: "2027-01-03", language: "en" }));
+    expect(wordings["8000"]).toEqual(paymentWording(t, { priceCents: 8000, discountPercent: 0, firstPickup: "2027-01-03", language: "en" }));
   });
 
   it("AC2: it gets the picks in the query", async () => {
@@ -426,14 +428,14 @@ describe("AC25 (issue 254) — a charge that is out", () => {
     vi.setSystemTime(new Date("2026-12-29T05:00:00.000Z"));
     await stranded();
     const words = sectionOf((await render()).element)?.wordings["8000"];
-    expect(words).toEqual(paymentWording(t, { priceCents: 8000, firstPickup: "2027-01-03", language: "en" }));
+    expect(words).toEqual(paymentWording(t, { priceCents: 8000, discountPercent: 0, firstPickup: "2027-01-03", language: "en" }));
   });
 
   it("AC25: a row's week moved to Saturday and Sunday is named by its Saturday, January 2", async () => {
     await stranded();
     await services.repo.savePickupWeek(product.id, { weekOf: "2027-01-03", closedAt: null, note: "Moved", firstDay: "2027-01-02", lastDay: "2027-01-03" });
     const words = sectionOf((await render()).element)?.wordings["8000"];
-    expect(words).toEqual(paymentWording(t, { priceCents: 8000, firstPickup: "2027-01-02", language: "en" }));
+    expect(words).toEqual(paymentWording(t, { priceCents: 8000, discountPercent: 0, firstPickup: "2027-01-02", language: "en" }));
   });
 
   it.each([
@@ -589,5 +591,57 @@ describe("AC9 (issue 101) — step 3 names the member", () => {
     const { element } = await render();
     expect(noticesOf(element)).toEqual([t("supperClub.retryNotice")]);
     expectInOrder(positionsOf(element, [lineReading(SIGNED_IN_AS_PAULA), ofType(Notice)]));
+  });
+});
+
+// Issue 316: a signed-in employee's prices on /supper-club. Who is an employee is memberDiscountPercent's
+// (src/employee-discount.test.ts); here a marked member and an unmarked one go through the page. A visitor's pickers are
+// AC1's above, at full price. The wording's own words are payment-wording.test.ts's, and how the section draws them
+// payment-section.test.ts's.
+describe("AC9, AC14 (issue 316) — an employee's prices", () => {
+  beforeEach(() => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+  });
+
+  const mark = async (memberId: string, on: boolean) => {
+    expect(await services.repo.setEmployee(memberId, on)).not.toBeNull();
+  };
+  const signInMarked = async (on: boolean) => {
+    const member = await signIn();
+    await mark(member.id, on);
+    return member;
+  };
+
+  /** The first picker's option details, in order: each option's price line. */
+  const sizeDetails = async () => pickersOf((await render()).element)[0]?.options.map((option) => option.detail);
+
+  it("AC9: a signed-in employee's pickers price each option less the percent", async () => {
+    await signInMarked(true);
+    expect(await sizeDetails()).toEqual([expect.stringContaining(formatUsdWhole(4500)), expect.stringContaining(formatUsdWhole(7200))]);
+  });
+
+  it("AC9: an unmarked member's pickers price each option in full", async () => {
+    await signInMarked(false);
+    expect(await sizeDetails()).toEqual([expect.stringContaining(formatUsdWhole(5000)), expect.stringContaining(formatUsdWhole(8000))]);
+  });
+
+  it("AC9: an employee's wordings are found by the full-price sums, each built by paymentWording from the sum less the percent", async () => {
+    await signInMarked(true);
+    const wordings: SectionProps["wordings"] = sectionOf((await render()).element)?.wordings ?? {};
+    expect(Object.keys(wordings).sort()).toEqual(["5000", "8000"]);
+    expect(wordings["8000"]).toEqual(paymentWording(t, { priceCents: 7200, discountPercent: 10, firstPickup: "2027-01-03", language: "en" }));
+    expect(wordings["5000"]).toEqual(paymentWording(t, { priceCents: 4500, discountPercent: 10, firstPickup: "2027-01-03", language: "en" }));
+  });
+
+  it("AC14: an employee's wordings carry the discount row with the percent; an unmarked member's carry none", async () => {
+    const member = await signInMarked(true);
+    const employee = sectionOf((await render()).element)?.wordings ?? {};
+    expect(Object.values(employee).map((words) => words.discountRow)).toEqual([
+      { label: t("supperClub.discountLabel"), value: t("supperClub.discountValue", { percent: 10 }) },
+      { label: t("supperClub.discountLabel"), value: t("supperClub.discountValue", { percent: 10 }) },
+    ]);
+    await mark(member.id, false);
+    const unmarked = sectionOf((await render()).element)?.wordings ?? {};
+    expect(Object.values(unmarked).map((words) => words.discountRow)).toEqual([null, null]);
   });
 });

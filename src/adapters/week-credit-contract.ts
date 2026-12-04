@@ -375,7 +375,7 @@ export function runWeekCreditContract(
         await close(WEEK);
         // Issue 150: NEXT enrolled spends WEEK's week credit on NEXT's row; NEXT then closed grants a week credit for that
         // row, unspent.
-        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT));
+        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT), 0);
         await close(NEXT);
         expect((await weeksOf(signup.subscriptionId)).weekCredits).toEqual([{ grantedForWeek: NEXT }]);
       });
@@ -399,8 +399,8 @@ export function runWeekCreditContract(
         const grace = await paidFor(EARLIER);
         await addLedgerRow(ada.subscriptionId, WEEK, "declined", 5000);
         await addLedgerRow(grace.subscriptionId, WEEK, "declined", 5000);
-        await repo.enrolWeek(product.id, FEB_7, cutoffInstant(product, FEB_7));
-        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT));
+        await repo.enrolWeek(product.id, FEB_7, cutoffInstant(product, FEB_7), 0);
+        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT), 0);
         expect((await repo.listMemberWeeks(ada.subscriptionId)).locked).toEqual([NEXT, FEB_7]);
       });
 
@@ -670,7 +670,7 @@ export function runWeekCreditContract(
         const signup = await paidFor(WEEK);
         await close(WEEK);
         // Issue 150: NEXT enrolled spends WEEK's week credit, the subscription's only one, on NEXT's row.
-        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT));
+        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT), 0);
         expect(await repo.cancelSubscription(signup.subscriptionId, CANCELLED_AT)).toBe(true);
         expect(await refundOwedOf(signup.subscriptionId)).toBe(false);
       });
@@ -679,7 +679,7 @@ export function runWeekCreditContract(
         const signup = await paidFor(WEEK);
         await close(WEEK);
         // Issue 150: NEXT enrolled spends WEEK's week credit on NEXT's row; NEXT then closed grants one for that row, unspent.
-        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT));
+        await repo.enrolWeek(product.id, NEXT, cutoffInstant(product, NEXT), 0);
         await close(NEXT);
         expect(await repo.cancelSubscription(signup.subscriptionId, CANCELLED_AT)).toBe(true);
         expect(await refundOwedOf(signup.subscriptionId)).toBe(true);
