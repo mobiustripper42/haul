@@ -170,7 +170,7 @@ export function MembersList({ rows, text, language }: { rows: MemberRow[]; text:
           id: person.current.subscriptionId,
           title: nameOf(person),
           badge: (
-            <span className="inline-flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+            <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
               {employeeOf(person)}
               {statusOf(person.current)}
             </span>

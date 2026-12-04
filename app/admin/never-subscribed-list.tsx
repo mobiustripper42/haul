@@ -73,7 +73,7 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
               id: row.memberId,
               title: nameOf(row),
               badge: (
-                <span className="inline-flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
                   {employeeOf(row)}
                   {!row.confirmed && notConfirmed}
                 </span>
