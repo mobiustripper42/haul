@@ -14,6 +14,7 @@ import type { Member } from "./members.js";
 import { IDEMPOTENCY_KEY_MAX, IdempotencyKeyReusedError, PaymentsError } from "./ports/payments.js";
 import { AUDIT_EVENT_KINDS, SignupRefusedError, type PendingSignup, type PendingSignupInput, type Repository } from "./ports/repository.js";
 import type { ProductWithOptions } from "./products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "./settings.js";
 import { signUp } from "./signup.js";
 
 const NOW = new Date("2026-11-06T15:00:00.000Z");
@@ -1781,5 +1782,32 @@ describe("AC3 (issue 297) — the signup's charge names what it pays for", () =>
     const row = rowOf(charge?.referenceId ?? "no charge");
     const line = chargeLine("Supper Club", row);
     expect(payments.charges).toMatchObject([{ sourceId: OTHER_SOURCE, line, orderKey: orderKey(row, line) }]);
+  });
+});
+
+// Issue 316: an employee's first week is charged the discounted price, and the subscription keeps the full price as its
+// weekly amount. Who is an employee and the arithmetic are src/employee-discount.test.ts's; here one employee and one member
+// go through signUp.
+describe("AC3 (issue 316) — an employee's signup", () => {
+  beforeEach(() => {
+    repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+  });
+
+  it("AC3: a marked member's pending row and charge are the picks' sum less 10 percent, and the subscription stores the discounted first charge and the full weekly amount", async () => {
+    expect(await repo.setEmployee(member.id, true)).not.toBeNull();
+    const save = vi.spyOn(repo, "savePendingSignup");
+    expect((await submit({ choices: picks(1, 0) })).outcome).toBe("paid");
+    expect(save.mock.calls.map(([input]) => [input.firstChargeCents, input.weeklyCents])).toEqual([[7200, 8000]]);
+    expect(payments.charges.map((charge) => charge.amountCents)).toEqual([7200]);
+    expect((await repo.listMemberWeeks((await active())?.id ?? "no subscription")).paid.map((row) => row.amountCents)).toEqual([7200]);
+    expect(await repo.findSignupConfirmation(member.id, product.id)).toMatchObject({ firstChargeCents: 7200, weeklyCents: 8000 });
+  });
+
+  it("AC3: an unmarked member's row, charge, first charge and weekly amount are all the picks' sum", async () => {
+    expect(await repo.setEmployee(member.id, false)).not.toBeNull();
+    expect((await submit({ choices: picks(1, 0) })).outcome).toBe("paid");
+    expect(payments.charges.map((charge) => charge.amountCents)).toEqual([8000]);
+    expect((await repo.listMemberWeeks((await active())?.id ?? "no subscription")).paid.map((row) => row.amountCents)).toEqual([8000]);
+    expect(await repo.findSignupConfirmation(member.id, product.id)).toMatchObject({ firstChargeCents: 8000, weeklyCents: 8000 });
   });
 });

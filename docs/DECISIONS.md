@@ -74,6 +74,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-062 — The CSA is two phases, split where shares go on sale
 - DEC-066 — The menu email goes to the week whose cutoff last passed
 - DEC-067 — A moved week ends before the next week's ordinary first day
+- DEC-069 — The employee discount is worked out at each charge, never stored
 
 ### Interface
 - DEC-008 — Every screen has a desktop and a mobile design, both first class

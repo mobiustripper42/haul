@@ -1,4 +1,5 @@
 import { matchCustomer } from "./customer-match.js";
+import { discountedCents, memberDiscountPercent } from "./employee-discount.js";
 import { chargeLine, recordDecline, settlePaid, takeCharge } from "./ledger-charge.js";
 import type { Member } from "./members.js";
 import { clevelandDate, firstPickup } from "./pickup-week.js";
@@ -96,7 +97,9 @@ async function prepare(
 
   const customerId = member.squareCustomerId ?? (await linkCustomer(deps, member));
 
+  // Issue 316: an employee's first charge has the percent off; the stored weekly amount stays the full price.
   const priceCents = priceOfChoices(product, input.choices);
+  const firstChargeCents = discountedCents(priceCents, await memberDiscountPercent(repo, member));
   const changed = await repo.listChangedWeeks(product.id, clevelandDate(now));
   let row: PendingSignup;
   try {
@@ -105,7 +108,7 @@ async function prepare(
         memberId: input.memberId,
         productId: product.id,
         choices: input.choices,
-        firstChargeCents: priceCents,
+        firstChargeCents,
         weeklyCents: priceCents,
         pickupDate: firstPickup(product, now, changed).weekOf,
         consentText: input.consentText,

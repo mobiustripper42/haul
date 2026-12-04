@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { resolveChoices } from "@core/choices.js";
+import { discountedCents, discountedProduct, memberDiscountPercent } from "@core/employee-discount.js";
 import type { Translator } from "@core/i18n.js";
 import { memberDisplayName, type Member } from "@core/members.js";
 import { clevelandDate, firstPickup, pickupWeek } from "@core/pickup-week.js";
@@ -78,6 +79,7 @@ async function paymentSection({
   choices,
   query,
   out,
+  discountPercent,
 }: {
   t: Translator;
   product: ProductWithOptions;
@@ -85,6 +87,8 @@ async function paymentSection({
   choices: Record<string, string>;
   query: Record<string, string | string[] | undefined>;
   out: PendingSignup | null;
+  /** Issue 316: the percent the member pays less, 0 for none; each wording is built from the sum less it. */
+  discountPercent: number;
 }) {
   const language = await getLanguage();
   const found = PAY_ERRORS.find((known) => known === query.payError);
@@ -99,7 +103,10 @@ async function paymentSection({
       }))}
       choices={choices}
       wordings={Object.fromEntries(
-        pricesOf(product).map((priceCents) => [String(priceCents), paymentWording(t, { priceCents, firstPickup: pickupDay, language })]),
+        pricesOf(product).map((fullCents) => [
+          String(fullCents),
+          paymentWording(t, { priceCents: discountedCents(fullCents, discountPercent), discountPercent, firstPickup: pickupDay, language }),
+        ]),
       )}
       payError={payError}
       text={{
@@ -156,6 +163,8 @@ export default async function SupperClub({
   }
 
   const choices = resolveChoices(product, query);
+  // Issue 316: a visitor, and anyone who is not an employee, sees full prices; the full-price product still keys the wordings.
+  const discountPercent = member ? await memberDiscountPercent(repo, member) : 0;
   const accountLegend = (
     <p className="font-display text-section text-teal">{t("supperClub.accountLegend", { n: (stranded ? 0 : product.optionTypes.length) + 1 })}</p>
   );
@@ -170,12 +179,12 @@ export default async function SupperClub({
             {accountLegend}
             <p>{signedInText(t, member)}</p>
             <Notice icon="alert">{t("supperClub.retryNotice")}</Notice>
-            {await paymentSection({ t, product, member, choices: (await picksOf(repo, member.id)) ?? choices, query, out: stranded })}
+            {await paymentSection({ t, product, member, choices: (await picksOf(repo, member.id)) ?? choices, query, out: stranded, discountPercent })}
           </>
         ) : (
           <>
             <form method="get" action={member ? "/supper-club" : "/supper-club/continue"} className="flex flex-col gap-5">
-              {MealPickers({ product, selected: choices, t })}
+              {MealPickers({ product: discountedProduct(product, discountPercent), selected: choices, t })}
               <Hint>{t("supperClub.switchHelp")}</Hint>
               {accountLegend}
               {member ? (
@@ -195,7 +204,7 @@ export default async function SupperClub({
               )}
             </form>
             {member && query.payError === "unknown" && <Notice icon="alert">{t("supperClub.retryNotice")}</Notice>}
-            {member && (await paymentSection({ t, product, member, choices, query, out: null }))}
+            {member && (await paymentSection({ t, product, member, choices, query, out: null, discountPercent }))}
           </>
         )}
       </Card>

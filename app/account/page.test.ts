@@ -26,6 +26,7 @@ import type { Card } from "@core/ports/payments.js";
 import type { PendingSignup } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { hashCode } from "@core/sign-in/code.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -34,6 +35,7 @@ import { Card as CardBox } from "../../components/ui/card";
 import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Notice } from "../../components/ui/notice";
+import { OptionPicker } from "../../components/ui/option-picker";
 import { emptyRequest } from "../next-headers-fake";
 import { alertTexts, attributesOf, findAll, redirectOf, screenMarkup, sentencesOf, textsOf } from "../screen-test-helpers";
 import { SiteHeader } from "../site-header";
@@ -1376,5 +1378,63 @@ describe("AC13 (issue 315) — the Employee badge on Your account", () => {
     await adaWith(state);
     const { element } = await render();
     expect(employeeBadgesIn(element)).toEqual([]);
+  });
+});
+
+// Issue 316: an employee's weekly amount on Your account, and the switch form's prices. The weekly amount reaches the page
+// through requireAccount (./subscriber.test.ts); who is an employee is memberDiscountPercent's
+// (src/employee-discount.test.ts). That the switch still stores the full price is ./weeks/actions.test.ts's.
+describe("AC11, AC12 (issue 316) — an employee on /account", () => {
+  /** Ada, signed in, subscribed at 2 people and Standard, 5000 cents, the weekly amount stored at that full sum. */
+  const subscribedAt5000 = async (): Promise<Member> => {
+    const member = await ada();
+    const rows = await services.repo.savePendingSignup({
+      memberId: member.id,
+      productId: product.id,
+      choices: choiceOf(["2 people", "Standard"]),
+      firstChargeCents: 4500,
+      weeklyCents: 5000,
+      pickupDate: "2027-01-03",
+      consentText: "I agree to a weekly charge of $45.",
+      consentAt: new Date("2026-12-01T17:00:00.000Z"),
+    });
+    await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, new Date("2026-12-01T17:00:05.000Z"), CARD);
+    signIn(member);
+    return member;
+  };
+  const mark = async (member: Member, on: boolean) => {
+    expect(await services.repo.setEmployee(member.id, on)).not.toBeNull();
+  };
+  /** The meal card's visible text, as one string. */
+  const cardText = async () => textsOf((await render()).sections[0] ?? "").join(" ");
+  /** The switch form's first picker's option details, in order. */
+  const sizeDetails = async () => findAll((await render({ switch: "1" })).element, OptionPicker)[0]?.props.options as { detail?: string }[] | undefined;
+
+  beforeEach(() => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+  });
+
+  it("AC11: a marked member's charge line carries the stored 5000 less 10 percent, 4500", async () => {
+    await mark(await subscribedAt5000(), true);
+    const text = await cardText();
+    expect(text).toContain(formatUsdWhole(4500));
+    expect(text).not.toContain(formatUsdWhole(5000));
+  });
+
+  it("AC11: with the mark removed, the charge line carries the stored 5000", async () => {
+    const member = await subscribedAt5000();
+    await mark(member, true);
+    await mark(member, false);
+    expect(await cardText()).toContain(formatUsdWhole(5000));
+  });
+
+  it("AC12: open at ?switch=1, a marked member's pickers price each option less the percent", async () => {
+    await mark(await subscribedAt5000(), true);
+    expect((await sizeDetails())?.map((option) => option.detail)).toEqual([expect.stringContaining(formatUsdWhole(7200)), expect.stringContaining(formatUsdWhole(4500))]);
+  });
+
+  it("AC12: open at ?switch=1, an unmarked member's pickers price each option in full", async () => {
+    await mark(await subscribedAt5000(), false);
+    expect((await sizeDetails())?.map((option) => option.detail)).toEqual([expect.stringContaining(formatUsdWhole(8000)), expect.stringContaining(formatUsdWhole(5000))]);
   });
 });

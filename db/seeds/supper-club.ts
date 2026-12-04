@@ -8,7 +8,14 @@
  */
 import type { Client } from "../../src/adapters/pg-connect.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../../src/products.js";
-import { MISSING_MENU_DAYS_DEFAULT, MISSING_MENU_DAYS_KEY, MISSING_NOTE_DAYS_DEFAULT, MISSING_NOTE_DAYS_KEY } from "../../src/settings.js";
+import {
+  EMPLOYEE_DISCOUNT_PERCENT_DEFAULT,
+  EMPLOYEE_DISCOUNT_PERCENT_KEY,
+  MISSING_MENU_DAYS_DEFAULT,
+  MISSING_MENU_DAYS_KEY,
+  MISSING_NOTE_DAYS_DEFAULT,
+  MISSING_NOTE_DAYS_KEY,
+} from "../../src/settings.js";
 
 const PRODUCT = {
   name: SUPPER_CLUB_PRODUCT_NAME,
@@ -24,6 +31,8 @@ const PRODUCT = {
 const SETTINGS: Readonly<Record<string, string>> = {
   [MISSING_MENU_DAYS_KEY]: String(MISSING_MENU_DAYS_DEFAULT),
   [MISSING_NOTE_DAYS_KEY]: String(MISSING_NOTE_DAYS_DEFAULT),
+  // Issue 316: the percent an employee pays less on every charge.
+  [EMPLOYEE_DISCOUNT_PERCENT_KEY]: String(EMPLOYEE_DISCOUNT_PERCENT_DEFAULT),
 };
 
 const OPTION_TYPES: ReadonlyArray<{

@@ -333,7 +333,7 @@ export function runMenuContract(
         const pending = await subscriber(FEB_7);
         const skipped = await subscriber(FEB_7);
         expect(await repo.skipWeek(skipped.subscriptionId, FEB_14)).toBe(true);
-        await repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14));
+        await repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14), 0);
         expect(await repo.confirmSignupRows(await enrolled(paid.subscriptionId, FEB_14), "PAYMENT_PAID", 5000, PAID_AT)).toBe("confirmed");
         expect(await repo.recordSignupDecline(await enrolled(declined.subscriptionId, FEB_14))).toBe(true);
         await enrolled(pending.subscriptionId, FEB_14);
@@ -375,7 +375,7 @@ export function runMenuContract(
         const ada = await subscriber(FEB_7);
         expect(await repo.closePickupWeek(product.id, FEB_7, null, new Date("2027-02-02T15:00:00.000Z"))).toBe(true);
         expect(await repo.switchPicks(ada.subscriptionId, choices(1, 1), FEB_14, 8000)).toBe("switched");
-        expect((await repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14))).byWeekCredit).toHaveLength(1);
+        expect((await repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14), 0)).byWeekCredit).toHaveLength(1);
         expect((await repo.listWeekMade(product.id, FEB_14)).map((made) => made.options)).toEqual([named(0, 0)]);
       });
     });

@@ -415,9 +415,11 @@ export interface Repository extends SignInStore, RateLimitStore {
   /**
    * Issue 134: inserts a `pending` row for `weekOf`, attempt 1, at the sum of the picks in effect for it, for each of the
    * product's subscriptions due it as of `cutoff`, with `on conflict (subscription_id, pickup_date) do nothing`; nothing
-   * for a closed week. Returns the rows inserted; 0 for a product id that isn't a UUID.
+   * for a closed week. Returns the rows inserted; 0 for a product id that isn't a UUID. Issue 316: a row that would be charged
+   * its picks' sum is written at `cents - cents * employeePercent / 100`, integer division, when the subscription's member is
+   * an employee (`isEmployee`); the 0-cent branches are untouched.
    */
-  enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek>;
+  enrolWeek(productId: string, weekOf: string, cutoff: Date, employeePercent: number): Promise<EnrolledWeek>;
   /**
    * Issue 134: the product's `pending` ledger rows whose subscription has a card or whose charge is out (its
    * `charge_sent_at` set), and, issue 254, `declined` rows whose charge is out (a card update's), oldest `pickup_date` first, then

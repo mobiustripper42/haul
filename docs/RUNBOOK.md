@@ -100,6 +100,16 @@ psql "$OWNER_URL" -c "insert into settings (key, value) values ('missing_menu_da
 Change one later with `update settings set value = '7' where key = 'missing_menu_days'`. A value that
 is not a whole number is logged by the menu run and read as its fallback.
 
+The employee discount's percent is a third row, `employee_discount_percent` (issue 316, DEC-069). Production needs no
+insert, since the code's default, 10, applies when the row is absent. To change it, as the owner:
+
+```
+psql "$OWNER_URL" -c "insert into settings (key, value) values ('employee_discount_percent', '15') on conflict (key) do update set value = excluded.value"
+```
+
+The next weekly charge of every employee uses the new percent, and a week already on the ledger keeps its amount. A value
+that is not a whole number, or is 100 or more, is logged and read as the default.
+
 ### 4. Vercel
 
 - **Settings → Environments → Production → Branch Tracking:** `production`.

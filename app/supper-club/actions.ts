@@ -5,6 +5,7 @@
 import { redirect } from "next/navigation";
 import { choicesQuery, resolveChoices } from "@core/choices.js";
 import { siteLink } from "@core/email-templates.js";
+import { discountedCents, memberDiscountPercent, memberSignupConfirmation } from "@core/employee-discount.js";
 import { clevelandDate, firstPickup } from "@core/pickup-week.js";
 import { priceOfChoices, requireSupperClub } from "@core/products.js";
 import type { Repository } from "@core/ports/repository.js";
@@ -78,7 +79,7 @@ function sendConfirmationAfterResponse(repo: Repository, memberId: string, resul
       const product = await requireSupperClub(repo);
       const member = await repo.findMemberById(memberId);
       if (!member) throw new Error("The member is gone");
-      const confirmation = await repo.findSignupConfirmation(memberId, product.id);
+      const confirmation = await memberSignupConfirmation(repo, member, product.id);
       if (!confirmation) throw new Error("The signup has no confirmation");
       return { member, confirmation };
     },
@@ -110,8 +111,11 @@ export async function joinSupperClub(formData: FormData): Promise<void> {
   if (formData.get("consent") === null) redirect(backToPage("consent", choices));
 
   const now = new Date();
+  // Issue 316: the consent is built from the price the member is charged, which `signUp` works out again the same way.
+  const discountPercent = await memberDiscountPercent(repo, member);
   const wording = paymentWording(await getTranslator(), {
-    priceCents: priceOfChoices(product, choices),
+    priceCents: discountedCents(priceOfChoices(product, choices), discountPercent),
+    discountPercent,
     firstPickup: firstPickup(product, now, await repo.listChangedWeeks(product.id, clevelandDate(now))).firstDay,
     language: await getLanguage(),
   });

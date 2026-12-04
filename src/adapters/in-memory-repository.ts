@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { AccountDetails } from "../create-account.js";
 import { DEFAULT_LANGUAGE, type Language } from "../i18n.js";
-import { DEFAULT_ROLE, DuplicateEmailError, normalizeEmail, type Member, type Role } from "../members.js";
+import { discountedCents } from "../employee-discount.js";
+import { DEFAULT_ROLE, DuplicateEmailError, isEmployee, normalizeEmail, type Member, type Role } from "../members.js";
 import type { Menu, MenuInput } from "../menus.js";
 import type { Card } from "../ports/payments.js";
 import {
@@ -702,9 +703,10 @@ export class InMemoryRepository implements Repository {
    * spent on it, whatever its picks sum to; else a comped one (issue 194), or one whose picks in effect for the week (DEC-033) sum to 0
    * cents, gets the same row, spending nothing; any other gets a `pending` row at the sum. Issue 196: an `active` subscription holding a
    * `declined` row for an earlier week is locked, and gets a `locked` row at 0 cents first of all: before a week credit,
-   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Returns what it wrote, by kind.
+   * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Issue 316: an
+   * employee's `pending` row is written at the sum with `employeePercent` off it (`discountedCents`). Returns what it wrote, by kind.
    */
-  async enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek> {
+  async enrolWeek(productId: string, weekOf: string, cutoff: Date, employeePercent: number): Promise<EnrolledWeek> {
     const written: EnrolledWeek = { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
     const product = this.products.find((p) => p.id === productId);
     if (!product || this.pickupWeeks.get(weekKey(productId, weekOf))?.closedAt != null) return written;
@@ -723,7 +725,9 @@ export class InMemoryRepository implements Repository {
       }
       const credit = this.unspentCreditsBefore(subscription.id, weekOf)[0];
       if (!picks && !credit) continue;
-      const cents = picks ? priceOfChoices(product, picks.optionIds) : 0;
+      const member = this.members.get(subscription.memberId);
+      const sum = picks ? priceOfChoices(product, picks.optionIds) : 0;
+      const cents = member && isEmployee(member) ? discountedCents(sum, employeePercent) : sum;
       const comped = subscription.comped === true;
       const paid = credit !== undefined || comped || cents === 0;
       const ledgerId = await this.addLedgerRow(subscription.id, weekOf, paid ? "paid" : "pending", credit || comped ? 0 : cents, paid ? cutoff : undefined);

@@ -36,7 +36,8 @@ const CONSENT_ERROR_ID = "consent-error";
  * submit a payment. It copies the picks into hidden fields named by option type id, and follows the
  * radios as they change: `wordings` holds the words for every price a pick can come to (made on the
  * server, so the words shown and the words stored are one), and the price panel, the checkbox sentence
- * and the button follow the sum; given a `summary` (the picks of a row whose charge is out) the panel opens with it. Pay is the form's action: it asks `CardEntry` for a token, adds it to what
+ * and the button follow the sum (the lookup key is the full price; each wording is built from the member's own price, and its
+ * `priceCents` is what the card form is given); given a `summary` (the picks of a row whose charge is out) the panel opens with it. Pay is the form's action: it asks `CardEntry` for a token, adds it to what
  * the form holds, and only then calls `joinSupperClub`; it does not go on without the tick.
  */
 export function PaymentSection({
@@ -125,12 +126,13 @@ export function PaymentSection({
         testMode={card.testMode}
         applicationId={card.applicationId}
         locationId={card.locationId}
-        amountCents={cents}
+        amountCents={words.priceCents}
         billing={card.billing}
       />
       <PricePanel
         summary={summary}
         rows={[
+          ...(words.discountRow ? [words.discountRow] : []),
           { label: text.todayLabel, value: words.price },
           { label: text.weeklyLabel, value: words.price },
         ]}

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { cookies } from "next/headers";
 import { lockedWeek } from "@core/account-weeks.js";
+import { discountedProduct } from "@core/employee-discount.js";
 import { mealLabel } from "@core/member-list.js";
 import { formatUsdWhole } from "@core/money.js";
 import { listedWeekTitle, pickupWhereLine, weekTitle } from "@core/pickup-week.js";
@@ -204,7 +205,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
             (open ? (
               <form action={switchMeal} className="flex flex-col gap-5">
                 <input type="hidden" name="week" value={switchesFrom.week.weekOf} />
-                {MealPickers({ product, selected: confirmation.choices, t })}
+                {MealPickers({ product: discountedProduct(product, account.discountPercent), selected: confirmation.choices, t })}
                 <Hint>{t("account.weeks.switchApplies", { week: listedWeekTitle(t, switchesFrom.week, language) })}</Hint>
                 <ButtonRow>
                   <Button kind="primary" type="submit">
