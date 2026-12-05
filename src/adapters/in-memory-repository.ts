@@ -571,8 +571,19 @@ export class InMemoryRepository implements Repository {
     return [...this.dishKinds.values()].sort((a, b) => a.position - b.position);
   }
 
-  /** The dishes of `input` as a menu holds them: each with its kind's name, in kind position order; a dish for no kind is refused, as the foreign key does. */
+  /**
+   * The dishes of `input` as a menu holds them: each with its kind's name, in kind position order. Throws, before anything is
+   * stored, for a dish whose kind is no kind or a swap keyed to an id that is no option of any product: the foreign keys of
+   * `menu_dishes` and `menu_dish_swaps` refuse both on Postgres.
+   */
   private dishesOf(input: MenuInput): Menu["dishes"] {
+    const optionIds = new Set(this.products.flatMap((product) => product.optionTypes.flatMap((type) => type.options.map((option) => option.id))));
+    for (const dish of input.dishes) {
+      if (!this.dishKinds.has(dish.kindId)) throw new Error(`menu dish for unknown kind ${dish.kindId}`);
+      for (const optionId of Object.keys(dish.swaps)) {
+        if (!optionIds.has(optionId)) throw new Error(`menu swap for unknown option ${optionId}`);
+      }
+    }
     return this.sortedKinds().flatMap((kind) => {
       const dish = input.dishes.find((candidate) => candidate.kindId === kind.id);
       return dish ? [{ kindId: kind.id, kind: kind.name, name: dish.name, swaps: { ...dish.swaps } }] : [];

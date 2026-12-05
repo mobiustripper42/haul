@@ -50,6 +50,7 @@ function TextField({
   help,
   value,
   error,
+  describedBy,
 }: {
   id: string;
   name: string;
@@ -57,8 +58,10 @@ function TextField({
   help?: string;
   value: string;
   error: string | null;
+  /** The id of a fault that concerns this field without being its own, named in `aria-describedby` after the field's own. */
+  describedBy?: string;
 }) {
-  const described = [error !== null ? `${id}-error` : null, help !== undefined ? `${id}-help` : null].filter(Boolean).join(" ");
+  const described = [error !== null ? `${id}-error` : null, help !== undefined ? `${id}-help` : null, describedBy ?? null].filter(Boolean).join(" ");
   return (
     <div className="min-w-0 flex-1">
       <Field label={label} htmlFor={id} {...(help !== undefined ? { help } : {})}>
@@ -108,6 +111,7 @@ export function MenuForm({
                 label={meals.first.name}
                 value={state.dishes[kind.id] ?? ""}
                 error={state.errors?.dishes[kind.id] === "tooLong" ? text.errors.dishTooLong : null}
+                {...(at === 0 && state.errors?.menu === "noDishes" ? { describedBy: DISHES_ERROR_ID } : {})}
               />
               {meals.later.map((meal) => {
                 const fault = state.errors?.swaps[kind.id]?.[meal.id];
