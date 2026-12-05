@@ -31,7 +31,7 @@ export const AUDIT_EVENT_KINDS = [
   "note_reminder_sent",
   // Issue 254: a payment that succeeded whose card could not be saved from it (DEC-053).
   "card_not_saved",
-  // Issue 340 (DEC-065): a firing of a scheduled run, and an admin's CSV download.
+  // Issue 340 (DEC-071): a firing of a scheduled run, and an admin's CSV download.
   "charge_run",
   "menu_run",
   "export",

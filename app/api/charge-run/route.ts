@@ -14,10 +14,10 @@ const CHARGE_RUN_PATH = "/api/charge-run";
  */
 export async function GET(request: Request): Promise<Response> {
   if (!authorizedCron(request)) return new Response(null, { status: 404 });
-  const siteUrl = getSiteUrl();
   const repo = getRepository();
-  const report = await recordFiring(repo, CHARGE_RUN_ACTOR, "charge_run", CHARGE_RUN_PATH, () =>
-    runCharges({
+  const report = await recordFiring(repo, CHARGE_RUN_ACTOR, "charge_run", CHARGE_RUN_PATH, () => {
+    const siteUrl = getSiteUrl();
+    return runCharges({
       repo,
       payments: getPayments(),
       email: getEmail(),
@@ -26,7 +26,7 @@ export async function GET(request: Request): Promise<Response> {
       siteUrl,
       accountUrl: siteLink(siteUrl, ACCOUNT_PATH),
       cardUrl: siteLink(siteUrl, ACCOUNT_CARD_PATH),
-    }),
-  );
+    });
+  });
   return Response.json(report, { headers: { "Cache-Control": "no-store" } });
 }

@@ -16,6 +16,8 @@ const MENU_RUN_PATH = "/api/menu-run";
 export async function GET(request: Request): Promise<Response> {
   if (!authorizedCron(request)) return new Response(null, { status: 404 });
   const repo = getRepository();
+  // Set only by the weekday read, inside the firing so its error is recorded; the catch below turns that one throw into
+  // the bodyless 500 and lets every other throw propagate.
   let badWeekday = false;
   let report: MenuRunReport;
   try {
