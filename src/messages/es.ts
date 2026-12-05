@@ -254,21 +254,13 @@ export const es = {
     "Ese enlace de inicio de sesión no funcionó. Puede haber vencido o ya se usó. Ingrese su correo para intentarlo de nuevo.",
   "supperClub.eyebrow": "SUPPER CLUB · COMIENZA EN ENERO DE 2027",
   "supperClub.title": "Comidas semanales de la cocina de la granja",
-  "supperClub.intro":
-    "Deje que el equipo multicultural de cocina de Ohio City Farm se encargue de una parte de la preparación de comidas de su semana ocupada. Sabores de todo el mundo, ingredientes sencillos e integrales, y productos locales y de temporada cultivados aquí mismo en Ohio City.",
-  "supperClub.team":
-    "Nuestro equipo de cocina viene de la República Democrática del Congo, el Líbano, Luisiana, Tailandia y Pakistán.",
   "supperClub.everyWeek": "Cada semana, una porción familiar de cada uno",
   "supperClub.item.protein": "Plato principal de proteína, estándar o vegano",
   "supperClub.item.grain": "Granos o pan",
   "supperClub.item.veggie": "Guarnición de verduras",
   "supperClub.item.salad": "Ensalada",
   "supperClub.item.soup": "Sopa o guiso",
-  "supperClub.allergens":
-    "Dos menús cada semana, estándar y vegano. Los alérgenos están marcados en el empaque. Algunos platos traen uno o dos pasos rápidos para terminarlos en casa, para que se mantengan frescos.",
   "supperClub.sampleTitle": "UNA SEMANA DE EJEMPLO",
-  "supperClub.sampleMain": "Brochetas de pollo shish tawook",
-  "supperClub.sampleVegan": "Vegano: moussaka libanesa de garbanzos en lugar del pollo.",
   "supperClub.pickupWhen": "Recoja el domingo o el lunes",
   "supperClub.pickupWhere": "en la tienda de la granja, 2304 Bridge Ave. Horario: domingos de 10 a. m. a 4 p. m., lunes de mediodía a 6 p. m.",
   "supperClub.joinTitle": "Únase al Supper Club",

@@ -190,7 +190,7 @@ describe("AC13 — lint fails on a gold fill outside btn-primary", () => {
 // component's class and names the component that owns it; inside, the folder builds them, and only
 // DEC-015's and DEC-020's lists apply.
 
-type Component = "Button" | "Input" | "Field" | "Heading" | "Shell" | "Card" | "Notice";
+type Component = "Button" | "Input" | "Field" | "Heading" | "Shell" | "Card" | "Notice" | "Photo";
 const names = (component: Component) => (m: string) => new RegExp(`(?<![\\w-])${component}(?![\\w-])`).test(m);
 
 const OUTSIDE = ["app/x.tsx", "app/sign-in/x.tsx", "components/x.tsx"];
@@ -311,6 +311,27 @@ describe("AC17 (issue 38) — a raw <main> fails outside components/ui/, naming 
 
   describe.each(INSIDE)("in %s", (filePath) => {
     it.each(raw)("AC17: passes on %s", async (_what, jsx) => {
+      await expectClean(jsx, filePath);
+    });
+  });
+});
+
+// Issue 285, AC12: a photo is drawn by Photo alone (DEC-024, DEC-068), so outside components/ui/ a raw <img> is refused,
+// naming it; inside, the folder draws it. That every .tsx file in the repo still passes is AC17 below.
+describe("AC12 (issue 285) — a raw <img> fails outside components/ui/, naming Photo", () => {
+  const raw: Array<[string, string]> = [
+    ["a bare <img>", "<img />"],
+    ["an <img> with a src and a translated alt", '<img src="/photos/csa-farm.avif" alt={t("home.title")} />'],
+  ];
+
+  describe.each(OUTSIDE)("in %s", (filePath) => {
+    it.each(raw)("AC12: fails on %s, naming Photo", async (_what, jsx) => {
+      await expectNamed(jsx, filePath, "Photo");
+    });
+  });
+
+  describe.each(INSIDE)("in %s", (filePath) => {
+    it.each(raw)("AC12: passes on %s", async (_what, jsx) => {
       await expectClean(jsx, filePath);
     });
   });
