@@ -117,6 +117,7 @@ const MESSAGES = {
   Shell: useComponent("Shell", "every screen's page frame is one."),
   Card: useComponent("Card", "every card is one."),
   Notice: useComponent("Notice", "every alert is one, with its icon."),
+  Photo: useComponent("Photo", "every photo is one, with its alternative text (DEC-068)."),
   ListRow: "Use <ListRow> from components/ui (DEC-024): every divided list's row is one. Its className adds the row's layout; the divider and spacing live in app/globals.css.",
   Link: "Use <Button>, <TextLink> or <Wordmark> from components/ui (DEC-050): every link is one, so a tap on an in-app link swaps the page body instead of reloading it. Pass no className; the look lives in app/globals.css.",
 };
@@ -133,6 +134,7 @@ const rawElementSelectors = [
   { selector: "JSXOpeningElement[name.name=/^h[1-6]$/]", message: MESSAGES.Heading },
   { selector: "JSXOpeningElement[name.name='main']", message: MESSAGES.Shell },
   { selector: "JSXOpeningElement[name.name='a']", message: MESSAGES.Link },
+  { selector: "JSXOpeningElement[name.name='img']", message: MESSAGES.Photo },
 ];
 
 // Whole class tokens only: `h-field`, `max-w-card`, `shadow-card`, `text-field-label` and `min-h-button`
