@@ -131,7 +131,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const production = args.includes("--production");
   const [name, url] = args.filter((a) => a !== "--production");
   if (!name) {
-    console.error(`Usage: tsx db/seed.ts <name> [url] [--production]. Seeds: ${Object.keys(SEEDS).join(", ")}.`);
+    console.error(
+      `Usage: tsx db/seed.ts <name> [url] [--production]. Seeds: ${Object.keys(SEEDS).join(", ")}. With --production: ${Object.keys(PRODUCTION_SEEDS).join(", ")}.`,
+    );
     process.exit(1);
   }
   if (production && !url) {
