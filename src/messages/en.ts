@@ -346,7 +346,7 @@ export const en = {
     "Five dishes on a table: roasted squash with tahini, butter bean fasolia, pickled carrots and beets, pita bread, and a chard and pasta soup.",
   "supperClub.welcome":
     "Welcome to the Ohio City Farm Supper Club, a weekly meal subscription that takes something off your plate by putting something delicious on it. Our multicultural team represents the Democratic Republic of Congo, Lebanon, Louisiana, Pakistan, and Thailand, all in one kitchen. We are excited to combine our diverse culinary knowledge with produce grown right here in Ohio to bring global flavors right to your plate.",
-  "supperClub.jump": "Sizes, prices and sign-up",
+  "supperClub.jump": "Sign-up · Sizes & Prices",
   "supperClub.everyWeek": "Our rotating menus will include a family-style portion of each of the following:",
   "supperClub.item.protein": "Protein Main (Non-Vegan or Vegan Option)",
   "supperClub.item.grain": "Grain or Bread",
