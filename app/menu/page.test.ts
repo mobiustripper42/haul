@@ -217,3 +217,34 @@ describe("AC7 — the menu is on the way", () => {
     expect(onTheWay(await render())).toEqual(ON_THE_WAY_STATE);
   });
 });
+
+// Issue 325, AC4: each card's heading is its menu option's title, what mealTitle makes (src/menus.test.ts owns its
+// form). Read as the page's level-2 headings, in order: the menu's cards are the only ones on the page.
+describe("AC4 (issue 325) — each menu card is headed by its menu option's title", () => {
+  const DETAIL = "Meat and fish";
+
+  /** The text of each `<h2>` on the page, in document order. */
+  const cardHeadings = (html: string): string[] => [...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map(([, inner = ""]) => textsOf(inner).join(" "));
+
+  it("AC4: the first menu option, with a detail, is headed by menu.mealTitle filled with its name and detail; the second, with none, by its name alone, in that order", async () => {
+    services.repo = new InMemoryRepository();
+    const [standard, vegan] = MENUS.options;
+    const detailed = services.repo.addProduct({
+      name: "Supper Club",
+      cap: 50,
+      firstPickupDate: "2027-01-03",
+      cutoffWeekday: 1,
+      cutoffTime: "24:00:00",
+      optionTypes: [SIZES, { ...MENUS, menuTexts: true, options: [{ ...(standard ?? { name: "Standard", priceCents: 0, position: 1 }), detail: DETAIL }, ...(vegan ? [vegan] : [])] }],
+    });
+    const [first, second] = detailed.optionTypes[1]?.options ?? [];
+    const menu = await services.repo.createMenu({ name: "Autumn harvest", texts: { [first?.id ?? "no first"]: "Squash soup", [second?.id ?? "no second"]: "Lentil soup" } });
+    await services.repo.assignWeekMenu(detailed.id, WEEK, menu.id);
+    await services.repo.markWeekMenuSent(detailed.id, WEEK, NOW);
+
+    const headings = cardHeadings(await render());
+    expect(headings).toEqual([t("menu.mealTitle", { name: "Standard", detail: DETAIL }), "Vegan"]);
+    expect(headings[0]).toContain("Standard");
+    expect(headings[0]).toContain(DETAIL);
+  });
+});

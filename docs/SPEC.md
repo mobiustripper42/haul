@@ -101,7 +101,7 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
 - A weekly auto-renewing subscription with no end date. Pickup only.
 - "How many people?": **Portioned for 2, $42** and **Portioned for 4, $74** (Lenny, 2026-11-07,
   `docs/sources/2026-11-07-lenny-answers.md`).
-- "Which menu?": **standard or vegan**, whole meal, no price difference.
+- "Which menu?": **Herbivore (vegan) or Omnivore (non-vegan)**, whole meal, no price difference.
 - Members can cancel any time, skip any number of weeks, and switch size or preference, each until
   that week's cutoff.
 - Capped at ~50 active subscriptions; the signup page shows sold out when full.
@@ -227,7 +227,7 @@ Nobody is charged and then refused.
 
 ### 7.5 Menus and translation
 
-- Menus are records in a library: a text for each option of the product's menu option type (the Supper Club's: standard and vegan). Admins find, duplicate and
+- Menus are records in a library: a text for each option of the product's menu option type (the Supper Club's: Herbivore and Omnivore). Admins find, duplicate and
   edit them, and assign one to each pickup week on the admin calendar (§7.2), as far ahead as they
   like — on phone or desktop.
   (The library replaces the requirements' one-record-per-date model; Eric, 2026-10-25.)

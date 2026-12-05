@@ -145,6 +145,17 @@ describe.skipIf(!up)(`AC6–AC10 — products, option_types and options against 
       });
     });
 
+    // Issue 325, AC1: an option's second word may be absent, never blank.
+    it.each(BLANKS)("AC1 (issue 325): options refuses the detail %s with a check violation, and accepts Vegan and none", async (_shown, blank) => {
+      const insertWithDetailSql = "insert into options (option_type_id, name, price_cents, position, detail) values ($1, $2, 0, 1, $3)";
+      await rolledBack(async () => {
+        const type = await optionType(await product());
+        expect(await attempt(insertWithDetailSql, [type, "Probe Option", blank])).toBe(CHECK_VIOLATION);
+        expect(await attempt(insertWithDetailSql, [type, "Probe Option", "Vegan"])).toBe("ok");
+        expect(await attempt(insertWithDetailSql, [type, "Probe Option", null])).toBe("ok");
+      });
+    });
+
     it("AC7: the name column of each of the three tables is of the one nonblank_text domain", async () => {
       const { rows } = await db.query<{ table_name: string; domain_name: string | null }>(
         `select table_name, domain_name from information_schema.columns

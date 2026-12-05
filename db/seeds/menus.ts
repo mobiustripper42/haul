@@ -1,6 +1,6 @@
 /**
  * The `menus` seed (issue 140): Lenny's four sample menus (`docs/sources/2026-10-24-lenny-answers.md:42`), split into
- * a Standard and a Vegan text, one dish per line. The first two are put on the calendar's first two weeks, worked out
+ * an Omnivore and a Herbivore text, one dish per line. The first two are put on the calendar's first two weeks, worked out
  * from now as the admin calendar lists them; the others on none. It runs the `supper-club` seed first, so it needs
  * nothing else loaded. Re-runnable: a menu is found by its name and kept (its id survives), its texts put back, and
  * its assignments replaced by the ones above.
@@ -10,18 +10,18 @@ import { upcomingWeeks } from "../../src/pickup-week.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../../src/products.js";
 import { seed as supperClub } from "./supper-club.js";
 
-const MENUS: ReadonlyArray<{ name: string; texts: Readonly<Record<"Standard" | "Vegan", string>> }> = [
+const MENUS: ReadonlyArray<{ name: string; texts: Readonly<Record<"Omnivore" | "Herbivore", string>> }> = [
   {
     name: "Cajun red beans",
     texts: {
-      Standard: [
+      Omnivore: [
         "Cajun Red Beans and Smoked Sausage",
         "Jasmine Rice (uncooked with instructions)",
         "Sherry Braised Vegan Collard Greens",
         "Cabbage Slaw",
         "Potato Onion Soup",
       ].join("\n"),
-      Vegan: [
+      Herbivore: [
         "Vegan Cajun Red Beans",
         "Jasmine Rice (uncooked with instructions)",
         "Sherry Braised Vegan Collard Greens",
@@ -33,21 +33,21 @@ const MENUS: ReadonlyArray<{ name: string; texts: Readonly<Record<"Standard" | "
   {
     name: "Shakshuka",
     texts: {
-      Standard: ["Egg Shakshuka", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with feta", "Lentil Soup"].join("\n"),
-      Vegan: ["Ful Maddamas", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with roasted chickpeas", "Lentil Soup"].join("\n"),
+      Omnivore: ["Egg Shakshuka", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with feta", "Lentil Soup"].join("\n"),
+      Herbivore: ["Ful Maddamas", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with roasted chickpeas", "Lentil Soup"].join("\n"),
     },
   },
   {
     name: "Shish tawook",
     texts: {
-      Standard: [
+      Omnivore: [
         "Shish Tawook Chicken Skewers",
         "Mujadara Rice and Lentils with Onions (uncooked with instructions)",
         "Roasted/Grilled Squash",
         "Shredded Carrot and Walnut Salad with Sumac",
         "Butternut Squash Soup",
       ].join("\n"),
-      Vegan: [
+      Herbivore: [
         "Lebanese Chickpea Moussaka",
         "Mujadara Rice and Lentils with Onions (uncooked with instructions)",
         "Roasted/Grilled Squash",
@@ -59,8 +59,8 @@ const MENUS: ReadonlyArray<{ name: string; texts: Readonly<Record<"Standard" | "
   {
     name: "Chicken pulao",
     texts: {
-      Standard: ["Chicken Drumstick Pulao", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
-      Vegan: ["Chana Masala and Rice", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
+      Omnivore: ["Chicken Drumstick Pulao", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
+      Herbivore: ["Chana Masala and Rice", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
     },
   },
 ];

@@ -3,7 +3,8 @@
 // (`assignedWeeks`), the search (`filterMenus`) and a row's one-line text (`menuLine`). The actions, pages and
 // adapters that use them check one accepted and one refused case through them.
 import { describe, expect, it } from "vitest";
-import { assignedWeeks, checkMenu, filterMenus, memberMenuLines, menuLine, menuLines, menuOptions, menuSections, menuText, type Menu } from "./menus.js";
+import { createTranslator } from "./i18n.js";
+import { assignedWeeks, checkMenu, filterMenus, mealTitle, memberMenuLines, menuLine, menuLines, menuOptions, menuSections, menuText, type Menu } from "./menus.js";
 import { upcomingWeeks, type ChangedWeek } from "./pickup-week.js";
 import type { ProductOption, ProductWithOptions } from "./products.js";
 
@@ -224,15 +225,15 @@ describe("AC5, AC7 (issue 141) — menuSections", () => {
     if (menuType) menuType.options = [VEGAN, STANDARD];
     const autumn = menu({ [VEGAN.id]: "Lentil soup\n\n  Rye bread ", [STANDARD.id]: "Squash soup\nRye bread" });
     expect(menuSections(reversed, autumn)).toEqual([
-      { name: "Standard", lines: ["Squash soup", "Rye bread"] },
-      { name: "Vegan", lines: ["Lentil soup", "Rye bread"] },
+      { name: "Standard", detail: null, lines: ["Squash soup", "Rye bread"] },
+      { name: "Vegan", detail: null, lines: ["Lentil soup", "Rye bread"] },
     ]);
   });
 
   it("AC5: an option the menu holds no text for is still a section, with no lines", () => {
     expect(menuSections(product(), menu({ [STANDARD.id]: "Squash soup" }))).toEqual([
-      { name: "Standard", lines: ["Squash soup"] },
-      { name: "Vegan", lines: [] },
+      { name: "Standard", detail: null, lines: ["Squash soup"] },
+      { name: "Vegan", detail: null, lines: [] },
     ]);
   });
 
@@ -277,10 +278,38 @@ describe("AC8, AC10 (issue 243) — memberMenuLines", () => {
     expect(memberMenuLines(product(), standardOnly, picks("Vegan"))).toEqual([]);
   });
 
+  it("AC4 (issue 325): a menu option with a detail is still found by its name: a member whose pick is it gets its text's lines", () => {
+    const detailed = product();
+    const menuType = detailed.optionTypes[1];
+    if (menuType) menuType.options = [{ ...STANDARD, detail: "Meat and fish" }, VEGAN];
+    expect(memberMenuLines(detailed, AUTUMN, picks("Standard"))).toEqual(["Squash soup", "Rye bread"]);
+  });
+
   it("AC10: none when the member has no pick of the marked type, and none when no type is marked; guards the cases above", () => {
     expect(memberMenuLines(product(), AUTUMN, [])).toEqual([]);
     const unmarked = product();
     for (const type of unmarked.optionTypes) type.menuTexts = false;
     expect(memberMenuLines(unmarked, AUTUMN, picks("Standard"))).toEqual([]);
+  });
+});
+
+// Issue 325: a menu option's title, the one home the menu page and the menu email both head a menu with. Its output is
+// asserted whole here; the page and the email check only that they use it. With a detail it is the catalog's
+// `menu.mealTitle`, which carries the name and the detail as values; with none, the name alone.
+describe("AC4 (issue 325) — mealTitle", () => {
+  const t = createTranslator("en");
+
+  it("AC4: an option with a detail is titled by menu.mealTitle, filled with its name and its detail", () => {
+    const title = mealTitle(t, { name: "Herbivore", detail: "Vegan" });
+    expect(title).toBe(t("menu.mealTitle", { name: "Herbivore", detail: "Vegan" }));
+    expect(title).toContain("Herbivore");
+    expect(title).toContain("Vegan");
+  });
+
+  it.each([
+    ["null", null],
+    ["absent", undefined],
+  ])("AC4: an option with its detail %s is titled by its name alone", (_what, detail) => {
+    expect(mealTitle(t, detail === undefined ? { name: "Omnivore" } : { name: "Omnivore", detail })).toBe("Omnivore");
   });
 });

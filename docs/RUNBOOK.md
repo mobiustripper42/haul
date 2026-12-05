@@ -223,10 +223,18 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
 3. **Mark the menu option type by hand.** `main`'s menus migration adds
    `option_types.menu_texts` false everywhere (`db/migrations/20261112224505_menus.sql:10`):
    `update option_types set menu_texts = true where name = 'Which menu';`
-4. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
+4. **Rename the two menu options** (issue 325), as the owner, after the migrate step. Standard becomes
+   Omnivore (Non-Vegan, second) and Vegan becomes Herbivore (Vegan, first); the rows keep their ids, so
+   subscriptions and menu texts follow. It refuses while a charge is out, and unless it changes exactly
+   two rows:
+   ```
+   psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c 'do $$ declare n int; begin if exists (select 1 from ledger where status = $v$pending$v$ and charge_sent_at is not null) then raise exception $e$a charge is out: wait for it to settle$e$; end if; update options o set name = case o.name when $v$Vegan$v$ then $v$Herbivore$v$ else $v$Omnivore$v$ end, detail = case o.name when $v$Vegan$v$ then $v$Vegan$v$ else $v$Non-Vegan$v$ end, position = case o.name when $v$Vegan$v$ then 1 else 2 end from option_types t where t.id = o.option_type_id and t.name = $v$Which menu$v$ and o.name in ($v$Standard$v$, $v$Vegan$v$); get diagnostics n = row_count; if n <> 2 then raise exception $e$options: % rows renamed, expected 2$e$, n; end if; end $$'
+   ```
+   Rehearse it on the dump, then look at the join card after the cutover.
+5. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
    `EMAIL_REPLY_TO`, before the deploy.
-5. **The scheduler** that calls the charge run: issue 177.
-6. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
+6. **The scheduler** that calls the charge run: issue 177.
+7. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
    `EMAIL_REPLY_TO` address.
 
 The same steps serve a move to another host: dump, restore, migrate, point the variables.

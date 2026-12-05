@@ -2,7 +2,8 @@ import type { Repository } from "./ports/repository.js";
 
 export const SUPPER_CLUB_PRODUCT_NAME = "Supper Club";
 
-export type ProductOption = { id: string; name: string; priceCents: number; position: number };
+/** `detail` is the option's second word (issue 325), shown beside its name in some places; absent or null reads as none. */
+export type ProductOption = { id: string; name: string; priceCents: number; position: number; detail?: string | null };
 
 /** `menuTexts` marks the type whose options each get a menu text (issue 140), at most one per product; absent reads as false. */
 export type ProductOptionType = { id: string; name: string; position: number; menuTexts?: boolean; options: ProductOption[] };

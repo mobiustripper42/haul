@@ -58,11 +58,12 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
         [product.rows[0]?.id, type.name, type.position, type.menuTexts ?? false],
       );
       for (const option of type.options) {
-        await pool.query("insert into options (option_type_id, name, price_cents, position) values ($1, $2, $3, $4)", [
+        await pool.query("insert into options (option_type_id, name, price_cents, position, detail) values ($1, $2, $3, $4, $5)", [
           row.rows[0]?.id,
           option.name,
           option.priceCents,
           option.position,
+          option.detail ?? null,
         ]);
       }
     }
@@ -162,7 +163,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
     expect(found).toMatchObject({ name: "Supper Club", cap: 50, firstPickupDate: "2026-10-25", cutoffWeekday: 1, cutoffTime: "24:00:00" });
     expect(found?.optionTypes.map((type) => [type.name, type.options.map((option) => [option.name, option.priceCents])])).toEqual([
       ["How many people", [["Portioned for 4", 7400], ["Portioned for 2", 4200]]],
-      ["Which menu", [["Standard", 0], ["Vegan", 0]]],
+      ["Which menu", [["Herbivore", 0], ["Omnivore", 0]]],
     ]);
   });
 

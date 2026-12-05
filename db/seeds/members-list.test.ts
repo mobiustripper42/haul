@@ -72,6 +72,36 @@ describe.skipIf(!up)(`issue 263's seed — members-list against <test db>_member
     expect(person?.earlier.map((s) => s.refundOwed)).toEqual([true]);
   });
 
+  /**
+   * Issue 325: each Supper Club subscription's set of picks (one per `from_week`) that is not one option of each of the
+   * product's option types, with the option types it picks from: [] when every subscription holds exactly one of each.
+   */
+  const picksShort = async () =>
+    (
+      await pool.query<{ subscription_id: string; picked: string[] }>(
+        `select s.id as subscription_id,
+                coalesce(array_agg(t.name order by t.position) filter (where so.option_id is not null), '{}') as picked
+           from subscriptions s
+           join products p on p.id = s.product_id
+           left join subscription_options so on so.subscription_id = s.id
+           left join options o on o.id = so.option_id and o.option_type_id = so.option_type_id
+           left join option_types t on t.id = o.option_type_id
+          where p.name = 'Supper Club'
+          group by s.id, so.from_week, p.id
+         having count(distinct o.option_type_id) <> (select count(*) from option_types where product_id = p.id)
+             or count(so.option_id) <> count(distinct so.option_type_id)`,
+      )
+    ).rows;
+
+  // Issue 325, AC6: the seed picks by the menu options' new names, one option of each option type per subscription.
+  it("AC6 (issue 325): from an emptied database, every subscription the seed makes holds one option of each of the Supper Club's option types", async () => {
+    await runSeed("members-list", url);
+
+    expect(await picksShort()).toEqual([]);
+    const { rows } = await pool.query<{ n: number }>("select count(*)::int as n from subscriptions");
+    expect(rows[0]?.n, "the seed makes subscriptions").toBeGreaterThan(0);
+  });
+
   it("AC7's seed: an unconfirmed member with no subscription, whose role is member", async () => {
     await runSeed("members-list", url);
 

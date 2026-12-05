@@ -17,7 +17,7 @@ import { menuEmailOffLink, menuEmailTokenMatches } from "./menu-email-link.js";
 import * as menuRunModule from "./menu-run.js";
 import { currentWeekMenu, menuEmailWeekday, runMenuRun, type MenuRunDeps, type MenuRunReport } from "./menu-run.js";
 import type { Member } from "./members.js";
-import type { Menu } from "./menus.js";
+import { mealTitle, menuOptions, type Menu } from "./menus.js";
 import { addDays, formatPickupDate, pickupWeek, pickupWhereLine, weekdayName, weekTitle, type PickupWeek } from "./pickup-week.js";
 import { EmailSendError, type EmailMessage } from "./ports/email.js";
 import { priceOfChoices, type ProductWithOptions } from "./products.js";
@@ -168,9 +168,10 @@ const ordinary = (weekOf: string) => pickupWeek(weekOf, null);
 /**
  * The menu email `who` gets for `week`, a meal line for each of `meals` (each box's picks), in their language; with
  * `note`, the week's note block above the heading (issue 231), and with none, no block; `charged` is the date its charge
- * line carries, January 17's week after's cutoff date unless given (issue 309).
+ * line carries, January 17's week after's cutoff date unless given (issue 309); `menus` is the email's menus value, the
+ * autumn menu's unless given (issue 325).
  */
-function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: string | null = null, charged: string = CHARGED): EmailMessage {
+function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: string | null = null, charged: string = CHARGED, menus: string = AUTUMN_MENUS): EmailMessage {
   const t = createTranslator(who.language);
   return {
     to: who.email,
@@ -179,7 +180,7 @@ function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: stri
       who.language,
       {
         heading: t("menu.heading", { week: titleOf(week, who.language) }),
-        menus: AUTUMN_MENUS,
+        menus,
         meals: meals.map((picks) => t("email.menu.meal", { picks })).join("\n"),
         pickupLine: t("menu.pickup", { pickup: pickupWhereLine(t, week, who.language) }),
         date: formatPickupDate(charged, who.language),
@@ -506,6 +507,50 @@ describe("AC5 — the menu email", () => {
       "Lentil soup",
       "Rye bread",
     ]);
+  });
+});
+
+// Issue 325, AC5: the menu email heads each menu option's lines with its title, what mealTitle makes (src/menus.test.ts
+// owns its form). Here the product's first menu option has a detail and the second none.
+describe("AC5 (issue 325) — the menu email heads each menu option with its title", () => {
+  const DETAIL = "Meat and fish";
+
+  beforeEach(async () => {
+    repo = new InMemoryRepository();
+    email = new FakeEmail();
+    product = repo.addProduct({
+      name: "Supper Club",
+      cap: 50,
+      firstPickupDate: FIRST,
+      cutoffWeekday: 1,
+      cutoffTime: "24:00:00",
+      optionTypes: [
+        { name: "How many people", position: 1, options: [{ name: "2 people", priceCents: 5000, position: 1 }] },
+        {
+          name: "Which menu",
+          position: 2,
+          menuTexts: true,
+          options: [
+            { name: "Standard", priceCents: 0, position: 1, detail: DETAIL },
+            { name: "Vegan", priceCents: 0, position: 2 },
+          ],
+        },
+      ],
+    });
+    autumn = await repo.createMenu({ name: "Autumn harvest", texts: { [optionId(1, 0)]: "Squash soup\nRye bread", [optionId(1, 1)]: "Lentil soup\nRye bread" } });
+  });
+
+  it("AC5: the member's email (menuEmail) heads each menu option's lines with what mealTitle returns for it, in position order", async () => {
+    await assign(WEEK);
+    const ada = await withRow("paid");
+    await run();
+    const t = createTranslator("en");
+    const [first, second] = menuOptions(product);
+    const menus = [
+      [first ? mealTitle(t, first) : "no first option", "Squash soup", "Rye bread"].join("\n"),
+      [second ? mealTitle(t, second) : "no second option", "Lentil soup", "Rye bread"].join("\n"),
+    ].join("\n\n");
+    expect(email.sent).toEqual([menuEmailFor(ada.member, ordinary(WEEK), ["2 people · Standard"], null, CHARGED, menus)]);
   });
 });
 
