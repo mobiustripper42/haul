@@ -1,67 +1,60 @@
 /**
- * The `menus` seed (issue 140): Lenny's four sample menus (`docs/sources/2026-10-24-lenny-answers.md:42`), split into
- * an Omnivore and a Herbivore text, one dish per line. The first two are put on the calendar's first two weeks, worked out
- * from now as the admin calendar lists them; the others on none. It runs the `supper-club` seed first, so it needs
- * nothing else loaded. Re-runnable: a menu is found by its name and kept (its id survives), its texts put back, and
- * its assignments replaced by the ones above.
+ * The `menus` seed (issue 140): Lenny's four sample menus (`docs/sources/2026-10-24-lenny-answers.md:42`), loaded as
+ * dishes and swaps (issue 321): each line maps to a kind by its place, since all four are in kind order; the Herbivore
+ * line is the dish, and an Omnivore line that differs is the swap. The first two are put on the calendar's first two weeks,
+ * worked out from now as the admin calendar lists them; the others on none. It runs the `supper-club` seed first, which loads
+ * the kinds, so it needs nothing else loaded. Re-runnable: a menu is found by its name and kept (its id survives), its
+ * dishes and swaps put back by upserts that change nothing on a second run, and its assignments replaced by the ones above.
  */
 import type { Client } from "../../src/adapters/pg-connect.js";
 import { upcomingWeeks } from "../../src/pickup-week.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../../src/products.js";
 import { seed as supperClub } from "./supper-club.js";
 
-const MENUS: ReadonlyArray<{ name: string; texts: Readonly<Record<"Omnivore" | "Herbivore", string>> }> = [
+/** A line: the Herbivore dish, and the Omnivore dish where it differs. */
+type Line = readonly [dish: string, omnivore?: string];
+
+/** Each menu's five lines, one per kind in kind order. */
+const MENUS: ReadonlyArray<{ name: string; lines: readonly Line[] }> = [
   {
     name: "Cajun red beans",
-    texts: {
-      Omnivore: [
-        "Cajun Red Beans and Smoked Sausage",
-        "Jasmine Rice (uncooked with instructions)",
-        "Sherry Braised Vegan Collard Greens",
-        "Cabbage Slaw",
-        "Potato Onion Soup",
-      ].join("\n"),
-      Herbivore: [
-        "Vegan Cajun Red Beans",
-        "Jasmine Rice (uncooked with instructions)",
-        "Sherry Braised Vegan Collard Greens",
-        "Cabbage Slaw",
-        "Potato Onion Soup",
-      ].join("\n"),
-    },
+    lines: [
+      ["Vegan Cajun Red Beans", "Cajun Red Beans and Smoked Sausage"],
+      ["Jasmine Rice (uncooked with instructions)"],
+      ["Sherry Braised Vegan Collard Greens"],
+      ["Cabbage Slaw"],
+      ["Potato Onion Soup"],
+    ],
   },
   {
     name: "Shakshuka",
-    texts: {
-      Omnivore: ["Egg Shakshuka", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with feta", "Lentil Soup"].join("\n"),
-      Herbivore: ["Ful Maddamas", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with roasted chickpeas", "Lentil Soup"].join("\n"),
-    },
+    lines: [
+      ["Ful Maddamas", "Egg Shakshuka"],
+      ["Pita"],
+      ["Za'atar Roasted Root Mix"],
+      ["Carrot Fennel Salad with roasted chickpeas", "Carrot Fennel Salad with feta"],
+      ["Lentil Soup"],
+    ],
   },
   {
     name: "Shish tawook",
-    texts: {
-      Omnivore: [
-        "Shish Tawook Chicken Skewers",
-        "Mujadara Rice and Lentils with Onions (uncooked with instructions)",
-        "Roasted/Grilled Squash",
-        "Shredded Carrot and Walnut Salad with Sumac",
-        "Butternut Squash Soup",
-      ].join("\n"),
-      Herbivore: [
-        "Lebanese Chickpea Moussaka",
-        "Mujadara Rice and Lentils with Onions (uncooked with instructions)",
-        "Roasted/Grilled Squash",
-        "Shredded Carrot and Walnut Salad with Sumac",
-        "Butternut Squash Soup",
-      ].join("\n"),
-    },
+    lines: [
+      ["Lebanese Chickpea Moussaka", "Shish Tawook Chicken Skewers"],
+      ["Mujadara Rice and Lentils with Onions (uncooked with instructions)"],
+      ["Roasted/Grilled Squash"],
+      ["Shredded Carrot and Walnut Salad with Sumac"],
+      ["Butternut Squash Soup"],
+    ],
   },
   {
     name: "Chicken pulao",
-    texts: {
-      Omnivore: ["Chicken Drumstick Pulao", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
-      Herbivore: ["Chana Masala and Rice", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
-    },
+    lines: [
+      ["Chana Masala and Rice", "Chicken Drumstick Pulao"],
+      ["Chapati"],
+      ["Vegan Creamed Spinach"],
+      ["Chickpea Chaat Salad with coconut shreds"],
+      ["Home Style Chana Dal"],
+    ],
   },
 ];
 
@@ -92,17 +85,36 @@ export async function seed(db: Client): Promise<void> {
     return found;
   };
 
+  const kinds = (await db.query<{ id: string }>("select id from dish_kinds order by position")).rows.map((row) => row.id);
+  const omnivore = optionId("Omnivore");
+
   const ids: string[] = [];
   for (const menu of MENUS) {
     const existing = await db.query<{ id: string }>("select id from menus where name = $1 order by created_at, id limit 1", [menu.name]);
     const id = existing.rows[0]?.id ?? (await db.query<{ id: string }>("insert into menus (name) values ($1) returning id", [menu.name])).rows[0]?.id;
     if (id === undefined) throw new Error("menus seed: the menu insert returned no id");
     ids.push(id);
-    for (const [option, text] of Object.entries(menu.texts)) {
+    const dishes = menu.lines.map(([dish, swap], at) => ({ kindId: kinds[at] ?? "", name: dish, swap: swap ?? null }));
+    if (dishes.some((dish) => dish.kindId === "")) throw new Error(`menus seed: "${menu.name}" has more lines than the ${kinds.length} kinds`);
+    const swaps = dishes.flatMap((dish) => (dish.swap === null ? [] : [{ kindId: dish.kindId, name: dish.swap }]));
+    // What the seed no longer holds goes, swaps before the dishes they reference; what it holds is upserted, so a second run writes nothing.
+    await db.query("delete from menu_swaps where menu_id = $1 and not exists (select 1 from unnest($2::uuid[]) as t(kind_id) where t.kind_id = menu_swaps.kind_id)", [
+      id,
+      swaps.map((swap) => swap.kindId),
+    ]);
+    await db.query("delete from menu_dishes where menu_id = $1 and kind_id <> all($2::uuid[])", [id, dishes.map((dish) => dish.kindId)]);
+    for (const dish of dishes) {
       await db.query(
-        `insert into menu_texts (menu_id, option_id, text) values ($1, $2, $3)
-         on conflict (menu_id, option_id) do update set text = excluded.text`,
-        [id, optionId(option), text],
+        `insert into menu_dishes (menu_id, kind_id, name) values ($1, $2, $3)
+         on conflict (menu_id, kind_id) do update set name = excluded.name`,
+        [id, dish.kindId, dish.name],
+      );
+    }
+    for (const swap of swaps) {
+      await db.query(
+        `insert into menu_swaps (menu_id, kind_id, option_id, name) values ($1, $2, $3, $4)
+         on conflict (menu_id, kind_id, option_id) do update set name = excluded.name`,
+        [id, swap.kindId, omnivore, swap.name],
       );
     }
   }

@@ -1,13 +1,15 @@
 /**
- * Issue 140: the menu library's repository contract — menus, their texts and the weeks they are on — run against
+ * Issue 140: the menu library's repository contract — menus, their dishes and the weeks they are on — run against
  * both adapters (DEC-010) by src/adapters/in-memory-product.test.ts and src/adapters/postgres-product.test.ts,
  * which hold the `addProduct` it needs. The repository stores what it is given: what a save may hold is
  * `checkMenu`'s (src/menus.test.ts), and which weeks may take a menu is `assignMenu`'s (app/admin/weeks/actions.test.ts).
+ * Issue 321: the kinds of dish, which the in-memory repository starts with and Postgres's `reset` inserts after its
+ * truncate, as the `supper-club` seed does; and kind order, which the repository owns (`listDishKinds`, `Menu.dishes`).
  *
  * Not a test file itself: it registers describe/it blocks. `reset`, when given, runs before every test and before `make`.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import type { Menu } from "../menus.js";
+import type { DishKind, Menu, MenuDish } from "../menus.js";
 import { cutoffInstant } from "../pickup-week.js";
 import type { Card } from "../ports/payments.js";
 import type { Repository } from "../ports/repository.js";
@@ -45,21 +47,36 @@ export function runMenuContract(
   describe(`Menu contract — ${name}`, () => {
     let repo: Repository;
     let product: ProductWithOptions;
-    let standard: string;
     let vegan: string;
+    let kinds: DishKind[];
 
     beforeEach(async () => {
       if (reset) await reset();
       repo = await make();
       product = await addProduct(MARKED_BOX);
       const options = product.optionTypes.find((type) => type.name === MENUS.name)?.options ?? [];
-      standard = options[0]?.id ?? "no standard";
       vegan = options[1]?.id ?? "no vegan";
+      kinds = await repo.listDishKinds();
     });
 
-    const texts = (forStandard: string, forVegan: string) => ({ [standard]: forStandard, [vegan]: forVegan });
-    const autumn = () => repo.createMenu({ name: "Autumn harvest", texts: texts("Squash soup\nRye bread", "Lentil soup\nRye bread") });
-    const winter = () => repo.createMenu({ name: "Winter roots", texts: texts("Beef stew", "Mushroom stew") });
+    /** A dish for the kind at `at` in kind order, as a menu input holds it. */
+    const dish = (at: number, name: string, swaps: Record<string, string> = {}) => ({ kindId: kinds[at]?.id ?? `no kind ${at}`, name, swaps });
+    /** The same dish as a menu read back holds it, with its kind's name. */
+    const read = (at: number, name: string, swaps: Record<string, string> = {}): MenuDish => ({ ...dish(at, name, swaps), kind: kinds[at]?.name ?? `no kind ${at}` });
+    /** Squash soup, swapped for Lentil soup for Vegan; Rye bread for both. */
+    const AUTUMN_DISHES = () => [dish(0, "Squash soup", { [vegan]: "Lentil soup" }), dish(1, "Rye bread")];
+    const autumn = () => repo.createMenu({ name: "Autumn harvest", dishes: AUTUMN_DISHES() });
+    const winter = () => repo.createMenu({ name: "Winter roots", dishes: [dish(0, "Beef stew", { [vegan]: "Mushroom stew" })] });
+
+    it("AC10 (issue 321): listDishKinds is the five kinds the supper-club seed loads, in position order, each with a UUID id", async () => {
+      expect(kinds).toEqual([
+        { id: expect.stringMatching(UUID), name: "Protein Main", position: 1 },
+        { id: expect.stringMatching(UUID), name: "Grain or Bread", position: 2 },
+        { id: expect.stringMatching(UUID), name: "Vegetable Side", position: 3 },
+        { id: expect.stringMatching(UUID), name: "Salad", position: 4 },
+        { id: expect.stringMatching(UUID), name: "Soup or Stew", position: 5 },
+      ]);
+    });
 
     it("AC4: findProductByName reads menuTexts true on the marked type, and false on a type stored without it", async () => {
       const found = await repo.findProductByName(MARKED_BOX.name);
@@ -69,15 +86,38 @@ export function runMenuContract(
       ]);
     });
 
-    it("AC4: createMenu returns the menu with a UUID id, its name and its texts keyed by option id, and findMenu reads it back the same", async () => {
+    it("AC4: createMenu returns the menu with a UUID id, its name and its dishes, each with its kind and its swaps keyed by option id, and findMenu reads it back the same", async () => {
       const created = await autumn();
-      expect(created).toEqual({ id: expect.stringMatching(UUID), name: "Autumn harvest", texts: texts("Squash soup\nRye bread", "Lentil soup\nRye bread"), updatedAt: expect.any(Date) });
+      expect(created).toEqual({
+        id: expect.stringMatching(UUID),
+        name: "Autumn harvest",
+        dishes: [read(0, "Squash soup", { [vegan]: "Lentil soup" }), read(1, "Rye bread")],
+        updatedAt: expect.any(Date),
+      });
       expect(await repo.findMenu(created.id)).toEqual(created);
     });
 
-    it("AC6: a text is stored as it is given: spaces at a line's end and blank lines between dishes are kept", async () => {
-      const created = await repo.createMenu({ name: "Autumn harvest", texts: texts("Squash soup  \n\n\nRye bread", "Lentil soup") });
-      expect((await repo.findMenu(created.id))?.texts[standard]).toBe("Squash soup  \n\n\nRye bread");
+    it("AC2 (issue 321): a dish and a swap are stored as they are given, and read back in kind order, not the order given", async () => {
+      const created = await repo.createMenu({ name: "Autumn harvest", dishes: [dish(4, " Barley stew "), dish(1, "Rye bread"), dish(0, "Squash soup", { [vegan]: "Lentil soup  " })] });
+      expect((await repo.findMenu(created.id))?.dishes).toEqual([read(0, "Squash soup", { [vegan]: "Lentil soup  " }), read(1, "Rye bread"), read(4, " Barley stew ")]);
+    });
+
+    it("AC9 (issue 321): a swap for each of two later meals is stored under each meal's id", async () => {
+      const three = await addProduct({ ...MARKED_BOX, name: "Crate", optionTypes: [SIZES, { ...MENUS, menuTexts: true, options: [...MENUS.options, { name: "Spicy", priceCents: 0, position: 3 }] }] });
+      const [, second, third] = three.optionTypes.find((type) => type.name === MENUS.name)?.options ?? [];
+      const swaps = { [second?.id ?? "no second"]: "Lentil soup", [third?.id ?? "no third"]: "Chili soup" };
+      const created = await repo.createMenu({ name: "Autumn harvest", dishes: [dish(0, "Squash soup", swaps)] });
+      expect((await repo.findMenu(created.id))?.dishes).toEqual([read(0, "Squash soup", swaps)]);
+    });
+
+    it("AC10 (issue 321 review): the menu contract — createMenu given a dish whose kindId is no kind rejects, and writes no menu", async () => {
+      await expect(repo.createMenu({ name: "Autumn harvest", dishes: [dish(0, "Squash soup"), { kindId: UNKNOWN_UUID, name: "Rye bread", swaps: {} }] })).rejects.toThrow();
+      expect(await repo.listMenus()).toEqual([]);
+    });
+
+    it("AC10 (issue 321 review): the menu contract — createMenu given a swap keyed to an option id that is no option rejects, and writes no menu", async () => {
+      await expect(repo.createMenu({ name: "Autumn harvest", dishes: [dish(0, "Squash soup", { [UNKNOWN_UUID]: "Lentil soup" })] })).rejects.toThrow();
+      expect(await repo.listMenus()).toEqual([]);
     });
 
     it("AC1: with no menus, listMenus is empty", async () => {
@@ -89,24 +129,30 @@ export function runMenuContract(
       await tick();
       const second = await winter();
       await tick();
-      const third = await repo.createMenu({ name: "Spring greens", texts: texts("Pea soup", "Nettle soup") });
+      const third = await repo.createMenu({ name: "Spring greens", dishes: [dish(0, "Pea soup", { [vegan]: "Nettle soup" })] });
       expect((await repo.listMenus()).map((menu) => menu.id)).toEqual([third.id, second.id, first.id]);
 
       await tick();
-      await repo.saveMenu(first.id, { name: "Autumn harvest", texts: texts("Squash soup", "Lentil soup") });
+      await repo.saveMenu(first.id, { name: "Autumn harvest", dishes: [dish(0, "Squash soup", { [vegan]: "Lentil soup" })] });
       expect((await repo.listMenus()).map((menu) => menu.id)).toEqual([first.id, third.id, second.id]);
     });
 
-    it("AC1: listMenus gives each menu its name and texts", async () => {
+    it("AC1: listMenus gives each menu its name and dishes", async () => {
       const created = await autumn();
       expect(await repo.listMenus()).toEqual([created]);
     });
 
-    it("AC5: saveMenu replaces the name and the texts whole, returns the menu as saved, and moves updatedAt on", async () => {
+    it("AC5: saveMenu replaces the name and the dishes and swaps whole, returns the menu as saved, and moves updatedAt on", async () => {
       const created = await autumn();
       await tick();
-      const saved = await repo.saveMenu(created.id, { name: "Late autumn", texts: { [standard]: "Pumpkin soup" } });
-      expect(saved).toEqual({ id: created.id, name: "Late autumn", texts: { [standard]: "Pumpkin soup" }, updatedAt: expect.any(Date) });
+      // The Protein Main dish kept and its swap dropped, Grain or Bread's dish dropped, a Salad added.
+      const saved = await repo.saveMenu(created.id, { name: "Late autumn", dishes: [dish(0, "Squash soup"), dish(3, "Beet salad", { [vegan]: "Kale salad" })] });
+      expect(saved).toEqual({
+        id: created.id,
+        name: "Late autumn",
+        dishes: [read(0, "Squash soup"), read(3, "Beet salad", { [vegan]: "Kale salad" })],
+        updatedAt: expect.any(Date),
+      });
       expect(saved?.updatedAt.getTime()).toBeGreaterThan(created.updatedAt.getTime());
       expect(await repo.findMenu(created.id)).toEqual(saved);
     });
@@ -116,7 +162,7 @@ export function runMenuContract(
       ["a string that isn't a UUID", "not-a-uuid"],
     ])("AC5: saveMenu of %s is null, and writes nothing", async (_what, id) => {
       const created = await autumn();
-      expect(await repo.saveMenu(id, { name: "Late autumn", texts: texts("Pumpkin soup", "Bean soup") })).toBeNull();
+      expect(await repo.saveMenu(id, { name: "Late autumn", dishes: [dish(0, "Pumpkin soup", { [vegan]: "Bean soup" })] })).toBeNull();
       expect(await repo.listMenus()).toEqual([created]);
     });
 
@@ -177,13 +223,13 @@ export function runMenuContract(
         expect(await repo.listWeekMenus(crate.id, BOX.firstPickupDate)).toEqual(new Map([[FEB_21, menu.id]]));
       });
 
-      it("AC5: a week holds a reference to the menu: after saveMenu it names the same menu, which reads the new name and texts", async () => {
+      it("AC5: a week holds a reference to the menu: after saveMenu it names the same menu, which reads the new name and dishes", async () => {
         const menu = await autumn();
         await repo.assignWeekMenu(product.id, FEB_14, menu.id);
-        await repo.saveMenu(menu.id, { name: "Late autumn", texts: texts("Pumpkin soup", "Bean soup") });
+        await repo.saveMenu(menu.id, { name: "Late autumn", dishes: [dish(0, "Pumpkin soup", { [vegan]: "Bean soup" })] });
         const onWeek = (await repo.listWeekMenus(product.id, BOX.firstPickupDate)).get(FEB_14) ?? "no menu";
         expect(onWeek).toBe(menu.id);
-        expect(await repo.findMenu(onWeek)).toMatchObject<Partial<Menu>>({ name: "Late autumn", texts: texts("Pumpkin soup", "Bean soup") });
+        expect(await repo.findMenu(onWeek)).toMatchObject<Partial<Menu>>({ name: "Late autumn", dishes: [read(0, "Pumpkin soup", { [vegan]: "Bean soup" })] });
       });
 
       // Issue 141: a week's menu as the menu run and the menu page read it, and the stamp that sends its email once.
@@ -197,7 +243,7 @@ export function runMenuContract(
       it("AC3 (issue 141): findWeekMenu reads the menu as it is now, after a save", async () => {
         const menu = await autumn();
         await repo.assignWeekMenu(product.id, FEB_14, menu.id);
-        const saved = await repo.saveMenu(menu.id, { name: "Late autumn", texts: texts("Pumpkin soup", "Bean soup") });
+        const saved = await repo.saveMenu(menu.id, { name: "Late autumn", dishes: [dish(0, "Pumpkin soup", { [vegan]: "Bean soup" })] });
         expect((await repo.findWeekMenu(product.id, FEB_14))?.menu).toEqual(saved);
       });
 

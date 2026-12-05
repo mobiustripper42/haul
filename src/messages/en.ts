@@ -151,6 +151,7 @@ export const en = {
 
 ## Every week
 - Make the week's menu under Menus, with New menu, or Duplicate an old one and change it.
+- A menu is one dish of each kind. Type each Herbivore dish, and add an Omnivore dish only where that meal gets something different.
 - Assign it to the week under Weeks, with Assign menu. Members get it by email on its usual day once the week has a menu, and it shows on the menu page.
 - If a week coming up has no menu or no note yet, you get an email reminding you.
 - At the end of the cutoff day, every member who hasn't skipped is charged. Weeks shows each week's cutoff.
@@ -220,32 +221,32 @@ export const en = {
   "admin.print.skipped": "Skipped this week: {names}.",
   "admin.print.weekCredit": "Week credit: {names}.",
   "admin.menus.title": "Menus",
-  "admin.menus.hint": "A menu has a text for each menu option. Assign one to each week under Weeks; members get it by email and on the menu page.",
+  "admin.menus.hint": "A menu has one dish of each kind. Assign one to each week under Weeks; members get it by email and on the menu page.",
   "admin.menus.new": "New menu",
   "admin.menus.saved": "Saved {name}.",
   "admin.menus.search": "Search",
   "admin.menus.searchPlaceholder": "A dish or a menu name",
   "admin.menus.noMatch": "No menus match \"{q}\".",
-  "admin.menus.edit": "Edit",
   "admin.menus.duplicate": "Duplicate",
   "admin.menus.emptyTitle": "No menus yet",
-  "admin.menus.emptyBody": "Make the first one with New menu. A menu has a text for each menu option, and you can assign it to any week and duplicate it later.",
+  "admin.menus.emptyBody": "Make the first one with New menu. A menu has one dish of each kind, and you can assign it to any week and duplicate it later.",
   "admin.menus.assignedTo": "Assigned to {weeks}",
   "admin.menus.notAssigned": "Not assigned to a week",
-  "admin.menus.assignHelp": "Assign menus to weeks under Weeks.",
   "admin.menus.copyName": "{name} (copy)",
   "admin.menu.back": "All menus",
   "admin.menu.newTitle": "New menu",
   "admin.menu.editTitle": "Edit menu",
   "admin.menu.name": "Menu name",
   "admin.menu.nameHelp": "Members see this as the week's title.",
-  "admin.menu.textLabel": "{option} menu",
-  "admin.menu.textHelp": "One dish per line.",
+  "admin.menu.dishesIntro": "The dishes you enter are the {first} meal. Add a dish for {other} only where that meal gets something different.",
+  "admin.menu.dishNumber": "Dish {n} of {count}",
+  "admin.menu.swapLabel": "{meal} dish (optional)",
   "admin.menu.save": "Save",
   "admin.menu.nameRequired": "Give the menu a name.",
   "admin.menu.nameTooLong": "Keep the name to 100 characters.",
-  "admin.menu.textRequired": "Write the {option} menu, one dish per line.",
-  "admin.menu.textTooLong": "Keep the {option} menu to 4,000 characters.",
+  "admin.menu.noDishes": "Add at least one dish.",
+  "admin.menu.dishTooLong": "Keep the dish to 100 characters.",
+  "admin.menu.swapNoDish": "Fill in the {first} dish too, or clear this one.",
   "admin.weeks.title": "Weeks",
   "admin.weeks.hint":
     "The next 12 weeks. Close a week when there is no pickup, or move its pickup days. Closing before the cutoff skips that week's charge, and members who paid for it at signup get a week credit. Closing after the cutoff gives everyone who paid a week credit: their next meal is made and not charged.",

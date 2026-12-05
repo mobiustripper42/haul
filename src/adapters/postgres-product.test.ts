@@ -4,6 +4,7 @@
 // Postgres can show: the stored columns, concurrent callers, and who the audit trigger names.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { runSeed } from "../../db/seed.js";
+import { SEED_DISH_KINDS } from "../menus.js";
 import type { Card } from "../ports/payments.js";
 import type { Repository } from "../ports/repository.js";
 import { SUPPER_CLUB_PRODUCT_NAME, type ProductInput, type ProductWithOptions } from "../products.js";
@@ -89,7 +90,21 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
   };
 
   runSignupContract("postgres", async () => repo, addProduct, markComped, makeWithOptions, truncateAll);
-  runMenuContract("postgres", async () => repo, addProduct, truncateAll);
+  /**
+   * Issue 321: the kinds of dish, inserted after the truncate as the supper-club seed inserts them (SEED_DISH_KINDS, at
+   * positions 1 on), since the in-memory repository starts with them and the menu contract reads both alike.
+   */
+  const insertKinds = async (): Promise<void> => {
+    await pool.query("insert into dish_kinds (name, position) select name, position::int from unnest($1::text[]) with ordinality as k(name, position)", [
+      [...SEED_DISH_KINDS],
+    ]);
+  };
+  const truncateWithKinds = async (): Promise<void> => {
+    await truncateAll();
+    await insertKinds();
+  };
+
+  runMenuContract("postgres", async () => repo, addProduct, truncateWithKinds);
 
   // Issue 140: what only Postgres can show of the menu library: the audit trigger and who it names, and the one
   // marked option type per product.
@@ -114,36 +129,67 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       ],
     };
 
-    it("AC14: menus, menu_texts and week_menus carry the audit trigger", async () => {
+    it("AC14, AC10 (issue 321): menus, week_menus, dish_kinds, menu_dishes and menu_swaps carry the audit trigger", async () => {
       const { rows } = await pool.query<{ table_name: string }>(
         `select c.relname as table_name
            from pg_trigger t
            join pg_class c on c.oid = t.tgrelid
            join pg_proc p on p.oid = t.tgfoid
-          where p.proname = 'audit_row' and not t.tgisinternal and c.relname in ('menus', 'menu_texts', 'week_menus')
+          where p.proname = 'audit_row' and not t.tgisinternal
+            and c.relname in ('menus', 'week_menus', 'dish_kinds', 'menu_dishes', 'menu_swaps')
           order by c.relname`,
       );
-      expect(rows.map((row) => row.table_name)).toEqual(["menu_texts", "menus", "week_menus"]);
+      expect(rows.map((row) => row.table_name)).toEqual(["dish_kinds", "menu_dishes", "menu_swaps", "menus", "week_menus"]);
     });
 
-    it("AC14: a menu made, saved and put on a week under withActor({ member }) is audited, every row naming that admin", async () => {
-      await truncateAll();
+    it("AC14: a menu made, saved and put on a week under withActor({ member }) is audited in menus, menu_dishes, menu_swaps and week_menus, every row naming that admin", async () => {
+      await truncateWithKinds();
       const product = await addProduct(MENU_BOX);
-      const [standard, vegan] = product.optionTypes[1]?.options.map((option) => option.id) ?? [];
+      const vegan = product.optionTypes[1]?.options[1]?.id ?? "no vegan";
+      const [kind] = await repo.listDishKinds();
       const admin = await repo.createMember({ email: "lenny@example.com", role: "admin" });
-      const texts = { [standard ?? "no standard"]: "Squash soup", [vegan ?? "no vegan"]: "Lentil soup" };
+      const dishes = [{ kindId: kind?.id ?? "no kind", name: "Squash soup", swaps: { [vegan]: "Lentil soup" } }];
       const { rows: before } = await pool.query<{ n: string }>("select coalesce(max(id), 0)::text as n from audit_log");
 
-      const menu = await repo.withActor({ member: admin.id }, (scoped) => scoped.createMenu({ name: "Autumn harvest", texts }));
-      await repo.withActor({ member: admin.id }, (scoped) => scoped.saveMenu(menu.id, { name: "Late autumn", texts }));
+      const menu = await repo.withActor({ member: admin.id }, (scoped) => scoped.createMenu({ name: "Autumn harvest", dishes }));
+      await repo.withActor({ member: admin.id }, (scoped) => scoped.saveMenu(menu.id, { name: "Late autumn", dishes }));
       await repo.withActor({ member: admin.id }, (scoped) => scoped.assignWeekMenu(product.id, "2027-02-14", menu.id));
 
       const { rows } = await pool.query<{ table_name: string; operation: string; actor: string | null }>(
         "select table_name, operation, actor from audit_log where id > $1::bigint order by id",
         [before[0]?.n ?? "0"],
       );
-      expect(new Set(rows.map((row) => row.table_name))).toEqual(new Set(["menus", "menu_texts", "week_menus"]));
+      expect(new Set(rows.map((row) => row.table_name))).toEqual(new Set(["menus", "menu_dishes", "menu_swaps", "week_menus"]));
       expect(rows.filter((row) => row.actor !== `member:${admin.id}`)).toEqual([]);
+    });
+
+    // Issue 321, AC9: a kind is a row, so a sixth is an insert into dish_kinds, and the repository reads it in its
+    // position, in the kinds and in a menu's dishes. The in-memory side is the pages' and the email's, through addDishKind.
+    it("AC9 (issue 321): a kind inserted at position 6 is listed sixth, and a menu's dish for it reads back after the dishes of the kinds before it", async () => {
+      await truncateWithKinds();
+      const { rows } = await pool.query<{ id: string }>("insert into dish_kinds (name, position) values ('Dessert', 6) returning id");
+      const dessert = rows[0]?.id ?? "no dessert";
+      const kinds = await repo.listDishKinds();
+      expect(kinds.map((kind) => [kind.name, kind.position])).toEqual([
+        ["Protein Main", 1],
+        ["Grain or Bread", 2],
+        ["Vegetable Side", 3],
+        ["Salad", 4],
+        ["Soup or Stew", 5],
+        ["Dessert", 6],
+      ]);
+      const first = kinds[0]?.id ?? "no first kind";
+      const menu = await repo.createMenu({
+        name: "Autumn harvest",
+        dishes: [
+          { kindId: dessert, name: "Apple cake", swaps: {} },
+          { kindId: first, name: "Squash soup", swaps: {} },
+        ],
+      });
+      expect((await repo.findMenu(menu.id))?.dishes.map((dish) => [dish.kind, dish.name])).toEqual([
+        ["Protein Main", "Squash soup"],
+        ["Dessert", "Apple cake"],
+      ]);
     });
 
     it("AC4: a product has at most one option type marked menu_texts", async () => {

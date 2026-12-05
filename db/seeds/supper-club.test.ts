@@ -1,4 +1,4 @@
-// Issue #53 — the `supper-club` seed, AC1–AC4; issue 77, AC14, renames its option types and sizes; issue 102, AC3 and AC4, takes Lenny's first pickup, sizes and prices; issue 325, AC2, renames the menu options Herbivore and Omnivore and gives each a detail. Every test runs against a database of this suite's
+// Issue #53 — the `supper-club` seed, AC1–AC4; issue 77, AC14, renames its option types and sizes; issue 321, AC10, loads the kinds of dish; issue 102, AC3 and AC4, takes Lenny's first pickup, sizes and prices; issue 325, AC2, renames the menu options Herbivore and Omnivore and gives each a detail. Every test runs against a database of this suite's
 // own, `<test db>_supper_club`, created if absent, migrated once, and emptied (every table but the
 // migration ledger) before each test. Without a reachable Postgres they skip locally and fail in CI
 // (DEC-014). The seed is run as `npm run db:seed:supper-club` runs it, through `runSeed`.
@@ -235,6 +235,32 @@ describe.skipIf(!up)(`AC1–AC4 — the supper-club seed against <test db>_suppe
 
   // Issue 231, AC10: the two reminders' day counts are settings rows the seed writes, upserted on `key` as it upserts
   // every row it names: a re-run writes its values back over an edited one.
+  // Issue 321, AC10: the kinds of dish are seed data, like the product: inserted on their name, so a second run leaves
+  // the same rows.
+  describe("AC10 (issue 321) — the kinds of dish", () => {
+    const kinds = async () => (await pool.query<{ id: string; name: string; position: number }>("select id, name, position from dish_kinds order by position")).rows;
+    const FIVE = [
+      ["Protein Main", 1],
+      ["Grain or Bread", 2],
+      ["Vegetable Side", 3],
+      ["Salad", 4],
+      ["Soup or Stew", 5],
+    ];
+
+    it("AC10 (issue 321): from an emptied database, dish_kinds holds Protein Main, Grain or Bread, Vegetable Side, Salad and Soup or Stew at positions 1 to 5", async () => {
+      await seed();
+      expect((await kinds()).map((kind) => [kind.name, kind.position])).toEqual(FIVE);
+    });
+
+    it("AC10 (issue 321): a second run leaves the same five rows, ids and all", async () => {
+      await seed();
+      const first = await kinds();
+      await seed();
+      expect(first.map((kind) => [kind.name, kind.position])).toEqual(FIVE);
+      expect(await kinds()).toEqual(first);
+    });
+  });
+
   describe("AC10 (issue 231) — the settings rows", () => {
     const settings = async () => (await pool.query<{ key: string; value: string }>("select key, value from settings order by key")).rows;
 

@@ -1,4 +1,3 @@
-import { menuOptions } from "@core/menus.js";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
 import { Heading } from "../../../components/ui/heading";
@@ -57,13 +56,11 @@ export default async function AdminMenus({ searchParams }: { searchParams: Promi
             ) : (
               <MenusList
                 menus={menus}
-                firstOption={menuOptions(calendar.product)[0]?.id ?? null}
                 assigned={Object.fromEntries(menus.map((menu) => [menu.id, assignedLine(menu.id, calendar, t, language)]))}
                 text={{
                   search: t("admin.menus.search"),
                   searchPlaceholder: t("admin.menus.searchPlaceholder"),
                   noMatch: t("admin.menus.noMatch", { q: "{q}" }),
-                  edit: t("admin.menus.edit"),
                   duplicate: t("admin.menus.duplicate"),
                 }}
               />

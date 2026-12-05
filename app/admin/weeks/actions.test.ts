@@ -306,7 +306,7 @@ describe("AC9–AC11, AC13, AC14 (issue 140) — assignMenu", () => {
   const LAST_LISTED = "2027-04-25";
   const UNKNOWN_MENU = "00000000-0000-4000-8000-000000000000";
 
-  const menu = (name: string) => services.repo.createMenu({ name, texts: {} });
+  const menu = (name: string) => services.repo.createMenu({ name, dishes: [] });
   const weekMenus = () => services.repo.listWeekMenus(product.id, product.firstPickupDate);
   const assign = (week: string, menuId: string) => redirectOf(assignMenu(form({ week, menu: menuId })));
 

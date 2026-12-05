@@ -1,15 +1,35 @@
-// Issue 140: the menu library's rules, each tested here once, at the layer that owns it: a text's cleaning
-// (`menuText`), the save check (`checkMenu`), the editor's fields (`menuOptions`), which weeks a menu is on
-// (`assignedWeeks`), the search (`filterMenus`) and a row's one-line text (`menuLine`). The actions, pages and
-// adapters that use them check one accepted and one refused case through them.
+// Issue 140: the menu library's rules, each tested here once, at the layer that owns it: the save check (`checkMenu`),
+// the editor's fields (`menuOptions`), which weeks a menu is on (`assignedWeeks`), the search (`filterMenus`) and a row's
+// one line (`menuLine`). The actions, pages and adapters that use them check one accepted and one refused case through
+// them. Issue 321: a menu is one dish per kind with a swap per later meal. Owned here: which meal owns the dish
+// (`mealRoles`), what a meal gets for a kind (`mealDish`), the page's and the email's columns (`menuColumns`) and one
+// member's dishes (`memberDishes`). Kind order is the repository's (src/adapters/menu-contract.ts): `Menu.dishes`
+// arrives in it, so the fixtures here are written in it.
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "./i18n.js";
-import { assignedWeeks, checkMenu, filterMenus, mealTitle, memberMenuLines, menuLine, menuLines, menuOptions, menuSections, menuText, type Menu } from "./menus.js";
+import { SEPARATOR } from "./member-list.js";
+import {
+  assignedWeeks,
+  checkMenu,
+  filterMenus,
+  mealDish,
+  mealRoles,
+  mealTitle,
+  memberDishes,
+  menuColumns,
+  menuLine,
+  menuOptions,
+  type DishKind,
+  type Menu,
+  type MenuDish,
+  type MenuInput,
+} from "./menus.js";
 import { upcomingWeeks, type ChangedWeek } from "./pickup-week.js";
 import type { ProductOption, ProductWithOptions } from "./products.js";
 
 const STANDARD: ProductOption = { id: "option-standard", name: "Standard", priceCents: 0, position: 1 };
 const VEGAN: ProductOption = { id: "option-vegan", name: "Vegan", priceCents: 0, position: 2 };
+const SPICY: ProductOption = { id: "option-spicy", name: "Spicy", priceCents: 0, position: 3 };
 
 const product = (over: Partial<ProductWithOptions> = {}): ProductWithOptions => ({
   id: "product-1",
@@ -34,62 +54,183 @@ const product = (over: Partial<ProductWithOptions> = {}): ProductWithOptions => 
   ...over,
 });
 
-describe("AC6 — menuText", () => {
-  it("AC6: CRLF is saved as LF", () => {
-    expect(menuText("Squash soup\r\nRye bread\r\nApple cake")).toBe("Squash soup\nRye bread\nApple cake");
+/** The product with the menu type's options given, in the order given. */
+const withMeals = (meals: ProductOption[]): ProductWithOptions => {
+  const changed = product();
+  const menuType = changed.optionTypes[1];
+  if (menuType) menuType.options = meals;
+  return changed;
+};
+
+const PROTEIN: DishKind = { id: "kind-protein", name: "Protein Main", position: 1 };
+const GRAIN: DishKind = { id: "kind-grain", name: "Grain or Bread", position: 2 };
+const SALAD: DishKind = { id: "kind-salad", name: "Salad", position: 4 };
+const KINDS = [PROTEIN, GRAIN, SALAD];
+
+const dish = (kind: DishKind, name: string, swaps: Record<string, string> = {}): MenuDish => ({ kindId: kind.id, kind: kind.name, name, swaps });
+
+const menuOf = (id: string, name: string, dishes: MenuDish[]): Menu => ({ id, name, dishes, updatedAt: new Date("2027-02-01T12:00:00.000Z") });
+
+/** Squash soup, swapped for Lentil soup for Vegan; Rye bread for both. */
+const AUTUMN = menuOf("autumn", "Autumn harvest", [dish(PROTEIN, "Squash soup", { [VEGAN.id]: "Lentil soup" }), dish(GRAIN, "Rye bread")]);
+
+// Issue 321, AC3: the save check. The action posts one entry per kind, each with a swap field per later meal, "" when
+// left blank; `input` builds that. Lengths are counted after trimming, with `.length`.
+describe("AC3 (issue 321) — checkMenu", () => {
+  const MEALS = [STANDARD, VEGAN];
+  /** One entry per kind in KINDS: its dish and its Vegan swap by kind id, "" for what is not given. */
+  const input = (name: string, given: Record<string, [string, string?]>): MenuInput => ({
+    name,
+    dishes: KINDS.map((kind) => ({ kindId: kind.id, name: given[kind.id]?.[0] ?? "", swaps: { [VEGAN.id]: given[kind.id]?.[1] ?? "" } })),
   });
+  const GOOD = { [PROTEIN.id]: ["Squash soup", "Lentil soup"], [GRAIN.id]: ["Rye bread"] } as Record<string, [string, string?]>;
+  const NONE = { dishes: {}, swaps: {} };
 
-  it("AC6: the start and end of the whole text are trimmed", () => {
-    expect(menuText("  \r\n  Squash soup\nRye bread  \n\n  ")).toBe("Squash soup\nRye bread");
-  });
-
-  it("AC6: spaces at the end of a line inside it, and blank lines between dishes, stay as typed", () => {
-    expect(menuText("Squash soup  \r\n\r\n\r\n  Rye bread\nApple cake")).toBe("Squash soup  \n\n\n  Rye bread\nApple cake");
-  });
-});
-
-describe("AC4 — checkMenu", () => {
-  const OPTIONS = [STANDARD, VEGAN];
-  const both = { [STANDARD.id]: "Squash soup", [VEGAN.id]: "Lentil soup" };
-
-  it("AC4: a name and a text for every menu option has no errors", () => {
-    expect(checkMenu({ name: "Autumn harvest", texts: both }, OPTIONS)).toEqual({ texts: {} });
+  it("AC3 (issue 321): a name and a dish with no fault is no error: { dishes: {}, swaps: {} }", () => {
+    expect(checkMenu(input("Autumn harvest", GOOD), KINDS, MEALS)).toEqual(NONE);
   });
 
   it.each([
     ["empty", ""],
     ["only spaces", "   "],
-  ])("AC4: a name left %s is required", (_what, name) => {
-    expect(checkMenu({ name, texts: both }, OPTIONS)).toEqual({ name: "required", texts: {} });
+  ])("AC3 (issue 321): a name left %s is required", (_what, name) => {
+    expect(checkMenu(input(name, GOOD), KINDS, MEALS)).toEqual({ name: "required", ...NONE });
   });
 
-  it("AC4: a name of 100 characters passes, with trailing spaces too; 101 is too long", () => {
-    expect(checkMenu({ name: `${"a".repeat(100)}   `, texts: both }, OPTIONS)).toEqual({ texts: {} });
-    expect(checkMenu({ name: "a".repeat(101), texts: both }, OPTIONS)).toEqual({ name: "tooLong", texts: {} });
+  it("AC3 (issue 321): a name of 100 characters passes, with trailing spaces too; 101 is too long", () => {
+    expect(checkMenu(input(`${"a".repeat(100)}   `, GOOD), KINDS, MEALS)).toEqual(NONE);
+    expect(checkMenu(input("a".repeat(101), GOOD), KINDS, MEALS)).toEqual({ name: "tooLong", ...NONE });
+  });
+
+  it("AC3 (issue 321): a dish of 100 characters passes, with spaces around it too; 101 is too long, under its kind's id", () => {
+    expect(checkMenu(input("Autumn harvest", { ...GOOD, [GRAIN.id]: [`  ${"a".repeat(100)}  `] }), KINDS, MEALS)).toEqual(NONE);
+    expect(checkMenu(input("Autumn harvest", { ...GOOD, [GRAIN.id]: ["a".repeat(101)] }), KINDS, MEALS)).toEqual({ dishes: { [GRAIN.id]: "tooLong" }, swaps: {} });
+  });
+
+  it("AC3 (issue 321): a swap of 100 characters passes, with spaces around it too; 101 is too long, under its kind's id and its meal's id", () => {
+    expect(checkMenu(input("Autumn harvest", { ...GOOD, [PROTEIN.id]: ["Squash soup", `  ${"a".repeat(100)}  `] }), KINDS, MEALS)).toEqual(NONE);
+    expect(checkMenu(input("Autumn harvest", { ...GOOD, [PROTEIN.id]: ["Squash soup", "a".repeat(101)] }), KINDS, MEALS)).toEqual({
+      dishes: {},
+      swaps: { [PROTEIN.id]: { [VEGAN.id]: "tooLong" } },
+    });
   });
 
   it.each([
-    ["missing", {}],
-    ["empty", { [VEGAN.id]: "" }],
-    ["only spaces and line breaks", { [VEGAN.id]: "  \r\n  \n " }],
-  ])("AC4: a text %s is required, under its option's id", (_what, vegan) => {
-    expect(checkMenu({ name: "Autumn harvest", texts: { [STANDARD.id]: "Squash soup", ...vegan } }, OPTIONS)).toEqual({ texts: { [VEGAN.id]: "required" } });
+    ["empty", ""],
+    ["only spaces", "   "],
+  ])("AC3 (issue 321): a swap on a kind whose dish is %s is noDish", (_what, blank) => {
+    expect(checkMenu(input("Autumn harvest", { ...GOOD, [SALAD.id]: [blank, "Beet salad"] }), KINDS, MEALS)).toEqual({
+      dishes: {},
+      swaps: { [SALAD.id]: { [VEGAN.id]: "noDish" } },
+    });
   });
 
-  it("AC4: a text of 4,000 characters passes, with trailing spaces too; 4,001 is too long", () => {
-    expect(checkMenu({ name: "Autumn harvest", texts: { ...both, [VEGAN.id]: `${"a".repeat(4000)}   ` } }, OPTIONS)).toEqual({ texts: {} });
-    expect(checkMenu({ name: "Autumn harvest", texts: { ...both, [VEGAN.id]: "a".repeat(4001) } }, OPTIONS)).toEqual({ texts: { [VEGAN.id]: "tooLong" } });
+  it("AC3 (issue 321): a swap of only spaces is blank: on a kind whose dish is blank it raises no noDish", () => {
+    expect(checkMenu(input("Autumn harvest", { ...GOOD, [SALAD.id]: ["", "   "] }), KINDS, MEALS)).toEqual(NONE);
   });
 
-  it("AC4: a text is measured after menuText, so a CRLF counts as one character", () => {
-    // 4,002 characters typed; cleaned, "ab\n" × 1,000 then "ab" is 3,002.
-    const lines = "ab\r\n".repeat(1000);
-    expect(lines.length).toBe(4000);
-    expect(checkMenu({ name: "Autumn harvest", texts: { ...both, [VEGAN.id]: `${lines}ab` } }, OPTIONS)).toEqual({ texts: {} });
+  it("AC3 (issue 321): a swap over the limit on a kind whose dish is blank is noDish, not tooLong", () => {
+    expect(checkMenu(input("Autumn harvest", { ...GOOD, [SALAD.id]: ["", "a".repeat(101)] }), KINDS, MEALS)).toEqual({
+      dishes: {},
+      swaps: { [SALAD.id]: { [VEGAN.id]: "noDish" } },
+    });
   });
 
-  it("AC4: every field at fault is reported at once", () => {
-    expect(checkMenu({ name: "", texts: {} }, OPTIONS)).toEqual({ name: "required", texts: { [STANDARD.id]: "required", [VEGAN.id]: "required" } });
+  it.each([
+    ["every dish empty", {}],
+    ["every dish only spaces", { [PROTEIN.id]: ["  "], [GRAIN.id]: [" "], [SALAD.id]: ["   "] }],
+  ] as [string, Record<string, [string, string?]>][])("AC3 (issue 321): a menu with %s has no dish at all: menu is noDishes", (_what, given) => {
+    expect(checkMenu(input("Autumn harvest", given), KINDS, MEALS)).toEqual({ menu: "noDishes", ...NONE });
+  });
+
+  it("AC3 (issue 321): every field at fault is reported at once", () => {
+    const given = { [PROTEIN.id]: ["a".repeat(101)], [GRAIN.id]: ["Rye bread", "a".repeat(101)], [SALAD.id]: ["", "Beet salad"] } as Record<string, [string, string?]>;
+    expect(checkMenu(input("a".repeat(101), given), KINDS, MEALS)).toEqual({
+      name: "tooLong",
+      dishes: { [PROTEIN.id]: "tooLong" },
+      swaps: { [GRAIN.id]: { [VEGAN.id]: "tooLong" }, [SALAD.id]: { [VEGAN.id]: "noDish" } },
+    });
+  });
+
+  it("AC3 (issue 321): with no dish and a blank name, both are reported, and a swap on a blank dish with them", () => {
+    expect(checkMenu(input("", { [GRAIN.id]: ["", "Corn bread"] }), KINDS, MEALS)).toEqual({
+      name: "required",
+      menu: "noDishes",
+      dishes: {},
+      swaps: { [GRAIN.id]: { [VEGAN.id]: "noDish" } },
+    });
+  });
+});
+
+// Issue 321: which meal owns the dish. The first meal by position is the dish's; the meals after it take swaps.
+describe("AC1 (issue 321) — mealRoles", () => {
+  it("AC1 (issue 321): the first meal by position owns the dish and the rest, in position order, take swaps, whatever order they are stored in", () => {
+    expect(mealRoles(withMeals([SPICY, VEGAN, STANDARD]))).toEqual({ first: STANDARD, later: [VEGAN, SPICY] });
+  });
+
+  it("AC1 (issue 321): with no type marked there is no first meal and none later; guards the case above", () => {
+    const unmarked = product();
+    for (const type of unmarked.optionTypes) type.menuTexts = false;
+    expect(mealRoles(unmarked)).toEqual({ first: null, later: [] });
+  });
+});
+
+// Issue 321, AC5: what a meal gets for a kind, the one rule the page, the email, Upcoming weeks and the menus list go
+// through. Each of them checks one swapped and one unswapped case through it.
+describe("AC5 (issue 321) — mealDish", () => {
+  it("AC5 (issue 321): a later meal with a swap for the kind gets its swap", () => {
+    expect(mealDish(dish(PROTEIN, "Squash soup", { [VEGAN.id]: "Lentil soup" }), VEGAN, false)).toBe("Lentil soup");
+  });
+
+  it("AC5 (issue 321): a later meal with no swap for the kind gets the dish", () => {
+    expect(mealDish(dish(GRAIN, "Rye bread", { [SPICY.id]: "Chili bread" }), VEGAN, false)).toBe("Rye bread");
+  });
+
+  it("AC5 (issue 321): the first meal always gets the dish, even with a swap held under its own id", () => {
+    expect(mealDish(dish(PROTEIN, "Squash soup", { [STANDARD.id]: "Beef stew", [VEGAN.id]: "Lentil soup" }), STANDARD, true)).toBe("Squash soup");
+  });
+
+  it("AC9 (issue 321): with a third meal, each later meal gets its own swap", () => {
+    const both = dish(PROTEIN, "Squash soup", { [VEGAN.id]: "Lentil soup", [SPICY.id]: "Chili soup" });
+    expect([mealDish(both, VEGAN, false), mealDish(both, SPICY, false)]).toEqual(["Lentil soup", "Chili soup"]);
+  });
+});
+
+// Issue 321, AC5 and AC6: the menu as the page's table and the email's blocks read it. Retargeted from issue 141's
+// menuSections.
+describe("AC5, AC6 (issue 321) — menuColumns", () => {
+  it("AC5 (issue 321): one column per menu option, in position order, each its meal and what mealDish gives it for every dish, in the menu's order", () => {
+    expect(menuColumns(withMeals([VEGAN, STANDARD]), AUTUMN)).toEqual([
+      {
+        meal: STANDARD,
+        dishes: [
+          { kind: "Protein Main", name: "Squash soup" },
+          { kind: "Grain or Bread", name: "Rye bread" },
+        ],
+      },
+      {
+        meal: VEGAN,
+        dishes: [
+          { kind: "Protein Main", name: "Lentil soup" },
+          { kind: "Grain or Bread", name: "Rye bread" },
+        ],
+      },
+    ]);
+  });
+
+  it("AC9 (issue 321): a third option on the marked type is a third column, with no code change", () => {
+    const spicy = menuOf("autumn", "Autumn harvest", [dish(PROTEIN, "Squash soup", { [VEGAN.id]: "Lentil soup", [SPICY.id]: "Chili soup" })]);
+    expect(menuColumns(withMeals([STANDARD, VEGAN, SPICY]), spicy).map((column) => [column.meal.name, column.dishes.map((d) => d.name)])).toEqual([
+      ["Standard", ["Squash soup"]],
+      ["Vegan", ["Lentil soup"]],
+      ["Spicy", ["Chili soup"]],
+    ]);
+  });
+
+  it("AC5 (issue 321): with no type marked there are no columns; guards the cases above", () => {
+    const unmarked = product();
+    for (const type of unmarked.optionTypes) type.menuTexts = false;
+    expect(menuColumns(unmarked, AUTUMN)).toEqual([]);
   });
 });
 
@@ -157,19 +298,18 @@ describe("AC1 — assignedWeeks", () => {
   });
 });
 
-describe("AC3 — filterMenus", () => {
-  const menu = (id: string, name: string, texts: Record<string, string>): Menu => ({ id, name, texts, updatedAt: new Date("2027-02-01T12:00:00.000Z") });
-  const AUTUMN = menu("autumn", "Autumn Harvest", { [STANDARD.id]: "Squash soup\nRye bread", [VEGAN.id]: "Lentil soup\nRye bread" });
-  const WINTER = menu("winter", "Winter Roots", { [STANDARD.id]: "Beef stew\nPotato rolls", [VEGAN.id]: "Mushroom stew\nPotato rolls" });
-  const SPRING = menu("spring", "Spring Greens", { [STANDARD.id]: "Pea soup", [VEGAN.id]: "Nettle soup" });
+describe("AC3 (issue 140), AC8 (issue 321) — filterMenus", () => {
+  const WINTER = menuOf("winter", "Winter Roots", [dish(PROTEIN, "Beef stew", { [VEGAN.id]: "Mushroom stew" }), dish(GRAIN, "Potato rolls")]);
+  const SPRING = menuOf("spring", "Spring Greens", [dish(PROTEIN, "Pea soup", { [VEGAN.id]: "Nettle soup" })]);
   const ALL = [AUTUMN, WINTER, SPRING];
 
   it("AC3: a name matches, ignoring case", () => {
     expect(filterMenus(ALL, "wInTeR")).toEqual([WINTER]);
   });
 
-  it("AC3: any of a menu's texts matches, the first option's or another's, ignoring case", () => {
+  it("AC8 (issue 321): any of a menu's dishes or swaps matches, ignoring case", () => {
     expect(filterMenus(ALL, "lentil")).toEqual([AUTUMN]);
+    expect(filterMenus(ALL, "POTATO")).toEqual([WINTER]);
     expect(filterMenus(ALL, "SOUP")).toEqual([AUTUMN, SPRING]);
   });
 
@@ -190,106 +330,47 @@ describe("AC3 — filterMenus", () => {
   });
 });
 
-describe("AC1 — menuLine", () => {
-  it("AC1: the non-blank lines, each trimmed, joined with ' · '", () => {
-    expect(menuLine("  Squash soup  \n\n   \nRye bread\n Apple cake ")).toBe("Squash soup · Rye bread · Apple cake");
+describe("AC1 (issue 140), AC8 (issue 321) — menuLine", () => {
+  it("AC8 (issue 321): the dishes, in the menu's order, joined with SEPARATOR, and no swap", () => {
+    expect(menuLine(AUTUMN)).toBe(["Squash soup", "Rye bread"].join(SEPARATOR));
   });
 
   it("AC1: one dish is itself", () => {
-    expect(menuLine("Squash soup")).toBe("Squash soup");
+    expect(menuLine(menuOf("spring", "Spring Greens", [dish(SALAD, "Pea shoots", { [VEGAN.id]: "Pea tendrils" })]))).toBe("Pea shoots");
   });
 });
 
-// Issue 141: a menu text's lines, the one home the list's menuLine, the menu email and the menu page share, and the
-// sections the email and the page both draw from a menu. The email and the page take one case each through them.
-describe("AC5, AC7 (issue 141) — menuLines", () => {
-  it("AC5: the non-blank lines, each trimmed, in order", () => {
-    expect(menuLines("  Squash soup  \n\n   \nRye bread\n Apple cake ")).toEqual(["Squash soup", "Rye bread", "Apple cake"]);
-  });
-
-  it("AC5: one dish is one line", () => {
-    expect(menuLines("Squash soup")).toEqual(["Squash soup"]);
-  });
-
-  it("AC5: a text of only spaces and line breaks has no lines", () => {
-    expect(menuLines("  \n \n")).toEqual([]);
-  });
-});
-
-describe("AC5, AC7 (issue 141) — menuSections", () => {
-  const menu = (texts: Record<string, string>): Menu => ({ id: "autumn", name: "Autumn harvest", texts, updatedAt: new Date("2027-02-01T12:00:00.000Z") });
-
-  it("AC5: one section per menu option, in position order, each the option's name and its text's lines", () => {
-    const reversed = product();
-    const menuType = reversed.optionTypes[1];
-    if (menuType) menuType.options = [VEGAN, STANDARD];
-    const autumn = menu({ [VEGAN.id]: "Lentil soup\n\n  Rye bread ", [STANDARD.id]: "Squash soup\nRye bread" });
-    expect(menuSections(reversed, autumn)).toEqual([
-      { name: "Standard", detail: null, lines: ["Squash soup", "Rye bread"] },
-      { name: "Vegan", detail: null, lines: ["Lentil soup", "Rye bread"] },
-    ]);
-  });
-
-  it("AC5: an option the menu holds no text for is still a section, with no lines", () => {
-    expect(menuSections(product(), menu({ [STANDARD.id]: "Squash soup" }))).toEqual([
-      { name: "Standard", detail: null, lines: ["Squash soup"] },
-      { name: "Vegan", detail: null, lines: [] },
-    ]);
-  });
-
-  it("AC5: a text for an option that is not a menu option is not a section", () => {
-    expect(menuSections(product(), menu({ [STANDARD.id]: "Squash soup", [VEGAN.id]: "Lentil soup", "option-four": "Four of everything" })).map((section) => section.name)).toEqual([
-      "Standard",
-      "Vegan",
-    ]);
-  });
-});
-
-// Issue 243: one member's dishes on a menu, the one home the week list's rolldown reads. How a text splits into lines is
-// menuLines' (above); the page takes one case of each through it.
-describe("AC8, AC10 (issue 243) — memberMenuLines", () => {
-  const AUTUMN: Menu = {
-    id: "autumn",
-    name: "Autumn harvest",
-    texts: { [STANDARD.id]: "Squash soup\n\n  Rye bread ", [VEGAN.id]: "Lentil soup\nRye bread" },
-    updatedAt: new Date("2027-02-01T12:00:00.000Z"),
-  };
+// Issue 243: one member's dishes on a menu, the one home the week list's rolldown reads. Issue 321: they are the column
+// of the member's meal, what mealDish (above) gives it for each dish; the page takes one case through it.
+describe("AC7 (issue 321) — memberDishes", () => {
   const picks = (menu: string, size = "Portioned for 2") => [
     { typeName: "How many people", optionName: size },
     { typeName: "Which menu", optionName: menu },
   ];
 
-  it("AC8: the lines of the text for the member's menu choice, and no other choice's", () => {
-    expect(memberMenuLines(product(), AUTUMN, picks("Standard"))).toEqual(["Squash soup", "Rye bread"]);
-    expect(memberMenuLines(product(), AUTUMN, picks("Vegan"))).toEqual(["Lentil soup", "Rye bread"]);
+  it("AC7 (issue 321): the dishes of the member's own meal, in the menu's order: the first meal's are the dishes, a later meal's its swaps or else the dishes", () => {
+    expect(memberDishes(product(), AUTUMN, picks("Standard"))).toEqual(["Squash soup", "Rye bread"]);
+    expect(memberDishes(product(), AUTUMN, picks("Vegan"))).toEqual(["Lentil soup", "Rye bread"]);
   });
 
-  it("AC8: the choice is the pick of the type marked menuTexts: another type's pick of the same name is not it", () => {
+  it("AC7 (issue 321): the meal is the pick of the type marked menuTexts: another type's pick of the same name is not it", () => {
     const named = product();
     const sizes = named.optionTypes[0];
     if (sizes) sizes.options = [{ id: "option-size-vegan", name: "Vegan", priceCents: 0, position: 1 }];
-    expect(memberMenuLines(named, AUTUMN, picks("Standard", "Vegan"))).toEqual(["Squash soup", "Rye bread"]);
-    expect(memberMenuLines(named, AUTUMN, [{ typeName: "How many people", optionName: "Vegan" }])).toEqual([]);
+    expect(memberDishes(named, AUTUMN, picks("Standard", "Vegan"))).toEqual(["Squash soup", "Rye bread"]);
+    expect(memberDishes(named, AUTUMN, [{ typeName: "How many people", optionName: "Vegan" }])).toEqual([]);
   });
 
-  it("AC10: none when the menu has no text for the choice, though it has one for another", () => {
-    const standardOnly: Menu = { ...AUTUMN, texts: { [STANDARD.id]: "Squash soup" } };
-    expect(memberMenuLines(product(), standardOnly, picks("Standard"))).toEqual(["Squash soup"]);
-    expect(memberMenuLines(product(), standardOnly, picks("Vegan"))).toEqual([]);
+  it("AC4 (issue 325): a menu option with a detail is still found by its name: a member whose pick is it gets its dishes", () => {
+    const detailed = withMeals([STANDARD, { ...VEGAN, detail: "Plants" }]);
+    expect(memberDishes(detailed, AUTUMN, picks("Vegan"))).toEqual(["Lentil soup", "Rye bread"]);
   });
 
-  it("AC4 (issue 325): a menu option with a detail is still found by its name: a member whose pick is it gets its text's lines", () => {
-    const detailed = product();
-    const menuType = detailed.optionTypes[1];
-    if (menuType) menuType.options = [{ ...STANDARD, detail: "Meat and fish" }, VEGAN];
-    expect(memberMenuLines(detailed, AUTUMN, picks("Standard"))).toEqual(["Squash soup", "Rye bread"]);
-  });
-
-  it("AC10: none when the member has no pick of the marked type, and none when no type is marked; guards the cases above", () => {
-    expect(memberMenuLines(product(), AUTUMN, [])).toEqual([]);
+  it("AC7 (issue 321): none when the member has no pick of the marked type, and none when no type is marked; guards the cases above", () => {
+    expect(memberDishes(product(), AUTUMN, [])).toEqual([]);
     const unmarked = product();
     for (const type of unmarked.optionTypes) type.menuTexts = false;
-    expect(memberMenuLines(unmarked, AUTUMN, picks("Standard"))).toEqual([]);
+    expect(memberDishes(unmarked, AUTUMN, picks("Standard"))).toEqual([]);
   });
 });
 
