@@ -567,3 +567,44 @@ test("AC3, AC9 (issue 57): the last spot goes while a member is on the page: pay
   expect(card.x).toBeCloseTo(join.x, 0);
   expect(card.width).toBeCloseTo(join.width, 0);
 });
+
+// Issue 322, AC2: the photo arrives with its file's own width and height, and is drawn whole at those proportions, as
+// e2e/csa.spec.ts checks the CSA's photos on feature/csa-build. Under Vitest an imported photo has a stand-in size; only a
+// browser reads the file's.
+test("AC2 (issue 322): the photo on /supper-club is sent with its file's own width and height, and is drawn whole at those proportions", async ({ page }) => {
+  await page.goto("/supper-club");
+  const photos = page.getByRole("main").getByRole("img");
+  await expect(photos).toHaveCount(1);
+  const photo = photos.first();
+  // The file has arrived and decoded: a photo the browser cannot show has a natural width of 0.
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  const sent = { width: Number(await photo.getAttribute("width")), height: Number(await photo.getAttribute("height")) };
+  const natural = await photo.evaluate((img: HTMLImageElement) => ({ width: img.naturalWidth, height: img.naturalHeight }));
+  expect(sent).toEqual(natural);
+  // Drawn whole: the box the photo stands in has the file's proportions, within a pixel of rounding either way.
+  const box = await photo.boundingBox();
+  expect(box).not.toBeNull();
+  expect(Math.abs((box?.width ?? 0) * natural.height - (box?.height ?? 0) * natural.width)).toBeLessThanOrEqual(natural.width + natural.height);
+});
+
+// Issue 322, AC7: the jump button below lg. Found by its role and its `#join` address, which the criterion names.
+const jumpToJoin = (page: Page) => page.getByRole("main").getByRole("link", { includeHidden: true }).and(page.locator('[href="#join"]'));
+const joinCardTitle = (page: Page) => joinCard(page).getByText(en["supperClub.joinTitle"], { exact: true });
+
+test("AC7 (issue 322): below lg, pressing the jump button brings the join card's title into view", async ({ page }, testInfo) => {
+  phoneOnly(testInfo);
+  await page.goto("/supper-club");
+  await expect(joinCardTitle(page)).not.toBeInViewport();
+  await expect(jumpToJoin(page)).toBeVisible();
+
+  await jumpToJoin(page).click();
+
+  await expect(joinCardTitle(page)).toBeInViewport();
+});
+
+test("AC7 (issue 322): at lg the jump button is on the page but not shown", async ({ page }, testInfo) => {
+  desktopOnly(testInfo);
+  await page.goto("/supper-club");
+  await expect(jumpToJoin(page)).toHaveCount(1);
+  await expect(jumpToJoin(page)).toBeHidden();
+});

@@ -10,11 +10,16 @@ import { returnToOr } from "@core/return-to.js";
 import { BulletList } from "../../components/ui/bullet-list";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
+import { DishRows } from "../../components/ui/dish-rows";
 import { Eyebrow } from "../../components/ui/eyebrow";
 import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Panel } from "../../components/ui/panel";
+import { Photo } from "../../components/ui/photo";
+import { SectionTitle } from "../../components/ui/section-title";
 import { Shell } from "../../components/ui/shell";
+import { TextLink } from "../../components/ui/text-link";
+import week1 from "../../public/photos/supper-club-week-1.jpg";
 import { getTranslator } from "../language";
 import { SUPPER_CLUB_PATH } from "./paths";
 import { RETURN_TO_COOKIE, getSignedInMember } from "../session";
@@ -28,14 +33,8 @@ const EVERY_WEEK = [
   "supperClub.item.soup",
 ] as const;
 
-/** The sample week's five dishes (issue 230), one bullet each, in the order the every-week list names their kinds. */
-const SAMPLE_WEEK = [
-  "supperClub.sampleMain",
-  "supperClub.sampleGrain",
-  "supperClub.sampleVeggie",
-  "supperClub.sampleSalad",
-  "supperClub.sampleSoup",
-] as const;
+/** The sample week's four dishes that are on both menus (issue 322), in the order the every-week list names their kinds. */
+const SAMPLE_KINDS = ["grain", "veggie", "salad", "soup"] as const;
 
 /**
  * The header (it reads who is signed in itself: Sign in for a visitor, Sign out for a member), then the
@@ -67,22 +66,53 @@ export async function JoinPage({
             <Eyebrow tone="muted">{t("supperClub.eyebrow")}</Eyebrow>
             <Heading>{t("supperClub.title")}</Heading>
           </div>
-          <p>{t("supperClub.intro")}</p>
-          <p className="text-ink-muted">{t("supperClub.team")}</p>
+          <Photo file={week1} alt={t("supperClub.photoAlt")} />
+          <p>{t("supperClub.welcome")}</p>
+          <p className="narrow-only">
+            <Button kind="secondary" href="#join">
+              {t("supperClub.jump")}
+            </Button>
+          </p>
           <Card width="fill">
-            <p className="font-display text-section text-teal">{t("supperClub.everyWeek")}</p>
-            <BulletList items={EVERY_WEEK.map((key) => t(key))} />
-            <Hint>{t("supperClub.allergens")}</Hint>
+            <SectionTitle>{t("supperClub.everyWeek")}</SectionTitle>
+            <BulletList numbered items={EVERY_WEEK.map((key) => t(key))} />
           </Card>
           <Panel title={t("supperClub.sampleTitle")}>
-            <BulletList items={SAMPLE_WEEK.map((key) => t(key))} />
-            <Hint>{t("supperClub.sampleVegan")}</Hint>
+            <Hint>{t("supperClub.sampleNote")}</Hint>
+            <DishRows
+              rows={[
+                {
+                  kind: t("supperClub.sample.protein.kind"),
+                  dishes: [
+                    {
+                      mark: t("supperClub.sampleHerbivore"),
+                      name: t("supperClub.sample.protein.herbivore.name"),
+                      description: t("supperClub.sample.protein.herbivore.description"),
+                    },
+                    { mark: t("supperClub.sampleOmnivore"), name: t("supperClub.sample.protein.omnivore.name") },
+                  ],
+                },
+                ...SAMPLE_KINDS.map((kind) => ({
+                  kind: t(`supperClub.sample.${kind}.kind`),
+                  dishes: [{ name: t(`supperClub.sample.${kind}.name`), description: t(`supperClub.sample.${kind}.description`) }],
+                })),
+              ]}
+            />
           </Panel>
+          <p>{t("supperClub.atLaunch")}</p>
+          <p>{t("supperClub.someWeeks")}</p>
+          <p>{t("supperClub.signUps")}</p>
           <p>
             <strong className="font-semibold">{t("supperClub.pickupWhen")}</strong> {t("supperClub.pickupWhere")}
           </p>
+          <p className="text-ink-muted">
+            {t("supperClub.contactLead")} <TextLink href={`mailto:${t("supperClub.contactEmail")}`}>{t("supperClub.contactEmail")}</TextLink>
+            {t("supperClub.contactEnd")}
+          </p>
         </section>
-        <section className="min-w-0 flex-1">{children}</section>
+        <section id="join" className="min-w-0 flex-1">
+          {children}
+        </section>
       </Shell>
     </>
   );

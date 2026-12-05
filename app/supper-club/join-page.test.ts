@@ -4,19 +4,31 @@
 // SiteHeader is faked: its markup (the Sign in link's path, aria-current, wide-only, Sign out) is
 // app/site-header.test.ts's, and here is read what JoinPage asks it for. What a width does to the page
 // (AC3 and AC11 at lg and below) is measured in e2e/supper-club.spec.ts.
-import { createElement } from "react";
+// Issue 322: the left column rewritten in the mockup's order (AC1, AC3 to AC8). The translator is a stand-in that writes
+// each key in guillemets, as app/not-found.test.ts's does, so which catalog line sits where is read by its key and no
+// test reads the page's words (AC9 checks them by hand). The photo's real size in a browser is e2e/supper-club.spec.ts's.
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { signSession } from "@core/sign-in/session.js";
 import { emptyRequest } from "../next-headers-fake";
-import { findAll, redirectOf, textsOf } from "../screen-test-helpers";
+import { findAll, redirectOf, textsOf, utilitiesOf } from "../screen-test-helpers";
 import { SiteHeader } from "../site-header";
 import { BulletList } from "../../components/ui/bullet-list";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
+import { DishRows } from "../../components/ui/dish-rows";
+import { Eyebrow } from "../../components/ui/eyebrow";
+import { Heading } from "../../components/ui/heading";
+import { Hint } from "../../components/ui/hint";
 import { Panel } from "../../components/ui/panel";
+import { Photo } from "../../components/ui/photo";
+import { SectionTitle } from "../../components/ui/section-title";
 import { Shell } from "../../components/ui/shell";
+import { TextLink } from "../../components/ui/text-link";
+import { en } from "../../src/messages/en";
+import week1 from "../../public/photos/supper-club-week-1.jpg";
 import { BackToChoices, JoinPage } from "./join-page";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
@@ -35,6 +47,10 @@ vi.mock("next/navigation", async () => ({ redirect: (await import("../screen-tes
 vi.mock("next/server", () => ({ after: () => {} }));
 vi.mock("../services", () => ({ getRepository: () => services.repo, getSessionSecret: () => services.secret }));
 vi.mock("../site-header", () => ({ SiteHeader: vi.fn(async () => createElement("header", null, "the header")) }));
+vi.mock("../language", () => ({
+  getLanguage: async () => "en",
+  getTranslator: async () => (key: string) => `«${key}»`,
+}));
 
 const CHILD = createElement("p", null, "child");
 const RETURN_TO = "ocf_return_to";
@@ -155,17 +171,19 @@ describe("AC6 — BackToChoices", () => {
 });
 
 describe("AC1 (issue 63) — the list's look has one home", () => {
-  it("AC1, issue 230: the left column's two lists, every week and the sample week, are each a BulletList of five items", async () => {
+  it("AC1, issue 230: the left column's one list, every week, is a BulletList of five items", async () => {
     const { element } = await render("none");
-    expect(findAll(element, BulletList).map((list) => (list.props.items as unknown[]).length)).toEqual([5, 5]);
+    expect(findAll(element, BulletList).map((list) => (list.props.items as unknown[]).length)).toEqual([5]);
   });
 
-  it("issue 230: the sample week's panel is one BulletList of its five dishes, nothing set bold", async () => {
+  // Issue 322 retargets this to DishRows. Its marks are Badges, whose look is semibold, so "bold" here is strong, b and
+  // font-bold only.
+  it("issue 230: the sample week's panel is one DishRows of its five rows, no dish set in strong, b or font-bold", async () => {
     const { element } = await render("none");
     const [panel] = findAll(element, Panel);
     expect(panel).toBeDefined();
-    expect(findAll(panel, BulletList).map((list) => (list.props.items as unknown[]).length)).toEqual([5]);
-    expect(renderToStaticMarkup(panel)).not.toMatch(/font-semibold|font-bold|<strong|<b>/);
+    expect(findAll(panel, DishRows).map((list) => (list.props.rows as unknown[]).length)).toEqual([5]);
+    expect(renderToStaticMarkup(panel)).not.toMatch(/font-bold|<strong|<b>/);
   });
 });
 
@@ -183,5 +201,206 @@ describe("AC3 (issue 260) — the pane pages mark no link", () => {
     if (pane === "done" || pane === "already") await signIn();
     await render(pane);
     expect(vi.mocked(SiteHeader).mock.calls.map(([props]) => props.current)).toEqual([undefined]);
+  });
+});
+
+// Issue 322: the left column, read through the key-echo translator.
+type Element = ReactElement<Record<string, unknown>>;
+const key = (name: string) => `«${name}»`;
+
+/** The catalog keys the stand-in translator wrote anywhere under `node`, in document order. */
+function keysIn(node: ReactNode): string[] {
+  if (typeof node === "string") return /^«[^»]+»$/.test(node) ? [node] : [];
+  if (Array.isArray(node)) return node.flatMap((child) => keysIn(child as ReactNode));
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  return keysIn(node.props.children as ReactNode);
+}
+
+/** Whether `inner` is `node` or anywhere under it. */
+const holds = (node: ReactNode, inner: ReactNode): boolean =>
+  node === inner ||
+  (Array.isArray(node) ? node.some((child) => holds(child as ReactNode, inner)) : isValidElement<Record<string, unknown>>(node) && holds(node.props.children as ReactNode, inner));
+
+/** Every element under `node`, itself included, in document order. */
+function elementsOf(node: ReactNode): Element[] {
+  if (Array.isArray(node)) return node.flatMap((child) => elementsOf(child as ReactNode));
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  return [node, ...elementsOf(node.props.children as ReactNode)];
+}
+
+/** The two columns: the left one, the first section; the right one, the innermost section holding the page's card. */
+const columnsOf = (element: ReactNode) => {
+  const sections = findAll(element, "section");
+  return { left: sections[0], right: sections.filter((section) => holds(section, CHILD)).at(-1) };
+};
+
+const leftColumn = async () => {
+  const { left } = columnsOf((await render("none")).element);
+  expect(left).toBeDefined();
+  return left as Element;
+};
+
+/**
+ * The left column as a reader meets it, in document order: each Eyebrow, Heading, Photo, Button, Card and Panel, and
+ * each paragraph by the keys it holds. A paragraph that only wraps a Button is read as that Button.
+ */
+function columnOrder(node: ReactNode): string[] {
+  if (Array.isArray(node)) return node.flatMap((child) => columnOrder(child as ReactNode));
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  const named = new Map<unknown, string>([
+    [Eyebrow, "Eyebrow"],
+    [Heading, "Heading"],
+    [Photo, "Photo"],
+    [Button, "Button"],
+    [Card, "Card"],
+    [Panel, "Panel"],
+  ]);
+  const name = named.get(node.type);
+  if (name === "Card" || name === "Panel" || name === "Photo") return [name];
+  if (name) return [[name, ...keysIn(node)].join(" ")];
+  if (node.type === "p" && findAll(node.props.children as ReactNode, Button).length === 0) return [["p", ...keysIn(node)].join(" ")];
+  return columnOrder(node.props.children as ReactNode);
+}
+
+const SAMPLE_KINDS = ["grain", "veggie", "salad", "soup"] as const;
+
+describe("AC1 (issue 322) — the photo under the title", () => {
+  it("AC1: the left column holds one Photo, the imported week-1 file with the photo's alternative text, after the Heading and before the welcome paragraph", async () => {
+    const left = await leftColumn();
+    const photos = findAll(left, Photo);
+    expect(photos.map((photo) => photo.props)).toEqual([{ file: week1, alt: key("supperClub.photoAlt") }]);
+    const order = elementsOf(left);
+    const at = (found: Element | undefined) => (found ? order.indexOf(found) : -1);
+    const heading = at(findAll(left, Heading)[0]);
+    const photo = at(photos[0]);
+    const welcome = at(findAll(left, "p").find((p) => keysIn(p).join() === key("supperClub.welcome")));
+    expect(heading).toBeGreaterThanOrEqual(0);
+    expect(photo).toBeGreaterThan(heading);
+    expect(welcome).toBeGreaterThan(photo);
+  });
+});
+
+describe("AC3 (issue 322) — the five kinds are a numbered list", () => {
+  it("AC3: the Card holds its SectionTitle, then one numbered BulletList of the five kinds in order, and no Hint", async () => {
+    const [card] = findAll(await leftColumn(), Card);
+    expect(card).toBeDefined();
+    const inCard = elementsOf(card?.props.children as ReactNode).filter((child) => child.type === SectionTitle || child.type === BulletList);
+    expect(inCard.map((child) => (child.type === SectionTitle ? ["SectionTitle", child.props.children] : ["BulletList", child.props]))).toEqual([
+      ["SectionTitle", key("supperClub.everyWeek")],
+      [
+        "BulletList",
+        {
+          numbered: true,
+          items: ["protein", "grain", "veggie", "salad", "soup"].map((kind) => key(`supperClub.item.${kind}`)),
+        },
+      ],
+    ]);
+    expect(findAll(card, Hint)).toEqual([]);
+  });
+});
+
+describe("AC4 (issue 322) — the sample week's five dishes", () => {
+  const panelOf = async () => {
+    const panels = findAll(await leftColumn(), Panel);
+    expect(panels.map((panel) => panel.props.title)).toEqual([key("supperClub.sampleTitle")]);
+    return panels[0] as Element;
+  };
+  const rowsOf = async () => {
+    const lists = findAll(await panelOf(), DishRows);
+    expect(lists).toHaveLength(1);
+    return lists[0]?.props.rows as { kind: string; dishes: { mark?: string; name: string; description?: string }[] }[];
+  };
+
+  it("AC4: the Panel holds one Hint, the sample note, then one DishRows, and no BulletList", async () => {
+    const panel = await panelOf();
+    const inPanel = elementsOf(panel.props.children as ReactNode).filter((child) => child.type === Hint || child.type === DishRows);
+    expect(inPanel.map((child) => (child.type === Hint ? ["Hint", keysIn(child)] : ["DishRows"]))).toEqual([["Hint", [key("supperClub.sampleNote")]], ["DishRows"]]);
+    expect(findAll(panel, BulletList)).toEqual([]);
+  });
+
+  it("AC4: DishRows has five rows whose kinds are the five sample kinds in order", async () => {
+    expect((await rowsOf()).map((row) => row.kind)).toEqual(
+      ["protein", ...SAMPLE_KINDS].map((kind) => key(`supperClub.sample.${kind}.kind`)),
+    );
+  });
+
+  it("AC4: rows two to five each hold one dish, its name and description, with no mark", async () => {
+    expect((await rowsOf()).slice(1).map((row) => row.dishes)).toEqual(
+      SAMPLE_KINDS.map((kind) => [{ name: key(`supperClub.sample.${kind}.name`), description: key(`supperClub.sample.${kind}.description`) }]),
+    );
+  });
+
+  describe("AC5 (issue 322) — the protein main shows both menus' dishes", () => {
+    it("AC5: the first row holds the Herbivore dish, with its description, then the Omnivore dish, with none, each marked", async () => {
+      expect((await rowsOf())[0]?.dishes).toEqual([
+        {
+          mark: key("supperClub.sampleHerbivore"),
+          name: key("supperClub.sample.protein.herbivore.name"),
+          description: key("supperClub.sample.protein.herbivore.description"),
+        },
+        { mark: key("supperClub.sampleOmnivore"), name: key("supperClub.sample.protein.omnivore.name") },
+      ]);
+    });
+  });
+});
+
+describe("AC6 (issue 322) — the column reads in the mockup's order", () => {
+  it("AC6: eyebrow, title, photo, welcome, the jump button, the Card, the Panel, three paragraphs, the pickup line, the contact line", async () => {
+    expect(columnOrder((await leftColumn()).props.children as ReactNode)).toEqual([
+      `Eyebrow ${key("supperClub.eyebrow")}`,
+      `Heading ${key("supperClub.title")}`,
+      "Photo",
+      `p ${key("supperClub.welcome")}`,
+      `Button ${key("supperClub.jump")}`,
+      "Card",
+      "Panel",
+      `p ${key("supperClub.atLaunch")}`,
+      `p ${key("supperClub.someWeeks")}`,
+      `p ${key("supperClub.signUps")}`,
+      `p ${key("supperClub.pickupWhen")} ${key("supperClub.pickupWhere")}`,
+      `p ${key("supperClub.contactLead")} ${key("supperClub.contactEmail")} ${key("supperClub.contactEnd")}`,
+    ]);
+  });
+
+  it("AC6: the catalog no longer has supperClub.intro or supperClub.team", () => {
+    expect(Object.keys(en)).not.toContain("supperClub.intro");
+    expect(Object.keys(en)).not.toContain("supperClub.team");
+  });
+});
+
+describe("AC7 (issue 322) — the jump to the join card", () => {
+  it("AC7: the left column's one Button is the secondary jump to #join, inside the one narrow-only element", async () => {
+    const left = await leftColumn();
+    const narrow = elementsOf(left).filter((child) => String(child.props.className ?? "").split(/\s+/).includes("narrow-only"));
+    expect(narrow).toHaveLength(1);
+    const buttons = findAll(left, Button);
+    expect(buttons.map((button) => ({ kind: button.props.kind, href: button.props.href, text: keysIn(button) }))).toEqual([
+      { kind: "secondary", href: "#join", text: [key("supperClub.jump")] },
+    ]);
+    expect(holds(narrow[0], buttons[0])).toBe(true);
+  });
+
+  it('AC7: the right-hand section, the one holding the page\'s card, carries id="join"', async () => {
+    const { right } = columnsOf((await render("none")).element);
+    expect(right?.props.id).toBe("join");
+  });
+});
+
+describe("AC8 (issue 322) — the contact line", () => {
+  it("AC8: the left column's last paragraph is muted: the lead, one TextLink to mailto: the address, reading the address, then the end", async () => {
+    const last = findAll(await leftColumn(), "p").at(-1);
+    expect(utilitiesOf(last?.props.className as string | undefined)).toContain("text-ink-muted");
+    const parts = (node: ReactNode): unknown[] => {
+      if (typeof node === "string") return node.trim() === "" ? [] : [node];
+      if (Array.isArray(node)) return node.flatMap((child) => parts(child as ReactNode));
+      if (!isValidElement<Record<string, unknown>>(node)) return [];
+      if (node.type === TextLink) return [{ link: node.props.href, text: keysIn(node) }];
+      return parts(node.props.children as ReactNode);
+    };
+    expect(parts(last?.props.children as ReactNode)).toEqual([
+      key("supperClub.contactLead"),
+      { link: `mailto:${key("supperClub.contactEmail")}`, text: [key("supperClub.contactEmail")] },
+      key("supperClub.contactEnd"),
+    ]);
   });
 });
