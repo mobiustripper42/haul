@@ -12,6 +12,7 @@ import type { Menu } from "@core/menus.js";
 import { formatUsdWhole } from "@core/money.js";
 import { pickupWeek, pickupWhereLine, weekTitle, type PickupWeek } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { signSession } from "@core/sign-in/session.js";
 import { MENUS, SIZES } from "../admin/subscribers-fixture";
 import { emptyRequest } from "../next-headers-fake";
 import { attributesOf, escapeRegExp, inOrder, textsOf } from "../screen-test-helpers";
@@ -246,5 +247,76 @@ describe("AC4 (issue 325) — each menu card is headed by its menu option's titl
     expect(headings).toEqual([t("menu.mealTitle", { name: "Standard", detail: DETAIL }), "Vegan"]);
     expect(headings[0]).toContain("Standard");
     expect(headings[0]).toContain(DETAIL);
+  });
+});
+
+// Issue 330: the join panel is left out for a signed-in member with an active Supper Club, in both of the page's states,
+// and kept for a signed-in member without one. Who counts is findActiveSubscription's (src/adapters/signup-contract.ts);
+// here one active member, one never joined and one cancelled go through the page. Whether the panel shows is a choice,
+// read by its title's catalog line and its link to /supper-club; the state beside it by its heading's catalog line.
+describe("issue 330 — the join panel and a signed-in member", () => {
+  const JOIN_TITLE = t("menu.join.title");
+
+  /** Ada, signed in with a session cookie for her. */
+  const signIn = async () => {
+    const member = await services.repo.createMember({ email: "ada@example.com" });
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    request.current.cookies = { ocf_session: signSession({ subjectId: member.id, expiresAt }, services.secret) };
+    return member;
+  };
+
+  /** A paid, confirmed signup for the member: an active subscription; its id. */
+  const subscribe = async (memberId: string): Promise<string> => {
+    const rows = await services.repo.savePendingSignup({
+      memberId,
+      productId: product.id,
+      choices: Object.fromEntries(product.optionTypes.map((type) => [type.id, type.options[0]?.id ?? "no such option"])),
+      firstChargeCents: 5000,
+      weeklyCents: 5000,
+      pickupDate: "2027-01-03",
+      consentText: "I agree to a weekly charge of $50.",
+      consentAt: new Date("2026-12-01T17:00:00.000Z"),
+    });
+    await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, new Date("2026-12-01T17:00:05.000Z"));
+    return rows.subscriptionId;
+  };
+
+  /** Whether the panel's parts show: its title, its body with the price, its link to /supper-club. */
+  const panelOf = (html: string) => ({ title: textsOf(html).includes(JOIN_TITLE), body: textsOf(html).includes(JOIN_BODY), joins: joinsSupperClub(html) });
+  const PANEL = { title: true, body: true, joins: true };
+
+  it("AC1: a member with an active Supper Club, the week's menu sent, sees the week's menu and no join panel: no join title and no link to /supper-club", async () => {
+    await subscribe((await signIn()).id);
+    await sent();
+    const html = await render();
+    expect({ title: textsOf(html).includes(JOIN_TITLE), joins: joinsSupperClub(html), menu: textsOf(html).includes(heading(pickupWeek(WEEK, null))) }).toEqual({
+      title: false,
+      joins: false,
+      menu: true,
+    });
+  });
+
+  it("AC2: the same member, the week's menu email not gone out, sees the menu on the way and no join panel: no join title and no link to /supper-club", async () => {
+    await subscribe((await signIn()).id);
+    await services.repo.assignWeekMenu(product.id, WEEK, autumn.id);
+    const html = await render();
+    expect({ title: textsOf(html).includes(JOIN_TITLE), joins: joinsSupperClub(html), onTheWay: textsOf(html).includes(ON_THE_WAY) }).toEqual({
+      title: false,
+      joins: false,
+      onTheWay: true,
+    });
+  });
+
+  it("AC3: a signed-in member with no subscription at all, the menu sent, sees the join panel: its title, its body with the price, and the link to /supper-club", async () => {
+    await signIn();
+    await sent();
+    expect(panelOf(await render())).toEqual(PANEL);
+  });
+
+  it("AC3: a signed-in member whose only subscription is cancelled, the menu sent, sees the join panel the same way", async () => {
+    const member = await signIn();
+    expect(await services.repo.cancelSubscription(await subscribe(member.id), NOW), "the subscription was active, and is now cancelled").toBe(true);
+    await sent();
+    expect(panelOf(await render())).toEqual(PANEL);
   });
 });
