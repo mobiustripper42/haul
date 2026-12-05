@@ -35,7 +35,10 @@ const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [
 const services = vi.hoisted(() => ({
   repo: undefined as unknown as import("@core/adapters/in-memory-repository.js").InMemoryRepository,
   secret: "test-session-secret-that-is-long-enough-0123456789",
+  contactEmail: undefined as string | undefined,
 }));
+/** What `getFarmContactEmail` returns while `FARM_CONTACT_EMAIL` is set: an address that is no catalog line. */
+const CONTACT_EMAIL = "farm@example.com";
 vi.mock("next/headers", async () => {
   const { fakeNextHeaders } = await import("../next-headers-fake");
   return {
@@ -45,7 +48,11 @@ vi.mock("next/headers", async () => {
 });
 vi.mock("next/navigation", async () => ({ redirect: (await import("../screen-test-helpers")).throwingRedirect }));
 vi.mock("next/server", () => ({ after: () => {} }));
-vi.mock("../services", () => ({ getRepository: () => services.repo, getSessionSecret: () => services.secret }));
+vi.mock("../services", () => ({
+  getRepository: () => services.repo,
+  getSessionSecret: () => services.secret,
+  getFarmContactEmail: () => services.contactEmail,
+}));
 vi.mock("../site-header", () => ({ SiteHeader: vi.fn(async () => createElement("header", null, "the header")) }));
 vi.mock("../language", () => ({
   getLanguage: async () => "en",
@@ -58,6 +65,7 @@ const RETURN_TO = "ocf_return_to";
 beforeEach(() => {
   request.current = emptyRequest();
   services.repo = new InMemoryRepository();
+  services.contactEmail = CONTACT_EMAIL;
   vi.mocked(SiteHeader).mockClear();
 });
 
@@ -240,9 +248,17 @@ const leftColumn = async () => {
   return left as Element;
 };
 
+/** The catalog keys under `node`, and each TextLink's text where it stands, in document order. */
+function readsIn(node: ReactNode): string[] {
+  if (Array.isArray(node)) return node.flatMap((child) => readsIn(child as ReactNode));
+  if (isValidElement<Record<string, unknown>>(node) && node.type === TextLink) return [String(node.props.children)];
+  if (isValidElement<Record<string, unknown>>(node)) return readsIn(node.props.children as ReactNode);
+  return keysIn(node);
+}
+
 /**
  * The left column as a reader meets it, in document order: each Eyebrow, Heading, Photo, Button, Card and Panel, and
- * each paragraph by the keys it holds. A paragraph that only wraps a Button is read as that Button.
+ * each paragraph by the keys and link text it holds. A paragraph that only wraps a Button is read as that Button.
  */
 function columnOrder(node: ReactNode): string[] {
   if (Array.isArray(node)) return node.flatMap((child) => columnOrder(child as ReactNode));
@@ -258,7 +274,7 @@ function columnOrder(node: ReactNode): string[] {
   const name = named.get(node.type);
   if (name === "Card" || name === "Panel" || name === "Photo") return [name];
   if (name) return [[name, ...keysIn(node)].join(" ")];
-  if (node.type === "p" && findAll(node.props.children as ReactNode, Button).length === 0) return [["p", ...keysIn(node)].join(" ")];
+  if (node.type === "p" && findAll(node.props.children as ReactNode, Button).length === 0) return [["p", ...readsIn(node.props.children as ReactNode)].join(" ")];
   return columnOrder(node.props.children as ReactNode);
 }
 
@@ -358,7 +374,7 @@ describe("AC6 (issue 322) — the column reads in the mockup's order", () => {
       `p ${key("supperClub.someWeeks")}`,
       `p ${key("supperClub.signUps")}`,
       `p ${key("supperClub.pickupWhen")} ${key("supperClub.pickupWhere")}`,
-      `p ${key("supperClub.contactLead")} ${key("supperClub.contactEmail")} ${key("supperClub.contactEnd")}`,
+      `p ${key("supperClub.contactLead")} ${CONTACT_EMAIL} ${key("supperClub.contactEnd")}`,
     ]);
   });
 
@@ -394,13 +410,20 @@ describe("AC8 (issue 322) — the contact line", () => {
       if (typeof node === "string") return node.trim() === "" ? [] : [node];
       if (Array.isArray(node)) return node.flatMap((child) => parts(child as ReactNode));
       if (!isValidElement<Record<string, unknown>>(node)) return [];
-      if (node.type === TextLink) return [{ link: node.props.href, text: keysIn(node) }];
+      if (node.type === TextLink) return [{ link: node.props.href, text: node.props.children }];
       return parts(node.props.children as ReactNode);
     };
     expect(parts(last?.props.children as ReactNode)).toEqual([
       key("supperClub.contactLead"),
-      { link: `mailto:${key("supperClub.contactEmail")}`, text: [key("supperClub.contactEmail")] },
+      { link: `mailto:${CONTACT_EMAIL}`, text: CONTACT_EMAIL },
       key("supperClub.contactEnd"),
     ]);
+  });
+
+  it("AC8: with FARM_CONTACT_EMAIL unset the left column has no contact paragraph: its last paragraph is the pickup line", async () => {
+    services.contactEmail = undefined;
+    const paragraphs = findAll(await leftColumn(), "p").map((p) => keysIn(p));
+    expect(paragraphs.at(-1)).toEqual([key("supperClub.pickupWhen"), key("supperClub.pickupWhere")]);
+    expect(paragraphs.filter((keys) => keys.includes(key("supperClub.contactLead")) || keys.includes(key("supperClub.contactEnd")))).toEqual([]);
   });
 });
