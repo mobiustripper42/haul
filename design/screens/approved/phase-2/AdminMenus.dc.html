@@ -97,23 +97,26 @@ a{color:#003f4c}a:hover{color:#487878}
     </sc-if>
     <sc-if value="{{onEdit}}" hint-placeholder-val="{{false}}">
       <button type="button" onClick="{{toList}}" style="font: inherit; cursor: pointer; min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: #003f4c; font-size: 14px; line-height: 20px; font-weight: 600; align-self: flex-start; margin-left: -8px; display: flex; align-items: center; gap: 4px;"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#003f4c" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>All menus</button>
-      <h1 style="margin: 0; font-family: 'Oswald', sans-serif; font-weight: 400; font-size: 24px; line-height: 30px; letter-spacing: 0.03em; color: #003f4c;">Edit menu</h1>
-      <section style="background: #ffffff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 63, 76, 0.12); padding: 28px 20px; display: flex; flex-direction: column; gap: 20px; max-width: 640px;">
-        <label style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 18px; font-weight: 500;">Menu name<input type="text" value="Shish tawook chicken skewers" style="font: inherit; font-size: 16px; line-height: 24px; font-weight: 400; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #7a9692; border-radius: 4px; color: #1e2a2d; background: #ffffff;"><span style="font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">Members see this as the week's title.</span></label>
-        <label style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 18px; font-weight: 500;">Standard menu<textarea rows="6" style="font: inherit; font-size: 16px; line-height: 24px; font-weight: 400; min-height: 120px; box-sizing: border-box; padding: 8px 12px; border: 1px solid #7a9692; border-radius: 4px; color: #1e2a2d; background: #ffffff; resize: vertical;">Shish tawook chicken skewers
-Mujadara rice and lentils with onions, uncooked with instructions
-Roasted squash
-Shredded carrot and walnut salad with sumac
-Butternut squash soup</textarea><span style="font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">One dish per line.</span></label>
-        <label style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 18px; font-weight: 500;">Vegan menu<textarea rows="6" style="font: inherit; font-size: 16px; line-height: 24px; font-weight: 400; min-height: 120px; box-sizing: border-box; padding: 8px 12px; border: 1px solid #7a9692; border-radius: 4px; color: #1e2a2d; background: #ffffff; resize: vertical;">Lebanese chickpea moussaka
-Mujadara rice and lentils with onions, uncooked with instructions
-Roasted squash
-Shredded carrot and walnut salad with sumac
-Butternut squash soup</textarea></label>
-        <label style="display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 18px; font-weight: 500;">Assigned to<select style="font: inherit; font-size: 16px; line-height: 24px; font-weight: 400; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #7a9692; border-radius: 4px; color: #1e2a2d; background: #ffffff;"><option>January 17 and 18</option><option>January 24 and 25</option><option>January 31 and February 1</option><option>Not assigned</option></select><span style="font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">A week can have one menu. Assigning this one replaces the week's current menu.</span></label>
-        <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+      <sc-if value="{{isSaved}}" hint-placeholder-val="{{true}}"><h1 style="margin: 0; font-family: 'Oswald', sans-serif; font-weight: 400; font-size: 24px; line-height: 30px; letter-spacing: 0.03em; color: #003f4c;">Edit menu</h1></sc-if>
+      <sc-if value="{{isNew}}" hint-placeholder-val="{{false}}"><h1 style="margin: 0; font-family: 'Oswald', sans-serif; font-weight: 400; font-size: 24px; line-height: 30px; letter-spacing: 0.03em; color: #003f4c;">New menu</h1></sc-if>
+      <section style="background: #ffffff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 63, 76, 0.12); padding: 28px 20px; display: flex; flex-direction: column; gap: 20px;">
+        <label style="display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 12px; line-height: 18px; font-weight: 500;">Menu name<input type="text" value="{{menuName}}" style="font: inherit; font-size: 16px; line-height: 24px; font-weight: 400; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #7a9692; border-radius: 4px; color: #1e2a2d; background: #ffffff;"><span style="font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">Members see this as the week's title.</span></label>
+        <p style="margin: 0; color: #55615f;">Five dishes, one of each kind. The dishes you enter are the Herbivore box. Add an Omnivore dish only where that box gets something different.</p>
+        <sc-for list="{{dishes}}" as="d" hint-placeholder-count="5">
+          <div role="group" aria-label="{{d.kind}}" style="background: #f7f7f7; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+            <div style="display: flex; flex-direction: column; gap: 2px;">
+              <span style="font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; color: #487878;">DISH {{d.n}} OF 5</span>
+              <h2 style="margin: 0; font-family: 'Oswald', sans-serif; font-weight: 500; font-size: 17px; line-height: 22px; letter-spacing: 0.04em; color: #003f4c;">{{d.kind}}</h2>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 20px;">
+              <label style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 12px; line-height: 18px; font-weight: 500;">Dish<input type="text" value="{{d.name}}" style="font: inherit; font-size: 16px; line-height: 24px; font-weight: 400; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #7a9692; border-radius: 4px; color: #1e2a2d; background: #ffffff;"></label>
+              <label style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 12px; line-height: 18px; font-weight: 500;">Omnivore dish (optional)<input type="text" value="{{d.swap}}" style="font: inherit; font-size: 16px; line-height: 24px; font-weight: 400; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #7a9692; border-radius: 4px; color: #1e2a2d; background: #ffffff;"><span style="font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">Leave blank when both boxes get the same dish.</span></label>
+            </div>
+          </div>
+        </sc-for>
+        <sc-if value="{{isSaved}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-direction: column; gap: 4px;"><span style="font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">Assigned to January 17 and 18</span><span style="font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">Assign menus to weeks under Weeks.</span></div></sc-if>
+        <div style="display: flex;">
           <button type="button" onClick="{{toList}}" style="font: inherit; cursor: pointer; min-height: 44px; padding: 0 24px; border: 0; border-radius: 8px; background: #c8b43d; color: #003f4c; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.02em;">Save</button>
-          <button type="button" style="font: inherit; cursor: pointer; min-height: 44px; box-sizing: border-box; padding: 0 16px; border: 1px solid #003f4c; border-radius: 8px; background: #ffffff; color: #003f4c; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0.02em;">Duplicate</button>
         </div>
       </section>
     </sc-if>
@@ -130,7 +133,7 @@ Butternut squash soup</textarea></label>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["list","edit","empty"],"default":"list"},"menu":{"editor":"enum","options":["closed","open"],"default":"closed"},"$preview":{"width":1280,"height":1000}}'>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["list","edit","new","empty"],"default":"list"},"menu":{"editor":"enum","options":["closed","open"],"default":"closed"},"$preview":{"width":1280,"height":1000}}'>
 class Component extends DCLogic {
   constructor(props) { super(props); this.state = { view: null }; }
   renderVals() {
@@ -141,8 +144,18 @@ class Component extends DCLogic {
       ['Egg shakshuka', 'Pita · Za\'atar roasted root mix · Carrot fennel salad · Lentil soup', 'February 6 and 7'],
       ['Chicken drumstick pulao', 'Chapati · Creamed spinach · Chickpea chaat salad · Chana dal', '']
     ];
+    const kinds = ['Protein Main', 'Grain or Bread', 'Vegetable Side', 'Salad', 'Soup or Stew'];
+    // The farm's own dishes: [dish, the dish the Omnivore box gets instead]. Blank means both boxes get the dish.
+    const samples = {
+      a: { name: 'Butter bean fasolia', dishes: [['Butter Bean Fasolia', 'Beef Kafta'], ['Pita Bread', ''], ['Roasted Winter Squash', ''], ['Mixed Pickles', ''], ['Ditalini Swiss Chard Soup', '']] },
+      b: { name: 'BBQ tempeh', dishes: [['BBQ Tempeh', 'North Carolina Style Pulled Pork'], ['Pita Bread', 'Corn Bread'], ['Roasted Turnip and Celeriac', ''], ['Cabbage Slaw', ''], ['Hoppin John', '']] },
+      empty: { name: '', dishes: kinds.map(() => ['', '']) }
+    };
+    // view: edit is a saved menu (sample A); new is the same form, empty.
+    const menu = v === 'new' ? samples.empty : samples.a;
     return { menuOpen: (this.props.menu ?? 'closed') === 'open', 
-      onList: v === 'list', onEdit: v === 'edit', onEmpty: v === 'empty',
+      onList: v === 'list', onEdit: v === 'edit' || v === 'new', onEmpty: v === 'empty', isSaved: v !== 'new', isNew: v === 'new',
+      menuName: menu.name, dishes: menu.dishes.map((d, i) => ({ n: i + 1, kind: kinds[i], name: d[0], swap: d[1] })),
       toEdit: () => this.setState({ view: 'edit' }), toList: () => this.setState({ view: 'list' }),
       menus: menus.map((m) => ({ title: m[0], sides: m[1], week: m[2], assigned: m[2] !== '', unassigned: m[2] === '', edit: () => this.setState({ view: 'edit' }) }))
     };

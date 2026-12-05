@@ -40,28 +40,20 @@ a{color:#003f4c}a:hover{color:#487878}
       <p style="margin: 0;">Pick up Sunday or Monday at the farm store, 2304 Bridge Ave. Hours: [PICKUP HOURS].</p>
     </div>
     <sc-if value="{{hasMenu}}" hint-placeholder-val="{{true}}">
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;">
-        <section style="background: #ffffff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 63, 76, 0.12); padding: 28px 20px; display: flex; flex-direction: column; gap: 20px;">
-          <h2 style="margin: 0; font-family: 'Oswald', sans-serif; font-weight: 500; font-size: 17px; line-height: 22px; letter-spacing: 0.04em; color: #003f4c;">Standard</h2>
-          <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px;">
-            <li>Shish tawook chicken skewers</li>
-            <li>Mujadara rice and lentils with onions, uncooked with instructions</li>
-            <li>Roasted squash</li>
-            <li>Shredded carrot and walnut salad with sumac</li>
-            <li>Butternut squash soup</li>
-          </ul>
-        </section>
-        <section style="background: #ffffff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 63, 76, 0.12); padding: 28px 20px; display: flex; flex-direction: column; gap: 20px;">
-          <h2 style="margin: 0; font-family: 'Oswald', sans-serif; font-weight: 500; font-size: 17px; line-height: 22px; letter-spacing: 0.04em; color: #003f4c;">Vegan</h2>
-          <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px;">
-            <li>Lebanese chickpea moussaka</li>
-            <li>Mujadara rice and lentils with onions, uncooked with instructions</li>
-            <li>Roasted squash</li>
-            <li>Shredded carrot and walnut salad with sumac</li>
-            <li>Butternut squash soup</li>
-          </ul>
-        </section>
-      </div>
+      <section style="background: #ffffff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 63, 76, 0.12); padding: 8px 20px; display: flex; flex-direction: column;">
+        <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; padding: 12px 0;">
+          <span aria-hidden="true" style="flex: 0 0 200px;"></span>
+          <span style="flex: 1 1 130px; min-width: 0; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; color: #487878;">HERBIVORE (VEGAN)</span>
+          <span style="flex: 1 1 130px; min-width: 0; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; color: #487878;">OMNIVORE (NON-VEGAN)</span>
+        </div>
+        <sc-for list="{{dishes}}" as="d" hint-placeholder-count="5">
+          <div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; padding: 12px 0; border-top: 1px solid #c7d5d1;">
+            <span style="flex: 0 0 200px; font-size: 12px; line-height: 18px; color: #55615f;">{{d.kind}}</span>
+            <span style="flex: 1 1 130px; min-width: 0;">{{d.herbivore}}</span>
+            <span style="flex: 1 1 130px; min-width: 0;">{{d.omnivore}}</span>
+          </div>
+        </sc-for>
+      </section>
       <p style="margin: 0; font-size: 12px; line-height: 18px; font-weight: 400; color: #55615f;">Allergens are marked on the packaging. Some dishes come with one or two quick steps to finish at home.</p>
     </sc-if>
     <sc-if value="{{noMenu}}" hint-placeholder-val="{{false}}">
@@ -87,9 +79,21 @@ a{color:#003f4c}a:hover{color:#487878}
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["menu","none"],"default":"menu"},"$preview":{"width":1280,"height":1000}}'>
+<script type="text/x-dc" data-dc-script="" data-props="{&quot;state&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;menu&quot;,&quot;none&quot;],&quot;default&quot;:&quot;menu&quot;},&quot;sample&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;a&quot;,&quot;b&quot;],&quot;default&quot;:&quot;a&quot;},&quot;$preview&quot;:{&quot;width&quot;:1280,&quot;height&quot;:800}}">
 class Component extends DCLogic {
-  renderVals() { const s = this.props.state ?? 'menu'; return { hasMenu: s === 'menu', noMenu: s === 'none' }; }
+  renderVals() {
+    const s = this.props.state ?? 'menu';
+    const kinds = ['Protein Main', 'Grain or Bread', 'Vegetable Side', 'Salad', 'Soup or Stew'];
+    // The farm's own dishes: [dish, the dish the Omnivore box gets instead]. Blank means both boxes get the dish.
+    const samples = {
+      a: { name: 'Butter bean fasolia', dishes: [['Butter Bean Fasolia', 'Beef Kafta'], ['Pita Bread', ''], ['Roasted Winter Squash', ''], ['Mixed Pickles', ''], ['Ditalini Swiss Chard Soup', '']] },
+      b: { name: 'BBQ tempeh', dishes: [['BBQ Tempeh', 'North Carolina Style Pulled Pork'], ['Pita Bread', 'Corn Bread'], ['Roasted Turnip and Celeriac', ''], ['Cabbage Slaw', ''], ['Hoppin John', '']] }
+    };
+    // sample: a has one swap; b has two. A dish both boxes get is written in both columns.
+    const menu = samples[this.props.sample ?? 'a'];
+    return { hasMenu: s === 'menu', noMenu: s === 'none',
+      dishes: menu.dishes.map((d, i) => ({ kind: kinds[i], herbivore: d[0], omnivore: d[1] === '' ? d[0] : d[1] })) };
+  }
 }
 </script>
 </body>
