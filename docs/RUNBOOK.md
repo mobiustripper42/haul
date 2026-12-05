@@ -219,7 +219,7 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
    in the scratch cluster before restoring, or the restore's grants fail. Restore into a scratch
    database, run the pinned commit's migrations against it as the superuser, and smoke-test.
 2. **Migrate production** as the superuser from a checkout of the pinned commit:
-   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 8 deploys, Phase 1's code runs against
+   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 9 deploys, Phase 1's code runs against
    Phase 2's schema. That's expected: `main`'s migrations add, except `20261112020828_dated_picks.sql`,
    which updates `subscription_options`. Keep the window short.
 3. **Mark the menu option type by hand.** `main`'s menus migration adds
@@ -241,15 +241,22 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
    ```
    The same five are `SEED_DISH_KINDS` in `src/menus.ts`. The first meal by position (Herbivore after
    step 4) owns each menu's dish; the migration also drops `menu_texts`, and production has no menus to convert.
-6. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
+6. **Load the menu library** (issue 323), as the owner, after the kinds of dish (step 5) and the menu options'
+   rename (step 4). Lenny's ten menus go in as dishes and swaps, on no week: the farm picks from them in the admin.
+   It refuses unless `menus` is empty, so it writes once, and refuses naming the kind of dish or the
+   meal it cannot find. Same `production` checkout, never `npx`, and no npm, so the URL is not echoed:
+   ```
+   ./node_modules/.bin/tsx db/seed.ts menu-library "$OWNER_URL" --production
+   ```
+7. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
    `EMAIL_REPLY_TO`, before the deploy.
-7. **The scheduler** is Vercel Cron, declared in `vercel.json` (issue 177), so it ships with the
+8. **The scheduler** is Vercel Cron, declared in `vercel.json` (issue 177), so it ships with the
    promote: the charge run hourly, the menu run at 13:00 and 14:00 UTC, the second a backup. The
    times stay in UTC all year, so the menu email goes at 8am in winter and 9am in summer. Vercel
-   sends `CRON_SECRET` as the bearer, so step 6 must come first or every firing is a 404.
-8. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
+   sends `CRON_SECRET` as the bearer, so step 7 must come first or every firing is a 404.
+9. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
    `EMAIL_REPLY_TO` address.
-9. **Watch the scheduler.** The project's Settings › Cron Jobs lists both jobs. At the next hour,
+10. **Watch the scheduler.** The project's Settings › Cron Jobs lists both jobs. At the next hour,
    the charge run's log shows a 200. Its Run button fires one now, the way to see one sooner.
 
 The same steps serve a move to another host: dump, restore, migrate, point the variables.

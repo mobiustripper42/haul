@@ -61,6 +61,7 @@ npm run db:new-migration <name>   # scaffold db/migrations/<UTC stamp>_<name>.sq
 npm run db:seed:<name>         # load a named dev seed into haul_dev (or the URL given); re-runnable, local only
 npm run db:seed:supper-club    # the Supper Club's product, option types and options; run after a reset or rebuild
 npm run db:seed:supper-club -- <url> --production   # production's configuration, written once: refuses unless products is empty (db/seed.ts)
+./node_modules/.bin/tsx db/seed.ts menu-library <url> --production   # Lenny's ten menus on no week, written once: refuses unless menus is empty; no npm script (db/seed.ts, db/menu-library.ts)
 npm run db:comp <email>        # a real, never-charged Supper Club subscription for an existing member (they sign in once first): no card, the first week paid at 0 cents; local only (db/comp.ts)
 npm run db:comp -- <email> <url> --production   # the same on production, behind the URL and --production, as db:seed supper-club
 npm run db:declined-card [email] [url]   # sets one active subscription's card to the one Square's sandbox and the fake both decline, so the next charge run declines it; for the lock's recipe. By hand, local only, re-runnable (db/declined-card.ts)

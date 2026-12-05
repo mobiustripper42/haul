@@ -1,7 +1,7 @@
 /**
  * Dev seeds: named, re-runnable data for by-hand checks. `npm run db:seed:<name>` loads one into
- * haul_dev (or the URL given). Production's configuration is edited with SQL (DEC-007); the one
- * exception is its first write, `supper-club` with `--production` (issue 60), below.
+ * haul_dev (or the URL given). Production's configuration is edited with SQL (DEC-007); the
+ * exceptions are `supper-club` and `menu-library` with `--production` (issues 60, 323), below.
  *
  * The rules every seed keeps; `db/seed.test.ts` runs every seed in `SEEDS` against them:
  * - Alone (AC3): a seed that needs another seed's rows makes them itself.
@@ -11,7 +11,7 @@
  * - Only its own rows (AC6): a seed puts back the columns it names on the rows it names, and
  *   touches nothing else. Upsert, never delete-and-reinsert: an `id` survives a re-run.
  * - Local only (AC9): `runSeed` refuses a URL whose host is not the dev box, before connecting;
- *   the one exception is `supper-club` with `production` (issue 60).
+ *   the exceptions are `supper-club` and `menu-library` with `production` (issues 60, 323).
  * - Rows only: schema changes go through migrations (DEC-013).
  *
  * Adding a seed: a file `db/seeds/<name>.ts` exporting `seed`, a key in `SEEDS`, and a
@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { createClient, LOCAL_HOSTS, OVERRIDE_HOST_PARAMS } from "../src/adapters/pg-connect.js";
 import type { Client } from "../src/adapters/pg-connect.js";
 import { DEFAULT_DATABASE_URL } from "./migrate.js";
+import { loadMenuLibrary } from "./menu-library.js";
 import { seed as accountWeeks } from "./seeds/account-weeks.js";
 import { seed as details } from "./seeds/details.js";
 import { seed as members } from "./seeds/members.js";
@@ -69,26 +70,39 @@ export function assertLocalUrl(url: string): void {
   }
 }
 
-/** The one seed `production` may run: it writes production's Supper Club configuration, once (issue 60). */
-const PRODUCTION_SEED = "supper-club";
+/**
+ * The seeds `production` may run, each with the table that must be empty first, so it writes once: `supper-club`
+ * writes production's Supper Club configuration (issue 60), `menu-library` Lenny's ten menus on no week (issue 323).
+ * `menu-library` is not in `SEEDS`: it is not an npm script, and a dev run refuses it as an unknown name.
+ */
+const PRODUCTION_SEEDS: Readonly<Record<string, { run: Seed; empty: "products" | "menus" }>> = {
+  "supper-club": { run: supperClub, empty: "products" },
+  "menu-library": {
+    run: async (db) => {
+      await loadMenuLibrary(db);
+    },
+    empty: "menus",
+  },
+};
 
 /**
  * Runs the seed called `name` against the database at `url`, in one transaction.
  *
- * `production` skips the local-host guard for `supper-club` alone, and refuses unless `products` is
- * empty, so it writes production's configuration once; after that it is edited with SQL (DEC-007).
+ * `production` skips the local-host guard for the seeds in `PRODUCTION_SEEDS` alone, and refuses unless that seed's table is
+ * empty, so it writes once; after that it is edited with SQL (DEC-007). Any other name gets the production refusal.
  */
 export async function runSeed(
   name: string,
   url: string = DEFAULT_DATABASE_URL,
   { production = false }: { production?: boolean } = {},
 ): Promise<void> {
-  const run = Object.hasOwn(SEEDS, name) ? SEEDS[name] : undefined;
+  const allowed = production && Object.hasOwn(PRODUCTION_SEEDS, name) ? PRODUCTION_SEEDS[name] : undefined;
+  if (production && !allowed) {
+    throw new Error(`Refusing to run: --production runs only ${Object.keys(PRODUCTION_SEEDS).join(" and ")}.`);
+  }
+  const run = allowed?.run ?? (Object.hasOwn(SEEDS, name) ? SEEDS[name] : undefined);
   if (!run) {
     throw new Error(`No seed named "${name}". Seeds: ${Object.keys(SEEDS).join(", ")}.`);
-  }
-  if (production && name !== PRODUCTION_SEED) {
-    throw new Error(`Refusing to run: --production runs only ${PRODUCTION_SEED}.`);
   }
   if (!production) assertLocalUrl(url);
   const db = createClient(url);
@@ -96,8 +110,8 @@ export async function runSeed(
   try {
     await db.query("begin");
     try {
-      if (production && (await db.query("select 1 from products limit 1")).rows.length > 0) {
-        throw new Error("Refusing to run: products is not empty. Production's configuration is written once; edit it with SQL.");
+      if (allowed && (await db.query(`select 1 from ${allowed.empty} limit 1`)).rows.length > 0) {
+        throw new Error(`Refusing to run: ${allowed.empty} is not empty. Production's ${name} is written once; edit it with SQL.`);
       }
       await run(db);
       await db.query("commit");
