@@ -233,9 +233,15 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
    Rehearse it on the dump, then look at the join card after the cutover.
 5. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
    `EMAIL_REPLY_TO`, before the deploy.
-6. **The scheduler** that calls the charge run: issue 177.
+6. **The scheduler** is Vercel Cron, declared in `vercel.json` (issue 177), so it ships with the
+   promote: the charge run hourly, the menu run at 13:00 and 14:00 UTC, the second a backup. The
+   times stay in UTC all year, so the menu email goes at 8am in winter and 9am in summer. Vercel
+   sends `CRON_SECRET` as the bearer, so step 5 must come first or every firing is a 404.
 7. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
    `EMAIL_REPLY_TO` address.
+8. **Watch the scheduler.** The project's Settings › Cron Jobs lists both jobs. At the next hour,
+   the charge run's log shows a 200 with its report. Run it by hand from the same page to see one
+   sooner.
 
 The same steps serve a move to another host: dump, restore, migrate, point the variables.
 
