@@ -103,7 +103,7 @@ File: "OCF Supper Club Launch Menu". Eric, 2026-12-04: it "came from Gavin the m
 
 ## 3. The Write-Up
 
-File: "OCF Supper Club Write-Up", Gavin's copy for the Supper Club page.
+File: "OCF Supper Club Write-Up". Eric, 2026-12-04, calls it "gavin's writeup"; the second handwritten note below lists "New copy from Gavin".
 
 **OCF Supper Club Write-Up**
 
@@ -129,7 +129,7 @@ If you have any questions, contact our Farm Kitchen Manager at lenny@resourcecle
 
 ## 4. The handwritten notes
 
-Three photographs. Each shows part of a page, so lines above and below are cut off.
+Three photographs. Each shows part of a page, so lines above and below are cut off. Eric, 2026-12-04, on the second and third: "i have 2 more edits i just saw from lenny".
 
 First:
 
