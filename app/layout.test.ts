@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RootLayout, { generateMetadata } from "./layout";
 import { emptyRequest } from "./next-headers-fake";
 import { textsOf } from "./screen-test-helpers";
+import { PREVIEW_IMAGE } from "./paths";
 import { getSiteUrl } from "./services";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("./next-headers-fake").RequestState }));
@@ -75,5 +76,24 @@ describe("AC3 (issue 334) — generateMetadata", () => {
       description: filled,
       openGraph: { type: "website", siteName: filled, title: filled, description: filled },
     });
+  });
+});
+
+// Issue 339, AC2: every page's preview names the crop. Which catalog line fills `alt` is the Wording's,
+// checked at the hand-back; here, that it is filled. The other Open Graph fields are issue 334's above.
+describe("AC2 — generateMetadata names the preview image", () => {
+  beforeEach(() => {
+    vi.stubEnv("SITE_URL", "https://members.example.test");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("AC2: openGraph.images is one entry with PREVIEW_IMAGE's path, width and height and a non-empty alt", async () => {
+    const { openGraph } = await generateMetadata();
+    expect(openGraph?.images).toEqual([
+      { url: PREVIEW_IMAGE.path, width: PREVIEW_IMAGE.width, height: PREVIEW_IMAGE.height, alt: expect.stringMatching(/\S/) },
+    ]);
   });
 });
