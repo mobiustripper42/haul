@@ -379,13 +379,6 @@ describe("AC11 — the left column's two photos", () => {
     expect(photosOf(await render()).map((photo) => photo.file)).toEqual([farmPhoto, sharesPhoto]);
   });
 
-  it("AC11: an imported photo carries its address, its width and its height", () => {
-    for (const file of [farmPhoto, sharesPhoto]) {
-      expect(file).toEqual({ src: expect.any(String), width: expect.any(Number), height: expect.any(Number) });
-    }
-    expect(farmPhoto.src).not.toBe(sharesPhoto.src);
-  });
-
   it("AC11: the second Photo stands inside the sizes Panel", async () => {
     const panels = findAll(columnsOf(await render()).left, Panel);
     expect(panels.flatMap((panel) => findAll(panel, Photo)).map((photo) => photo.props.file)).toEqual([sharesPhoto]);

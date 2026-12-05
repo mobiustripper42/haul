@@ -1,5 +1,7 @@
 // Issue 285, AC11: each photo on /csa reaches the browser with its file's own width and height, which only a real build
-// and a real browser can show (Vitest hands a test a stand-in size, vitest.config.ts). AC13: a size picked on /csa survives the round trip through the full sign-in pages in a real browser,
+// and a real browser can show (Vitest hands a test a stand-in size, vitest.config.ts).
+//
+// Issue 285, AC13: a size picked on /csa survives the round trip through the full sign-in pages in a real browser,
 // cookies through redirects, on desktop and mobile. Each test starts from an emptied e2e database with the `members` and
 // `supper-club` seeds (fixtures.ts), and this file adds the `summer-2027` seed. It runs on the real clock, so it holds
 // through that seed's last pickup date (2027-10-31) and fails after it, when /csa itself is Not Found (AC2).

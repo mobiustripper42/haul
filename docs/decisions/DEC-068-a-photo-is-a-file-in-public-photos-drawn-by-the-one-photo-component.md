@@ -29,7 +29,9 @@ is shown whole, at the file's own proportions, whatever they are: it fills its c
 height follows, and nothing crops it (Eric, 2026-12-05: "sometimes i'm going to upload square photos,
 and sometimes they might not be square"). The page imports the file, so the build reads its width
 and height and `Photo` puts both on the element: the browser holds the photo's space before the
-file arrives.
+file arrives. The address the page sends is the build's own copy of the file, under
+`/_next/static/media/` with a hash in its name; the file stays in `public/photos/`, where the page
+imports it from, and is also served at `/photos/`, which no page uses.
 
 The page's two photos are committed as the files Eric sent, stand-ins until a later issue swaps
 them. A browser that can't show a photo's format shows its alternative text in the photo's place.
