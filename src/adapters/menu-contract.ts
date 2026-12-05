@@ -110,6 +110,16 @@ export function runMenuContract(
       expect((await repo.findMenu(created.id))?.dishes).toEqual([read(0, "Squash soup", swaps)]);
     });
 
+    it("AC10 (issue 321 review): the menu contract — createMenu given a dish whose kindId is no kind rejects, and writes no menu", async () => {
+      await expect(repo.createMenu({ name: "Autumn harvest", dishes: [dish(0, "Squash soup"), { kindId: UNKNOWN_UUID, name: "Rye bread", swaps: {} }] })).rejects.toThrow();
+      expect(await repo.listMenus()).toEqual([]);
+    });
+
+    it("AC10 (issue 321 review): the menu contract — createMenu given a swap keyed to an option id that is no option rejects, and writes no menu", async () => {
+      await expect(repo.createMenu({ name: "Autumn harvest", dishes: [dish(0, "Squash soup", { [UNKNOWN_UUID]: "Lentil soup" })] })).rejects.toThrow();
+      expect(await repo.listMenus()).toEqual([]);
+    });
+
     it("AC1: with no menus, listMenus is empty", async () => {
       expect(await repo.listMenus()).toEqual([]);
     });
