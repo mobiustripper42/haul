@@ -640,7 +640,7 @@ export class InMemoryRepository implements Repository {
 
   /** Issue 141: whether an event of the kind carries `detail.date` equal to the date. */
   async hasEventOn(kind: AuditEventKind, clevelandDate: string): Promise<boolean> {
-    return this.recorded.some((event) => event.kind !== "rate_limit_refusal" && event.kind === kind && event.detail?.date === clevelandDate);
+    return this.recorded.some((event) => event.kind !== "rate_limit_refusal" && !("path" in event) && event.kind === kind && event.detail?.date === clevelandDate);
   }
 
   async readSetting(key: string): Promise<string | null> {
@@ -1340,5 +1340,6 @@ export type RecordedEvent = AuditEvent & { actor: Actor };
 const copyEvent = (event: RecordedEvent): RecordedEvent => {
   const actor = event.actor && { ...event.actor };
   if (event.kind === "rate_limit_refusal") return { ...event, windowStart: new Date(event.windowStart), actor };
+  if ("path" in event) return { ...event, detail: structuredClone(event.detail), actor };
   return { ...event, ...(event.detail !== undefined && { detail: structuredClone(event.detail) }), actor };
 };

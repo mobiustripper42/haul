@@ -625,7 +625,7 @@ describe("AC6 — the missing-menu email", () => {
     await run();
     expect((await run(at("2027-01-15T15:00:00.000Z"))).reminder).toEqual({ weeks: [NEXT], sent: 1 });
     expect(menuRemindersTo(lenny)).toHaveLength(2);
-    expect(reminders().map((event) => (event.kind === "rate_limit_refusal" ? null : event.detail?.date))).toEqual(["2027-01-14", "2027-01-15"]);
+    expect(reminders().map((event) => ("memberId" in event ? event.detail?.date : null))).toEqual(["2027-01-14", "2027-01-15"]);
   });
 
   it("AC6: once every week in the next 14 days has a menu, no admin email goes out and no week is listed", async () => {
@@ -649,7 +649,7 @@ describe("AC6 — the missing-menu email", () => {
     expect((await run()).reminder).toEqual({ weeks: [NEXT], sent: 1 });
 
     expect(menuRemindersTo(michael)).toHaveLength(1);
-    expect(reminders().map((event) => (event.kind === "rate_limit_refusal" ? null : event.memberId))).toEqual([michael.id]);
+    expect(reminders().map((event) => ("memberId" in event ? event.memberId : null))).toEqual([michael.id]);
     expect(logged.mock.calls.flat()).toContainEqual(expect.objectContaining(errorFields(failure)));
     expect(inspect(logged.mock.calls, { depth: 5 })).not.toContain("the provider's whole reply");
   });

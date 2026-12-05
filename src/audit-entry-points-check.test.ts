@@ -2,6 +2,9 @@
 // from a small repo that passes — one "use server" file whose one action records `lock`, and its
 // sibling test naming that kind beside `.events()` — and changes one thing. The real repo's run is
 // app/audit-entry-points.test.ts.
+//
+// Issue 340, AC4–AC6: a scheduled run's route must record its firing, a .csv route its export, and a none entry gives
+// a reason from NoneReason. Every fixture repo carries `crons`, empty where the test is not about one.
 import { describe, expect, it } from "vitest";
 import { checkAuditEntryPoints, parseEntrySource, type AuditEntryPoints, type Finding } from "./audit-entry-points-check.js";
 import type { AuditEventKind } from "./ports/repository.js";
@@ -28,7 +31,12 @@ it("locks", async () => {
 });
 `;
 
-type Input = { entries: AuditEntryPoints; kinds: AuditEventKind[]; sources: Record<string, string> };
+type Input = {
+  entries: AuditEntryPoints;
+  kinds: AuditEventKind[];
+  sources: Record<string, string>;
+  crons: { path: string; kind: AuditEventKind }[];
+};
 
 /** The passing repo, with `change` applied to a fresh copy. */
 const repoWith = (change: (input: Input) => void = () => {}): Input => {
@@ -36,6 +44,7 @@ const repoWith = (change: (input: Input) => void = () => {}): Input => {
     entries: { [`${ACTIONS}#lockThing`]: { records: ["lock"] } },
     kinds: ["lock"],
     sources: { [ACTIONS]: ACTION_SOURCE, [ACTIONS_TEST]: ACTION_TEST_SOURCE },
+    crons: [],
   };
   change(input);
   return input;
@@ -169,7 +178,7 @@ describe("AC8 — an export a server action or route handler could be, with no e
   it("AC8: a declared route handler is not undeclared", () => {
     const input = repoWith((i) => {
       i.sources[ROUTE] = "export function GET(): Response {\n  return new Response(null);\n}\n";
-      i.entries[`${ROUTE}#GET`] = { none: "reads" };
+      i.entries[`${ROUTE}#GET`] = { none: "reads only" };
     });
     expect(check(input)).toEqual([]);
   });
@@ -178,14 +187,14 @@ describe("AC8 — an export a server action or route handler could be, with no e
 describe("AC9 — an entry whose file or export no longer exists", () => {
   it("AC9: an entry whose file is gone is one stale finding, named by the entry key", () => {
     const input = repoWith((i) => {
-      i.entries["app/gone/actions.ts#goneThing"] = { none: "ends the session; writes no data" };
+      i.entries["app/gone/actions.ts#goneThing"] = { none: "session only" };
     });
     expect(check(input)).toEqual([{ kind: "stale", name: "app/gone/actions.ts#goneThing" }]);
   });
 
   it("AC9: an entry whose export is gone from a file that still exists is one stale finding, named by the entry key", () => {
     const input = repoWith((i) => {
-      i.entries[`${ACTIONS}#renamedThing`] = { none: "sets a cookie only" };
+      i.entries[`${ACTIONS}#renamedThing`] = { none: "session only" };
     });
     expect(check(input)).toEqual([{ kind: "stale", name: `${ACTIONS}#renamedThing` }]);
   });
@@ -193,8 +202,8 @@ describe("AC9 — an entry whose file or export no longer exists", () => {
   it("AC9: a route entry for a method the route no longer exports is stale", () => {
     const input = repoWith((i) => {
       i.sources[ROUTE] = "export function POST(): Response {\n  return new Response(null);\n}\n";
-      i.entries[`${ROUTE}#POST`] = { none: "dev only; reads" };
-      i.entries[`${ROUTE}#GET`] = { none: "dev only; reads" };
+      i.entries[`${ROUTE}#POST`] = { none: "dev only" };
+      i.entries[`${ROUTE}#GET`] = { none: "dev only" };
     });
     expect(check(input)).toEqual([{ kind: "stale", name: `${ROUTE}#GET` }]);
   });
@@ -217,7 +226,7 @@ describe("AC10 — a kind no entry claims", () => {
 
   it("AC10: every kind unclaimed when only none entries exist is reported, one finding per kind", () => {
     const input = repoWith((i) => {
-      i.entries = { [`${ACTIONS}#lockThing`]: { none: "writes no data" } };
+      i.entries = { [`${ACTIONS}#lockThing`]: { none: "reads only" } };
       i.kinds = ["lock", "rate_limit_refusal"];
     });
     expect(check(input)).toEqual([
@@ -297,7 +306,7 @@ describe("AC11 — a claimed kind whose sibling test file does not call .events(
   it("AC11: a none entry needs no test file", () => {
     const input = repoWith((i) => {
       i.sources["app/things/cookie-actions.ts"] = '"use server";\n\nexport async function setThing(): Promise<void> {}\n';
-      i.entries["app/things/cookie-actions.ts#setThing"] = { none: "sets a cookie only" };
+      i.entries["app/things/cookie-actions.ts#setThing"] = { none: "session only" };
     });
     expect(check(input)).toEqual([]);
   });
@@ -392,5 +401,109 @@ describe("AC8, AC16 — parseEntrySource, the one home for the source rules", ()
       useServerFile: false,
       inlineUseServer: true,
     });
+  });
+});
+
+describe("AC4 (issue 340) — a cron path whose route does not record the run's firing", () => {
+  const ROUTE_TEST = "app/api/ping/route.test.ts";
+  const GET_SOURCE = "export async function GET(): Promise<Response> {\n  return new Response(null);\n}\n";
+  const ROUTE_TEST_SOURCE = 'it("fires", async () => {\n  expect(repo.events()).toEqual([{ kind: "charge_run" }, { kind: "lock" }]);\n});\n';
+
+  /** The passing repo, plus a route at /api/ping that vercel.json fires as the charge run, its GET recording charge_run. */
+  const cronRepoWith = (change: (input: Input) => void = () => {}): Input =>
+    repoWith((i) => {
+      i.sources[ROUTE] = GET_SOURCE;
+      i.sources[ROUTE_TEST] = ROUTE_TEST_SOURCE;
+      i.entries[`${ROUTE}#GET`] = { records: ["charge_run"] };
+      i.crons = [{ path: "/api/ping", kind: "charge_run" }];
+      change(i);
+    });
+
+  it("AC4: a cron path whose route's GET records the run's firing kind gives no findings", () => {
+    expect(check(cronRepoWith())).toEqual([]);
+  });
+
+  it("AC4: a cron path whose route's GET records other kinds but not the firing kind is cron-unrecorded, named by the vercel.json path", () => {
+    const input = cronRepoWith((i) => {
+      i.entries[`${ROUTE}#GET`] = { records: ["lock"] };
+    });
+    expect(check(input)).toEqual([{ kind: "cron-unrecorded", name: "/api/ping" }]);
+  });
+
+  it("AC4: a cron path whose route's GET is a none entry is cron-unrecorded", () => {
+    const input = cronRepoWith((i) => {
+      i.entries[`${ROUTE}#GET`] = { none: "reads only" };
+    });
+    expect(check(input)).toEqual([{ kind: "cron-unrecorded", name: "/api/ping" }]);
+  });
+
+  it("AC4: the entry read is the route's GET, app${path}/route.ts#GET: a POST that records the firing kind does not count", () => {
+    const input = cronRepoWith((i) => {
+      i.sources[ROUTE] = `${GET_SOURCE}export async function POST(): Promise<Response> {\n  return new Response(null);\n}\n`;
+      i.entries[`${ROUTE}#GET`] = { none: "reads only" };
+      i.entries[`${ROUTE}#POST`] = { records: ["charge_run"] };
+    });
+    expect(check(input)).toEqual([{ kind: "cron-unrecorded", name: "/api/ping" }]);
+  });
+
+  it("AC4: each cron path is checked against its own kind: of two, only the one whose route does not record it is cron-unrecorded", () => {
+    const input = cronRepoWith((i) => {
+      i.sources["app/api/pong/route.ts"] = GET_SOURCE;
+      i.sources["app/api/pong/route.test.ts"] = ROUTE_TEST_SOURCE;
+      i.entries["app/api/pong/route.ts#GET"] = { records: ["charge_run"] };
+      i.crons = [
+        { path: "/api/ping", kind: "charge_run" },
+        { path: "/api/pong", kind: "menu_run" },
+      ];
+    });
+    expect(check(input)).toEqual([{ kind: "cron-unrecorded", name: "/api/pong" }]);
+  });
+});
+
+describe("AC5 (issue 340) — a .csv route whose entry does not record export", () => {
+  const CSV = "app/admin/things.csv/route.ts";
+  const CSV_SOURCE = "export async function GET(): Promise<Response> {\n  return new Response(\"\");\n}\n";
+  const CSV_TEST_SOURCE = 'it("downloads", async () => {\n  expect(repo.events()).toEqual([{ kind: "export" }, { kind: "lock" }]);\n});\n';
+
+  /** The passing repo, plus the .csv route at `path` with its sibling test, its GET declared as `entry`. */
+  const csvRepoWith = (path: string, entry: AuditEntryPoints[string]): Input =>
+    repoWith((i) => {
+      i.sources[path] = CSV_SOURCE;
+      i.sources[path.replace(/\.ts$/, ".test.ts")] = CSV_TEST_SOURCE;
+      i.entries[`${path}#GET`] = entry;
+    });
+
+  it("AC5: a .csv route whose GET records export gives no findings", () => {
+    expect(check(csvRepoWith(CSV, { records: ["export"] }))).toEqual([]);
+  });
+
+  it.each([CSV, "app/admin/lists/things.csv/route.ts"])("AC5: %s, its GET a none entry, is csv-unrecorded, named by its entry key", (path) => {
+    expect(check(csvRepoWith(path, { none: "reads only" }))).toEqual([{ kind: "csv-unrecorded", name: `${path}#GET` }]);
+  });
+
+  it("AC5: a .csv route whose GET records other kinds but not export is csv-unrecorded", () => {
+    expect(check(csvRepoWith(CSV, { records: ["lock"] }))).toEqual([{ kind: "csv-unrecorded", name: `${CSV}#GET` }]);
+  });
+
+  it("AC5: one finding per entry: a .csv route's GET and HEAD, both none, are two csv-unrecorded findings", () => {
+    const input = repoWith((i) => {
+      i.sources[CSV] = `${CSV_SOURCE}export async function HEAD(): Promise<Response> {\n  return new Response(null);\n}\n`;
+      i.entries[`${CSV}#GET`] = { none: "reads only" };
+      i.entries[`${CSV}#HEAD`] = { none: "reads only" };
+    });
+    expect(check(input)).toEqual([
+      { kind: "csv-unrecorded", name: `${CSV}#GET` },
+      { kind: "csv-unrecorded", name: `${CSV}#HEAD` },
+    ]);
+  });
+});
+
+describe("AC6 (issue 340) — a none entry's reason is a NoneReason, never free text", () => {
+  // The proof is `npm run typecheck`, which reads this file: while AuditEntryPoints takes any string as a reason, the
+  // directive below is unused and the typecheck fails. Vitest does not type-check.
+  it("AC6: a none entry whose reason is outside NoneReason does not compile", () => {
+    // @ts-expect-error -- AC6 (issue 340): "reads" is not a NoneReason
+    const entries: AuditEntryPoints = { [`${ROUTE}#GET`]: { none: "reads" } };
+    expect(Object.keys(entries)).toEqual([`${ROUTE}#GET`]);
   });
 });

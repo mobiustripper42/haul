@@ -58,6 +58,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-032 — A week credit is a meal of the picks that were charged
 - DEC-033 — A week credit holds the picks in effect for the week it answers for
 - DEC-037 — The app connects as haul_app, which cannot rewrite the audit log or truncate
+- DEC-071 — Every event on the system is recorded
 
 ### Product rules
 - DEC-007 — Configuration is edited with SQL and seeds, not admin screens
