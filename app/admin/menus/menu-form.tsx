@@ -18,7 +18,7 @@ import { dishField, MENU_NAME_FIELD, swapField, type MenuFormState } from "./sha
 
 /**
  * The words the page translates for the form. `dishesIntro` keeps `{first}` and `{other}`, `dishNumber` `{n}` and
- * `{count}`, `swapLabel` and `swapHelp` `{meal}`, and `errors.swapNoDish` `{first}`.
+ * `{count}`, `swapLabel` `{meal}`, and `errors.swapNoDish` `{first}`.
  */
 export type MenuFormText = {
   name: string;
@@ -26,7 +26,6 @@ export type MenuFormText = {
   dishesIntro: string;
   dishNumber: string;
   swapLabel: string;
-  swapHelp: string;
   save: string;
   errors: { nameRequired: string; nameTooLong: string; noDishes: string; dishTooLong: string; swapNoDish: string };
 };
@@ -91,7 +90,7 @@ export function MenuForm({
   kinds: DishKind[];
   meals: { first: Meal; later: Meal[] };
   text: MenuFormText;
-  assigned?: { line: string; help: string };
+  assigned?: string;
 }) {
   const [state, formAction] = useActionState(action, initial);
   const nameFault = nameError(state.errors, text);
@@ -121,7 +120,6 @@ export function MenuForm({
                     id={`menu-swap-${kind.id}-${meal.id}`}
                     name={swapField(kind.id, meal.id)}
                     label={fill(text.swapLabel, { meal: meal.name })}
-                    help={fill(text.swapHelp, { meal: meal.name })}
                     value={state.swaps[kind.id]?.[meal.id] ?? ""}
                     error={fault === "noDish" ? fill(text.errors.swapNoDish, { first: meals.first.name }) : fault === "tooLong" ? text.errors.dishTooLong : null}
                   />
@@ -130,12 +128,7 @@ export function MenuForm({
             </DishBlock>
           );
         })}
-        {assigned && (
-          <div className="flex flex-col gap-1">
-            <Hint>{assigned.line}</Hint>
-            <Hint>{assigned.help}</Hint>
-          </div>
-        )}
+        {assigned && <Hint>{assigned}</Hint>}
         <div className="flex">
           <Button kind="primary" type="submit">
             {text.save}

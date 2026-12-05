@@ -49,7 +49,7 @@ export default async function EditMenu({ params }: { params: Promise<{ menu: str
               kinds={kinds}
               meals={{ first, later }}
               text={menuFormText(t)}
-              assigned={{ line: assignedLine(menu.id, calendar, t, language), help: t("admin.menus.assignHelp") }}
+              assigned={assignedLine(menu.id, calendar, t, language)}
             />
           )}
         </div>

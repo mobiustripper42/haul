@@ -22,7 +22,6 @@ const TEXT: MenuFormText = {
   dishesIntro: "Dishes are {first}'s; {other} only where different",
   dishNumber: "No. {n}/{count}",
   swapLabel: "{meal} instead",
-  swapHelp: "Blank when {meal} matches",
   save: "Keep it",
   errors: { nameRequired: "Name it", nameTooLong: "Shorter name", noDishes: "One dish at least", dishTooLong: "Shorter dish", swapNoDish: "Needs a {first} dish" },
 };
@@ -42,7 +41,7 @@ const state = (over: Partial<MenuFormState> = {}): MenuFormState => ({ name: "",
 
 const action = async (previous: MenuFormState): Promise<MenuFormState> => previous;
 
-const render = (formState: MenuFormState, assigned?: { line: string; help: string }, meals: { first: ProductOption; later: ProductOption[] } = MEALS) =>
+const render = (formState: MenuFormState, assigned?: string, meals: { first: ProductOption; later: ProductOption[] } = MEALS) =>
   renderToStaticMarkup(createElement(MenuForm, { action, state: formState, kinds: KINDS, meals, text: TEXT, ...(assigned ? { assigned } : {}) }));
 
 /** Each input: its name and the value it holds. */
@@ -85,11 +84,11 @@ describe("AC1 (issue 321) — a block per kind", () => {
     ]);
   });
 
-  it("AC1 (issue 321): a dish field is labelled with the first meal's name, and a swap field's label and help name its own meal", () => {
+  it("AC1 (issue 321): a dish field is labelled with the first meal's name, and a swap field's label names its own meal, with no help under it (PR 345 review)", () => {
     const html = render(state());
     expect(labelOf(html, dishField(PROTEIN.id))).toBe("Standard");
     expect(labelOf(html, swapField(PROTEIN.id, VEGAN.id))).toBe(fill(TEXT.swapLabel, { meal: "Vegan" }));
-    expect(describedBy(html, swapField(PROTEIN.id, VEGAN.id))).toContain(fill(TEXT.swapHelp, { meal: "Vegan" }));
+    expect(describedBy(html, swapField(PROTEIN.id, VEGAN.id))).toEqual([]);
   });
 
   it("AC1 (issue 321): the intro names the first meal and the later ones", () => {
@@ -186,16 +185,15 @@ describe("AC3 (issue 321) — a failed save", () => {
 });
 
 describe("AC5 — the editor's Assigned line", () => {
-  it("AC5: given one, the Assigned line and its help sit after the fields and before Save", () => {
-    const html = render(state(), { line: "On two weeks", help: "Assign under Weeks" });
-    const wanted = ["Grain or Bread", "On two weeks", "Assign under Weeks", TEXT.save];
+  it("AC5: given one, the Assigned line sits after the fields and before Save, with no help under it (PR 345 review)", () => {
+    const html = render(state(), "On two weeks");
+    const wanted = ["Grain or Bread", "On two weeks", TEXT.save];
     expect(inOrder(html, wanted)).toEqual(wanted);
     expect(html.lastIndexOf("<input")).toBeLessThan(html.indexOf("On two weeks"));
   });
 
-  it("AC5: New menu, given none, shows neither", () => {
+  it("AC5: New menu, given none, shows none", () => {
     const texts = textsOf(render(state()));
     expect(texts).not.toContain("On two weeks");
-    expect(texts).not.toContain("Assign under Weeks");
   });
 });

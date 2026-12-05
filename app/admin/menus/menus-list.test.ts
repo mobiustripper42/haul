@@ -10,7 +10,7 @@ import type { Menu } from "@core/menus.js";
 import { attributesOf, textsOf } from "../../screen-test-helpers";
 import { MenusList, type MenusListText } from "./menus-list";
 
-const TEXT: MenusListText = { search: "Find a menu", searchPlaceholder: "Type to find", noMatch: 'None for "{q}"', edit: "Change it", duplicate: "Copy it" };
+const TEXT: MenusListText = { search: "Find a menu", searchPlaceholder: "Type to find", noMatch: 'None for "{q}"', duplicate: "Copy it" };
 
 const VEGAN = "option-vegan";
 const KINDS = ["Protein Main", "Grain or Bread", "Vegetable Side"];
@@ -41,18 +41,16 @@ const linksOf = (html: string): { path: string; query: Record<string, string>; t
 const searchBox = (html: string) => attributesOf(html, "input").filter((input) => input.type === "search");
 
 describe("AC1 — the rows", () => {
-  it("AC1, AC8 (issue 321): each menu, in the order given: its name, its dishes on one line, its Assigned line, Edit and Duplicate", () => {
+  it("AC1, AC8 (issue 321): each menu, in the order given: its name, its dishes on one line, its Assigned line and Duplicate", () => {
     const texts = textsOf(render([WINTER, AUTUMN]));
     const wanted = [
       "Winter roots",
       "Beef stew · Potato rolls",
       "On no week",
-      TEXT.edit,
       TEXT.duplicate,
       "Autumn harvest",
       "Squash soup · Rye bread · Apple cake",
       "On two weeks",
-      TEXT.edit,
       TEXT.duplicate,
     ];
     expect(texts.filter((text) => wanted.includes(text))).toEqual(wanted);
@@ -64,9 +62,9 @@ describe("AC1 — the rows", () => {
     expect(texts.filter((text) => text.includes("Lentil soup") || text.includes("Mushroom stew"))).toEqual([]);
   });
 
-  it("AC1, AC7: Edit opens the menu's editor and Duplicate opens New menu from it", () => {
+  it("AC1, AC7 (PR 345 review): the menu's name opens its editor, the only link there, and Duplicate opens New menu from it", () => {
     const links = linksOf(render([AUTUMN]));
-    expect(links).toContainEqual({ path: `/admin/menus/${AUTUMN.id}`, query: {}, text: TEXT.edit });
+    expect(links.filter((link) => link.path === `/admin/menus/${AUTUMN.id}`)).toEqual([{ path: `/admin/menus/${AUTUMN.id}`, query: {}, text: AUTUMN.name }]);
     expect(links).toContainEqual({ path: "/admin/menus/new", query: { from: AUTUMN.id }, text: TEXT.duplicate });
   });
 });

@@ -133,7 +133,7 @@ describe("AC1 — the library", () => {
     expect(linksOf(html).filter((link) => link.current)).toEqual([]);
   });
 
-  it("AC1, AC8 (issue 321): every menu, most recently saved first, each with its name, its dishes on one line, the weeks it is on, Edit and Duplicate", async () => {
+  it("AC1, AC8 (issue 321): every menu, most recently saved first, each with its name, its dishes on one line, the weeks it is on, and Duplicate", async () => {
     const autumn = await made("Autumn harvest", ["Squash soup", "Rye bread"], "Lentil soup");
     const winter = await made("Winter roots", ["Beef stew", "Potato rolls"], "Mushroom stew");
     await services.repo.assignWeekMenu(product.id, FEB_21, autumn.id);
@@ -146,7 +146,7 @@ describe("AC1 — the library", () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
     // Winter roots is on no week: no week title stands between it and Autumn harvest.
     expect(text.slice(at[0], at[2])).not.toMatch(/February/);
-    // Each menu's Edit, then its Duplicate, in the list's order.
+    // Each menu's name (its editor), then its Duplicate, in the list's order.
     const menuLinks = linksOf(html)
       .filter((link) => link.path === `/admin/menus/${winter.id}` || link.path === `/admin/menus/${autumn.id}` || link.query.from !== undefined)
       .map(({ path, query }) => ({ path, query }));

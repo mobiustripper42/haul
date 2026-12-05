@@ -61,7 +61,6 @@ export default async function AdminMenus({ searchParams }: { searchParams: Promi
                   search: t("admin.menus.search"),
                   searchPlaceholder: t("admin.menus.searchPlaceholder"),
                   noMatch: t("admin.menus.noMatch", { q: "{q}" }),
-                  edit: t("admin.menus.edit"),
                   duplicate: t("admin.menus.duplicate"),
                 }}
               />
