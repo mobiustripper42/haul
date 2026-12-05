@@ -1,7 +1,8 @@
 // Issue 140, AC1 and AC3: the library's list, `MenusList` rendered through react-dom/server with the menus it is
 // given and a stand-in for the words the page translates, as app/admin/members-list.test.ts renders MembersList.
 // What the page gives it (which menus, in which order, their "Assigned to" lines and the catalog's words) is
-// ./page.test.ts's; what the search matches is filterMenus' (src/menus.test.ts).
+// ./page.test.ts's; what the search matches is filterMenus' and a row's line menuLine's (src/menus.test.ts). Issue 321: a
+// menu is its dishes in kind order, each with its Vegan swap where it has one; the row's line reads the dishes.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -11,23 +12,24 @@ import { MenusList, type MenusListText } from "./menus-list";
 
 const TEXT: MenusListText = { search: "Find a menu", searchPlaceholder: "Type to find", noMatch: 'None for "{q}"', edit: "Change it", duplicate: "Copy it" };
 
-const STANDARD = "option-standard";
 const VEGAN = "option-vegan";
+const KINDS = ["Protein Main", "Grain or Bread", "Vegetable Side"];
 
-const menu = (id: string, name: string, standard: string, vegan: string): Menu => ({
+/** A menu of `dishes` in kind order, each a dish and, when given, its Vegan swap. */
+const menu = (id: string, name: string, dishes: [string, string?][]): Menu => ({
   id,
   name,
-  texts: { [STANDARD]: standard, [VEGAN]: vegan },
+  dishes: dishes.map(([dish, swap], at) => ({ kindId: `kind-${at}`, kind: KINDS[at] ?? `kind ${at}`, name: dish, swaps: (swap === undefined ? {} : { [VEGAN]: swap }) as Record<string, string> })),
   updatedAt: new Date("2027-02-01T12:00:00.000Z"),
 });
 
-const AUTUMN = menu("11111111-1111-4111-8111-111111111111", "Autumn harvest", "Squash soup\n\nRye bread  \nApple cake", "Lentil soup\nRye bread");
-const WINTER = menu("22222222-2222-4222-8222-222222222222", "Winter roots", "Beef stew\nPotato rolls", "Mushroom stew\nPotato rolls");
+const AUTUMN = menu("11111111-1111-4111-8111-111111111111", "Autumn harvest", [["Squash soup", "Lentil soup"], ["Rye bread"], ["Apple cake"]]);
+const WINTER = menu("22222222-2222-4222-8222-222222222222", "Winter roots", [["Beef stew", "Mushroom stew"], ["Potato rolls"]]);
 
 const ASSIGNED = { [AUTUMN.id]: "On two weeks", [WINTER.id]: "On no week" };
 
 const render = (menus: Menu[], query?: string) =>
-  renderToStaticMarkup(createElement(MenusList, { menus, firstOption: STANDARD, assigned: ASSIGNED, text: TEXT, ...(query === undefined ? {} : { query }) }));
+  renderToStaticMarkup(createElement(MenusList, { menus, assigned: ASSIGNED, text: TEXT, ...(query === undefined ? {} : { query }) }));
 
 /** Each link: where it goes, as a path and query, and its text. */
 const linksOf = (html: string): { path: string; query: Record<string, string>; text: string }[] =>
@@ -39,7 +41,7 @@ const linksOf = (html: string): { path: string; query: Record<string, string>; t
 const searchBox = (html: string) => attributesOf(html, "input").filter((input) => input.type === "search");
 
 describe("AC1 — the rows", () => {
-  it("AC1: each menu, in the order given: its name, its first option's text on one line, its Assigned line, Edit and Duplicate", () => {
+  it("AC1, AC8 (issue 321): each menu, in the order given: its name, its dishes on one line, its Assigned line, Edit and Duplicate", () => {
     const texts = textsOf(render([WINTER, AUTUMN]));
     const wanted = [
       "Winter roots",
@@ -56,8 +58,10 @@ describe("AC1 — the rows", () => {
     expect(texts.filter((text) => wanted.includes(text))).toEqual(wanted);
   });
 
-  it("AC1: the line is the first option's text, not another's", () => {
-    expect(textsOf(render([AUTUMN]))).not.toContain("Lentil soup · Rye bread");
+  it("AC8 (issue 321): the line is the dishes, not the swaps", () => {
+    const texts = textsOf(render([AUTUMN, WINTER]));
+    expect(texts).toContain("Squash soup · Rye bread · Apple cake");
+    expect(texts.filter((text) => text.includes("Lentil soup") || text.includes("Mushroom stew"))).toEqual([]);
   });
 
   it("AC1, AC7: Edit opens the menu's editor and Duplicate opens New menu from it", () => {

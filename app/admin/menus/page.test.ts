@@ -8,7 +8,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
-import type { Menu } from "@core/menus.js";
+import type { DishKind, Menu } from "@core/menus.js";
 import type { Role } from "@core/members.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
@@ -50,17 +50,17 @@ const FEB_14 = "2027-02-14";
 const FEB_21 = "2027-02-21";
 
 let product: ProductWithOptions;
-let standard: string;
 let vegan: string;
+let kinds: DishKind[];
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   request.current = emptyRequest();
   services.repo = new InMemoryRepository();
   product = addSupperClub(services.repo, { optionTypes: [SIZES, { ...MENUS, menuTexts: true }] });
   const options = product.optionTypes.find((type) => type.name === MENUS.name)?.options ?? [];
-  standard = options.find((option) => option.name === "Standard")?.id ?? "no standard";
   vegan = options.find((option) => option.name === "Vegan")?.id ?? "no vegan";
+  kinds = await services.repo.listDishKinds();
 });
 
 afterEach(() => {
@@ -72,11 +72,17 @@ async function signInAs(role: Role): Promise<void> {
   request.current.cookies.ocf_session = signSession({ subjectId: member.id, expiresAt: new Date(Date.now() + DAY).toISOString() }, services.secret);
 }
 
-/** A menu saved a minute after the last, so the library's order is the order they were made in. */
+/**
+ * A menu saved a minute after the last, so the library's order is the order they were made in (issue 321): `dishes` in
+ * kind order, each the kind's dish; the first is swapped for `swap` for Vegan.
+ */
 let minute = 0;
-const made = async (name: string, forStandard: string, forVegan: string): Promise<Menu> => {
+const made = async (name: string, dishes: string[], swap: string): Promise<Menu> => {
   vi.setSystemTime(new Date(NOW.getTime() + ++minute * 60_000));
-  return services.repo.createMenu({ name, texts: { [standard]: forStandard, [vegan]: forVegan } });
+  return services.repo.createMenu({
+    name,
+    dishes: dishes.map((dish, at) => ({ kindId: kinds[at]?.id ?? `no kind ${at}`, name: dish, swaps: at === 0 ? { [vegan]: swap } : {} })),
+  });
 };
 
 const pageOf = (query: Record<string, string> = {}) => AdminMenus({ searchParams: Promise.resolve(query) });
@@ -127,9 +133,9 @@ describe("AC1 — the library", () => {
     expect(linksOf(html).filter((link) => link.current)).toEqual([]);
   });
 
-  it("AC1: every menu, most recently saved first, each with its name, its first option's text on one line, the weeks it is on, Edit and Duplicate", async () => {
-    const autumn = await made("Autumn harvest", "Squash soup\nRye bread", "Lentil soup");
-    const winter = await made("Winter roots", "Beef stew\nPotato rolls", "Mushroom stew");
+  it("AC1, AC8 (issue 321): every menu, most recently saved first, each with its name, its dishes on one line, the weeks it is on, Edit and Duplicate", async () => {
+    const autumn = await made("Autumn harvest", ["Squash soup", "Rye bread"], "Lentil soup");
+    const winter = await made("Winter roots", ["Beef stew", "Potato rolls"], "Mushroom stew");
     await services.repo.assignWeekMenu(product.id, FEB_21, autumn.id);
     await services.repo.assignWeekMenu(product.id, FEB_14, autumn.id);
     const html = await render();
@@ -153,7 +159,7 @@ describe("AC1 — the library", () => {
   });
 
   it("AC1: a menu whose only week is closed names no week, and the week comes back on the line once it is reopened", async () => {
-    const autumn = await made("Autumn harvest", "Squash soup", "Lentil soup");
+    const autumn = await made("Autumn harvest", ["Squash soup"], "Lentil soup");
     await services.repo.assignWeekMenu(product.id, FEB_14, autumn.id);
     await services.repo.closePickupWeek(product.id, FEB_14, null, NOW);
     expect(textsOf(await render()).join(" ")).not.toContain("February\u00a014 and\u00a015");
@@ -162,23 +168,23 @@ describe("AC1 — the library", () => {
   });
 
   it("AC1: a save moves a menu to the top of the list", async () => {
-    const autumn = await made("Autumn harvest", "Squash soup", "Lentil soup");
-    await made("Winter roots", "Beef stew", "Mushroom stew");
+    const autumn = await made("Autumn harvest", ["Squash soup"], "Lentil soup");
+    await made("Winter roots", ["Beef stew"], "Mushroom stew");
     vi.setSystemTime(new Date(NOW.getTime() + ++minute * 60_000));
-    await services.repo.saveMenu(autumn.id, { name: "Late autumn", texts: autumn.texts });
+    await services.repo.saveMenu(autumn.id, { name: "Late autumn", dishes: autumn.dishes.map(({ kindId, name, swaps }) => ({ kindId, name, swaps })) });
     const wanted = ["Late autumn", "Winter roots"];
     expect(inSequence(await render(), wanted)).toEqual(wanted);
   });
 
   it("AC3: the list opens with no search", async () => {
-    await made("Autumn harvest", "Squash soup", "Lentil soup");
+    await made("Autumn harvest", ["Squash soup"], "Lentil soup");
     const [list, ...others] = findAll(await pageOf(), MenusList);
     expect(others).toEqual([]);
     expect(list?.props.query ?? "").toBe("");
   });
 
   it("AC4: New menu links to /admin/menus/new", async () => {
-    await made("Autumn harvest", "Squash soup", "Lentil soup");
+    await made("Autumn harvest", ["Squash soup"], "Lentil soup");
     expect(linksOf(await render())).toContainEqual(expect.objectContaining({ path: "/admin/menus/new", query: {} }));
   });
 });
@@ -201,8 +207,8 @@ describe("AC4, AC5 — the notice after a save", () => {
   });
 
   it("AC4, AC5: ?saved=<menu id> shows one notice naming that menu", async () => {
-    const autumn = await made("Autumn harvest", "Squash soup", "Lentil soup");
-    await made("Winter roots", "Beef stew", "Mushroom stew");
+    const autumn = await made("Autumn harvest", ["Squash soup"], "Lentil soup");
+    await made("Winter roots", ["Beef stew"], "Mushroom stew");
     const alerts = alertTexts(await render({ saved: autumn.id }));
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toContain("Autumn harvest");
@@ -213,7 +219,7 @@ describe("AC4, AC5 — the notice after a save", () => {
     ["an unknown id", "00000000-0000-4000-8000-000000000000"],
     ["a string that isn't a UUID", "not-a-uuid"],
   ])("AC4, AC5: ?saved= %s shows no notice", async (_what, saved) => {
-    await made("Autumn harvest", "Squash soup", "Lentil soup");
+    await made("Autumn harvest", ["Squash soup"], "Lentil soup");
     const html = await render({ saved });
     expect(alertTexts(html)).toEqual([]);
     expect(textsOf(html)).toContain("Autumn harvest");

@@ -219,7 +219,7 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
    in the scratch cluster before restoring, or the restore's grants fail. Restore into a scratch
    database, run the pinned commit's migrations against it as the superuser, and smoke-test.
 2. **Migrate production** as the superuser from a checkout of the pinned commit:
-   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 7 deploys, Phase 1's code runs against
+   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 8 deploys, Phase 1's code runs against
    Phase 2's schema. That's expected: `main`'s migrations add, except `20261112020828_dated_picks.sql`,
    which updates `subscription_options`. Keep the window short.
 3. **Mark the menu option type by hand.** `main`'s menus migration adds
@@ -233,15 +233,23 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
    psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c 'do $$ declare n int; begin if exists (select 1 from ledger where status = $v$pending$v$ and charge_sent_at is not null) then raise exception $e$a charge is out: wait for it to settle$e$; end if; update options o set name = case o.name when $v$Vegan$v$ then $v$Herbivore$v$ else $v$Omnivore$v$ end, detail = case o.name when $v$Vegan$v$ then $v$Vegan$v$ else $v$Non-Vegan$v$ end, position = case o.name when $v$Vegan$v$ then 1 else 2 end from option_types t where t.id = o.option_type_id and t.name = $v$Which menu$v$ and o.name in ($v$Standard$v$, $v$Vegan$v$); get diagnostics n = row_count; if n <> 2 then raise exception $e$options: % rows renamed, expected 2$e$, n; end if; end $$'
    ```
    Rehearse it on the dump, then look at the join card after the cutover.
-5. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
+5. **Load the kinds of dish** (issue 321), as the owner, after the migrate step. The migration makes
+   `dish_kinds` empty, and production's seed has run and refuses again, so the five kinds go in by hand,
+   in the Write-Up's order. Without them the menu editor has no blocks. Re-runnable:
+   ```
+   psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c "insert into dish_kinds (name, position) values ('Protein Main', 1), ('Grain or Bread', 2), ('Vegetable Side', 3), ('Salad', 4), ('Soup or Stew', 5) on conflict (name) do nothing"
+   ```
+   The same five are `SEED_DISH_KINDS` in `src/menus.ts`. The first meal by position (Herbivore after
+   step 4) owns each menu's dish; the migration also drops `menu_texts`, and production has no menus to convert.
+6. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
    `EMAIL_REPLY_TO`, before the deploy.
-6. **The scheduler** is Vercel Cron, declared in `vercel.json` (issue 177), so it ships with the
+7. **The scheduler** is Vercel Cron, declared in `vercel.json` (issue 177), so it ships with the
    promote: the charge run hourly, the menu run at 13:00 and 14:00 UTC, the second a backup. The
    times stay in UTC all year, so the menu email goes at 8am in winter and 9am in summer. Vercel
-   sends `CRON_SECRET` as the bearer, so step 5 must come first or every firing is a 404.
-7. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
+   sends `CRON_SECRET` as the bearer, so step 6 must come first or every firing is a 404.
+8. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
    `EMAIL_REPLY_TO` address.
-8. **Watch the scheduler.** The project's Settings › Cron Jobs lists both jobs. At the next hour,
+9. **Watch the scheduler.** The project's Settings › Cron Jobs lists both jobs. At the next hour,
    the charge run's log shows a 200. Its Run button fires one now, the way to see one sooner.
 
 The same steps serve a move to another host: dump, restore, migrate, point the variables.

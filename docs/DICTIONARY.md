@@ -7,7 +7,7 @@ Vocabulary already in the docs when the gate shipped is grandfathered and does n
 be registered — but registering it is always welcome, and registering one is how its
 alternates start being caught.
 
-24 terms.
+27 terms.
 
 | Term | Says | Not |
 |---|---|---|
@@ -18,11 +18,13 @@ alternates start being caught.
 | **CRUD** | create, read, update and delete — the four basic screens for editing a table | — |
 | **CSA** | community supported agriculture — a season of weekly farm produce boxes, paid for up front | — |
 | **CSV** | a plain spreadsheet file, one row per line with commas between columns | — |
+| **dish** | the name a menu gives a kind, which is the first meal's and every later meal's unless it has a swap | — |
 | **DKIM** | a signature on outgoing email, checked against a key in the domain's address book, proving the domain sent it | — |
 | **DMARC** | a record in a domain's address book telling mail servers how to treat email that claims to come from it but cannot prove it | — |
 | **DNS** | the internet's address book, which turns a name like members.ohiocityfarm.com into a server address | — |
 | **ID** | a unique identifier for one record | — |
 | **IP** | the numeric network address a request comes from | — |
+| **kind** | a row of dish kinds (Protein Main, Salad), in the Write-Up's order; each menu holds one dish of each kind | — |
 | **meal** | what a Supper Club subscription gets each week | — |
 | **OCF** | Ohio City Farm, the Cleveland farm this app is built for; its public name for the app is the OCF Member Portal | — |
 | **POS** | point of sale — the farm's in-person checkout terminal and iPad | — |
@@ -32,6 +34,7 @@ alternates start being caught.
 | **SQL** | the language used to read and change rows in the database directly | — |
 | **SSL** | the older name for the same encryption, still used in settings screens such as Cloudflare's | — |
 | **subscription** | what a member holds to a product, Supper Club or CSA, and what a cap counts | — |
+| **swap** | the name a later meal gets for a kind instead of the menu's dish | — |
 | **TLS** | the encryption that protects traffic between a browser and a server, shown as the padlock | — |
 | **UI** | user interface — the screens and words a person sees and touches | — |
 | **UTC** | coordinated universal time — the one clock that doesn't shift with time zones or daylight saving | — |

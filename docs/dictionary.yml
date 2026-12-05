@@ -25,6 +25,18 @@
   says: what a CSA subscription gets each week
   not: []
 
+- term: kind
+  says: a row of dish kinds (Protein Main, Salad), in the Write-Up's order; each menu holds one dish of each kind
+  not: []
+
+- term: dish
+  says: the name a menu gives a kind, which is the first meal's and every later meal's unless it has a swap
+  not: []
+
+- term: swap
+  says: the name a later meal gets for a kind instead of the menu's dish
+  not: []
+
 - term: OCF
   says: Ohio City Farm, the Cleveland farm this app is built for; its public name for the app is the OCF Member Portal
   not: []

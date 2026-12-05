@@ -158,13 +158,9 @@ export const es = {
   "admin.menu.editTitle": "Editar menú",
   "admin.menu.name": "Nombre del menú",
   "admin.menu.nameHelp": "Los miembros lo ven como el título de la semana.",
-  "admin.menu.textLabel": "Menú {option}",
-  "admin.menu.textHelp": "Un plato por línea.",
   "admin.menu.save": "Guardar",
   "admin.menu.nameRequired": "Ponle un nombre al menú.",
   "admin.menu.nameTooLong": "Deja el nombre en 100 caracteres o menos.",
-  "admin.menu.textRequired": "Escribe el menú {option}, un plato por línea.",
-  "admin.menu.textTooLong": "Deja el menú {option} en 4,000 caracteres o menos.",
   "admin.weeks.title": "Semanas",
   "admin.weeks.hint":
     "Las próximas 12 semanas. Cierra una semana cuando no haya recogida, o cambia sus días de recogida. Si la cierras antes de la fecha límite, se omite el cobro de esa semana, y los miembros que la pagaron al inscribirse reciben un crédito de semana. Si la cierras después de la fecha límite, todos los que pagaron reciben un crédito de semana: su próxima comida se prepara y no se cobra.",

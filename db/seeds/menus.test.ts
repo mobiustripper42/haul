@@ -1,4 +1,4 @@
-// Issue 325, AC6: the `menus` seed follows the menu options' rename, in a database of this suite's own,
+// Issue 325, AC6: the `menus` seed follows the menu options' rename; issue 321 loads its menus as dishes and swaps, in a database of this suite's own,
 // `<test db>_menus_seed`, emptied before each test. That it runs alone, twice and stacked is db/seed.test.ts's. Without a
 // reachable Postgres this skips locally and fails in CI (DEC-014).
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -29,10 +29,10 @@ describe.skipIf(!up)(`AC6 (issue 325) — the menus seed against <test db>_menus
     await pool.query(`truncate ${rows.map((r) => `"${r.tablename}"`).join(", ")} restart identity cascade`);
   });
 
-  it("AC6 (issue 325): from an emptied database, every menu the seed makes holds a text for both of the Supper Club's menu options", async () => {
+  it("AC6 (issue 325), issue 321: from an emptied database, every menu the seed makes has at least one dish, and every swap belongs to the Supper Club's second meal", async () => {
     await runSeed("menus", url);
 
-    const menuOptions = (
+    const meals = (
       await pool.query<{ id: string }>(
         `select o.id
            from options o
@@ -42,19 +42,20 @@ describe.skipIf(!up)(`AC6 (issue 325) — the menus seed against <test db>_menus
           order by o.position, o.name`,
       )
     ).rows.map((row) => row.id);
-    expect(menuOptions).toHaveLength(2);
+    expect(meals).toHaveLength(2);
 
     const menus = (
-      await pool.query<{ name: string; options: string[] }>(
-        `select m.name, coalesce(array_agg(mt.option_id::text order by mt.option_id) filter (where mt.option_id is not null), '{}') as options
+      await pool.query<{ name: string; dishes: number }>(
+        `select m.name, (select count(*)::int from menu_dishes d where d.menu_id = m.id) as dishes
            from menus m
-           left join menu_texts mt on mt.menu_id = m.id
-          group by m.id, m.name
           order by m.name`,
       )
     ).rows;
     expect(menus.length, "the seed makes menus").toBeGreaterThan(0);
-    const both = [...menuOptions].sort();
-    expect(menus.filter((menu) => [...menu.options].sort().join() !== both.join())).toEqual([]);
+    expect(menus.filter((menu) => menu.dishes === 0)).toEqual([]);
+
+    const swapMeals = (await pool.query<{ option_id: string }>("select distinct option_id::text from menu_swaps")).rows.map((row) => row.option_id);
+    expect(swapMeals, "the seed swaps at least one dish").not.toEqual([]);
+    expect(swapMeals.filter((meal) => meal !== meals[1])).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import type { AccountDetails } from "../create-account.js";
 import type { Language } from "../i18n.js";
 import type { Member, Role } from "../members.js";
-import type { Menu, MenuInput } from "../menus.js";
+import type { DishKind, Menu, MenuInput } from "../menus.js";
 import type { ChangedWeek } from "../pickup-week.js";
 import type { Card } from "./payments.js";
 import type { ProductWithOptions } from "../products.js";
@@ -486,6 +486,8 @@ export interface Repository extends SignInStore, RateLimitStore {
    * newest account first, ties on the member's id, descending.
    */
   listUnsubscribedMembers(productId: string): Promise<UnsubscribedMember[]>;
+  /** Issue 321: every kind of dish, in position order. */
+  listDishKinds(): Promise<DishKind[]>;
   /** Issue 140: every menu, newest `updatedAt` first. */
   listMenus(): Promise<Menu[]>;
   /** Issue 140: null for an unknown id and for a string that isn't a UUID. */

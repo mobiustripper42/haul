@@ -1,56 +1,92 @@
 "use client";
 
 // Issue 140: New menu and Edit menu's form. The app's first `useActionState`: a failed save returns the errors with
-// everything typed, so nothing is kept in a cookie (two menu texts can outgrow its 4 KB).
+// everything typed, so nothing is kept in a cookie. Issue 321: a block per kind of dish, its field the first meal's dish
+// and one optional swap field for each later meal.
 import { useActionState } from "react";
-import type { MenuErrors } from "@core/menus.js";
+import { SEPARATOR } from "@core/member-list.js";
+import type { DishKind, MenuErrors } from "@core/menus.js";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
+import { DishBlock } from "../../../components/ui/dish-block";
 import { Field } from "../../../components/ui/field";
 import { FieldError } from "../../../components/ui/field-error";
 import { Hint } from "../../../components/ui/hint";
 import { Input } from "../../../components/ui/input";
-import { Textarea } from "../../../components/ui/textarea";
 import { fill } from "../../fill";
-import { MENU_NAME_FIELD, menuTextField, type MenuFormState } from "./shared";
+import { dishField, MENU_NAME_FIELD, swapField, type MenuFormState } from "./shared";
 
-/** The words the page translates for the form. `textLabel`, `textRequired` and `textTooLong` hold `{option}`. */
+/**
+ * The words the page translates for the form. `dishesIntro` keeps `{first}` and `{other}`, `dishNumber` `{n}` and
+ * `{count}`, `swapLabel` and `swapHelp` `{meal}`, and `errors.swapNoDish` `{first}`.
+ */
 export type MenuFormText = {
   name: string;
   nameHelp: string;
-  textLabel: string;
-  textHelp: string;
+  dishesIntro: string;
+  dishNumber: string;
+  swapLabel: string;
+  swapHelp: string;
   save: string;
-  errors: { nameRequired: string; nameTooLong: string; textRequired: string; textTooLong: string };
+  errors: { nameRequired: string; nameTooLong: string; noDishes: string; dishTooLong: string; swapNoDish: string };
 };
 
-const NAME_ID = "menu-name";
+type Meal = { id: string; name: string };
 
-/** The error words for a field's fault, with the option named where the words ask for it; null for no fault. */
+const NAME_ID = "menu-name";
+const DISHES_ERROR_ID = "menu-dishes-error";
+
 const nameError = (errors: MenuErrors | null, text: MenuFormText): string | null =>
   errors?.name === "required" ? text.errors.nameRequired : errors?.name === "tooLong" ? text.errors.nameTooLong : null;
 
-const textError = (errors: MenuErrors | null, text: MenuFormText, option: { id: string; name: string }): string | null => {
-  const fault = errors?.texts[option.id];
-  if (fault === "required") return fill(text.errors.textRequired, { option: option.name });
-  return fault === "tooLong" ? fill(text.errors.textTooLong, { option: option.name }) : null;
-};
+/**
+ * A labelled text field and its fault: the one home for a `Field` holding an `Input`, its `FieldError`, and the
+ * `aria-invalid` and `aria-describedby` that link them. `help`, given, is named in `aria-describedby` too.
+ */
+function TextField({
+  id,
+  name,
+  label,
+  help,
+  value,
+  error,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  help?: string;
+  value: string;
+  error: string | null;
+}) {
+  const described = [error !== null ? `${id}-error` : null, help !== undefined ? `${id}-help` : null].filter(Boolean).join(" ");
+  return (
+    <div className="min-w-0 flex-1">
+      <Field label={label} htmlFor={id} {...(help !== undefined ? { help } : {})}>
+        <Input id={id} name={name} defaultValue={value} aria-invalid={error !== null || undefined} aria-describedby={described === "" ? undefined : described} />
+        {error !== null && <FieldError id={`${id}-error`}>{error}</FieldError>}
+      </Field>
+    </div>
+  );
+}
 
 /**
- * The menu's name and a text for each menu option, in the order given, then on the editor the weeks it is on and
- * Save. `state` is `useActionState`'s first state and what the fields and errors are drawn from; after a save the
- * action's returned state is, so a failed one shows its errors with everything as typed.
+ * The menu's name, then one block for each kind in the order given, holding the dish (the first meal's) and a swap for each
+ * later meal; on the editor the weeks it is on, and Save. `state` is `useActionState`'s first state and what the fields and
+ * errors are drawn from; after a save the action's returned state is, so a failed one shows its errors with everything as
+ * typed. `meals` is what `mealRoles` returns, handed down by the page.
  */
 export function MenuForm({
   action,
   state: initial,
-  options,
+  kinds,
+  meals,
   text,
   assigned,
 }: {
   action: (state: MenuFormState, formData: FormData) => Promise<MenuFormState>;
   state: MenuFormState;
-  options: { id: string; name: string }[];
+  kinds: DishKind[];
+  meals: { first: Meal; later: Meal[] };
   text: MenuFormText;
   assigned?: { line: string; help: string };
 }) {
@@ -59,31 +95,35 @@ export function MenuForm({
   return (
     <Card width="fill">
       <form action={formAction} className="flex flex-col gap-5">
-        <Field label={text.name} htmlFor={NAME_ID} help={text.nameHelp}>
-          <Input
-            id={NAME_ID}
-            name={MENU_NAME_FIELD}
-            defaultValue={state.name}
-            aria-invalid={nameFault !== null || undefined}
-            aria-describedby={nameFault !== null ? `${NAME_ID}-error ${NAME_ID}-help` : `${NAME_ID}-help`}
-          />
-          {nameFault !== null && <FieldError id={`${NAME_ID}-error`}>{nameFault}</FieldError>}
-        </Field>
-        {options.map((option) => {
-          const id = `menu-text-${option.id}`;
-          const fault = textError(state.errors, text, option);
+        <TextField id={NAME_ID} name={MENU_NAME_FIELD} label={text.name} help={text.nameHelp} value={state.name} error={nameFault} />
+        <Hint>{fill(text.dishesIntro, { first: meals.first.name, other: meals.later.map((meal) => meal.name).join(SEPARATOR) })}</Hint>
+        {state.errors?.menu === "noDishes" && <FieldError id={DISHES_ERROR_ID}>{text.errors.noDishes}</FieldError>}
+        {kinds.map((kind, at) => {
+          const dishId = `menu-dish-${kind.id}`;
           return (
-            <Field key={option.id} label={fill(text.textLabel, { option: option.name })} htmlFor={id} help={text.textHelp}>
-              <Textarea
-                id={id}
-                name={menuTextField(option.id)}
-                rows={8}
-                defaultValue={state.texts[option.id] ?? ""}
-                aria-invalid={fault !== null || undefined}
-                aria-describedby={fault !== null ? `${id}-error ${id}-help` : `${id}-help`}
+            <DishBlock key={kind.id} number={fill(text.dishNumber, { n: String(at + 1), count: String(kinds.length) })} kind={kind.name}>
+              <TextField
+                id={dishId}
+                name={dishField(kind.id)}
+                label={meals.first.name}
+                value={state.dishes[kind.id] ?? ""}
+                error={state.errors?.dishes[kind.id] === "tooLong" ? text.errors.dishTooLong : null}
               />
-              {fault !== null && <FieldError id={`${id}-error`}>{fault}</FieldError>}
-            </Field>
+              {meals.later.map((meal) => {
+                const fault = state.errors?.swaps[kind.id]?.[meal.id];
+                return (
+                  <TextField
+                    key={meal.id}
+                    id={`menu-swap-${kind.id}-${meal.id}`}
+                    name={swapField(kind.id, meal.id)}
+                    label={fill(text.swapLabel, { meal: meal.name })}
+                    help={fill(text.swapHelp, { meal: meal.name })}
+                    value={state.swaps[kind.id]?.[meal.id] ?? ""}
+                    error={fault === "noDish" ? fill(text.errors.swapNoDish, { first: meals.first.name }) : fault === "tooLong" ? text.errors.dishTooLong : null}
+                  />
+                );
+              })}
+            </DishBlock>
           );
         })}
         {assigned && (
