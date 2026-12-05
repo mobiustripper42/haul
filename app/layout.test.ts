@@ -3,10 +3,11 @@
 // tests'; here it is faked, so what is read is the one thing the layout decides: where it goes.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import RootLayout from "./layout";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import RootLayout, { generateMetadata } from "./layout";
 import { emptyRequest } from "./next-headers-fake";
 import { textsOf } from "./screen-test-helpers";
+import { getSiteUrl } from "./services";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("./next-headers-fake").RequestState }));
 vi.mock("next/headers", async () => {
@@ -47,5 +48,32 @@ describe("AC7 (issue 97) — every page ends with the footer", () => {
     const body = /<body\b[^>]*>([\s\S]*)<\/body>/.exec(markup)?.[1];
     if (body === undefined) throw new Error(`no <body> element in: ${markup}`);
     expect(textsOf(body)).toEqual(["child", "the footer"]);
+  });
+});
+
+// Issue 334, AC3: a shared link previews the farm's name and a one-line description. Which catalog key
+// fills which field is the Wording's, checked by hand at AC5; here, that each field is filled.
+describe("AC3 (issue 334) — generateMetadata", () => {
+  const filled = expect.stringMatching(/\S/);
+
+  beforeEach(() => {
+    vi.stubEnv("SITE_URL", "https://members.example.test");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("AC3: metadataBase is the site's address", async () => {
+    const { metadataBase } = await generateMetadata();
+    expect(metadataBase).toBeInstanceOf(URL);
+    expect(String(metadataBase)).toBe(new URL(getSiteUrl()).href);
+  });
+
+  it("AC3: gives a description, and an Open Graph website with a site name, title and description", async () => {
+    expect(await generateMetadata()).toMatchObject({
+      description: filled,
+      openGraph: { type: "website", siteName: filled, title: filled, description: filled },
+    });
   });
 });

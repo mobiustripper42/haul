@@ -10,6 +10,7 @@ import type { EmailPort } from "@core/ports/email.js";
 import type { PaymentsPort } from "@core/ports/payments.js";
 import type { Repository } from "@core/ports/repository.js";
 import { sessionSecret } from "@core/sign-in/session.js";
+import { siteUrlProblem } from "@core/site-url.js";
 
 // The app's one composition root: the only place that picks an adapter. Tests mock this module.
 
@@ -107,9 +108,8 @@ const DEV_SITE_URL = "http://localhost:4000";
 /** The site's address, for the links in emails. An empty `SITE_URL` counts as unset. In production it must be https, since the link carries a single-use token. */
 export function getSiteUrl(): string {
   const url = process.env.SITE_URL || (isProduction() ? undefined : DEV_SITE_URL);
-  if (!url) throw new Error("SITE_URL must be set in production");
-  if (isProduction() && !url.startsWith("https://")) {
-    throw new Error("SITE_URL must start with https:// in production");
-  }
+  const problem = siteUrlProblem(url, isProduction());
+  // `url` is undefined only where `problem` is set; the second test narrows its type.
+  if (problem !== undefined || url === undefined) throw new Error(problem ?? "SITE_URL must be set");
   return url;
 }
