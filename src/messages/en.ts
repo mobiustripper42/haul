@@ -383,7 +383,6 @@ export const en = {
   "supperClub.signUps":
     "Sign-ups are now open! Once signed up, you will receive an exclusive OCF Supper Club tote to use when you pick up your meals on Sundays or Mondays at the Glick Farm Store. You can also skip a week or cancel your membership at any time.",
   "supperClub.contactLead": "If you have any questions, contact our Farm Kitchen Manager at",
-  "supperClub.contactEmail": "lenny@resourcecleveland.org",
   "supperClub.contactEnd": ". We look forward to serving your supper!",
   "supperClub.pickupWhen": "Pick up Sunday or Monday",
   "supperClub.pickupWhere": "at the farm store, 2304 Bridge Ave. Hours: Sundays 10am–4pm, Mondays noon–6pm.",

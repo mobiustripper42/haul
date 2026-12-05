@@ -22,6 +22,7 @@ import { TextLink } from "../../components/ui/text-link";
 import week1 from "../../public/photos/supper-club-week-1.jpg";
 import { getTranslator } from "../language";
 import { SUPPER_CLUB_PATH } from "./paths";
+import { getFarmContactEmail } from "../services";
 import { RETURN_TO_COOKIE, getSignedInMember } from "../session";
 import { SiteHeader } from "../site-header";
 
@@ -57,6 +58,7 @@ export async function JoinPage({
   if (accountPane && member) redirect(SUPPER_CLUB_PATH);
   const account = pane === "sign-in" ? "sign-in-current" : "sign-in";
   const wide = pane === "none" ? "" : " wide-only";
+  const contact = getFarmContactEmail();
   return (
     <>
       {await SiteHeader({ account, wideOnly: accountPane, ...(pane === "none" ? { current: "supper-club" as const } : {}) })}
@@ -105,10 +107,12 @@ export async function JoinPage({
           <p>
             <strong className="font-semibold">{t("supperClub.pickupWhen")}</strong> {t("supperClub.pickupWhere")}
           </p>
-          <p className="text-ink-muted">
-            {t("supperClub.contactLead")} <TextLink href={`mailto:${t("supperClub.contactEmail")}`}>{t("supperClub.contactEmail")}</TextLink>
-            {t("supperClub.contactEnd")}
-          </p>
+          {contact !== undefined && (
+            <p className="text-ink-muted">
+              {t("supperClub.contactLead")} <TextLink href={`mailto:${contact}`}>{contact}</TextLink>
+              {t("supperClub.contactEnd")}
+            </p>
+          )}
         </section>
         <section id="join" className="min-w-0 flex-1">
           {children}
