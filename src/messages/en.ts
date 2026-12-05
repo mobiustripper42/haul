@@ -6,6 +6,7 @@ export const en = {
   "brand.name": "Ohio City Farm",
   "brand.byline": "by Re:Source Cleveland",
   "brand.address": "Ohio City Farm · 2304 Bridge Ave, Cleveland, OH",
+  "site.description": "Weekly Supper Club meals from Ohio City Farm: global flavors, whole-food ingredients and local produce grown in Ohio City.",
   "home.signIn": "Sign in",
   "home.signOut": "Sign out",
   "header.admin": "Admin",
