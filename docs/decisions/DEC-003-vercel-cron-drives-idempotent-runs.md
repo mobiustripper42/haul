@@ -17,7 +17,7 @@ revisit_if: "A missed or doubled run actually costs a member a charge or an emai
 Drafted 2026-10-25, back to draft 2026-11-13 with no host account, active again with task 2.3's
 route. The scheduler is Vercel Cron (issue 177, 2026-12-05), sending `CRON_SECRET` as the bearer
 the route checks: the charge run hourly, since each firing settles pending charges; the menu run at
-13:00 and 14:00 UTC all year, the second a backup (Eric). Each authorized firing reads the database.
+13:00 and 14:00 UTC all year, the second a backup (Eric).
 
 No scheduler promises exactly-once delivery, so correctness cannot depend on one. The charge
 run writes a ledger row before charging and uses it as the idempotency key; a run that dies leaves

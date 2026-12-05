@@ -217,7 +217,7 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
    in the scratch cluster before restoring, or the restore's grants fail. Restore into a scratch
    database, run the pinned commit's migrations against it as the superuser, and smoke-test.
 2. **Migrate production** as the superuser from a checkout of the pinned commit:
-   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 6 deploys, Phase 1's code runs against
+   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 7 deploys, Phase 1's code runs against
    Phase 2's schema. That's expected: `main`'s migrations add, except `20261112020828_dated_picks.sql`,
    which updates `subscription_options`. Keep the window short.
 3. **Mark the menu option type by hand.** `main`'s menus migration adds
@@ -240,8 +240,7 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
 7. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
    `EMAIL_REPLY_TO` address.
 8. **Watch the scheduler.** The project's Settings › Cron Jobs lists both jobs. At the next hour,
-   the charge run's log shows a 200 with its report. Run it by hand from the same page to see one
-   sooner.
+   the charge run's log shows a 200. Its Run button fires one now, the way to see one sooner.
 
 The same steps serve a move to another host: dump, restore, migrate, point the variables.
 

@@ -16,7 +16,8 @@ describe("issue 177 — the host's scheduler", () => {
     expect(schedulesFor("/api/charge-run")).toEqual(["0 * * * *"]);
   });
 
-  it("fires the menu run at 13:00 and 14:00 UTC, the second a backup the first leaves with nothing to send", () => {
+  // The 14:00 firing sends nothing after a 13:00 send: src/menu-run.test.ts, "AC4: a second firing over the stamped week sends nothing".
+  it("fires the menu run at 13:00 and 14:00 UTC", () => {
     expect(schedulesFor("/api/menu-run")).toEqual(["0 13,14 * * *"]);
   });
 
