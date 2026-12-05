@@ -40,7 +40,7 @@ const OPTION_TYPES: ReadonlyArray<{
   position: number;
   /** The type whose options each get a menu text (issue 140). */
   menuTexts: boolean;
-  options: ReadonlyArray<{ name: string; priceCents: number; position: number }>;
+  options: ReadonlyArray<{ name: string; priceCents: number; position: number; detail?: string }>;
 }> = [
   {
     name: "How many people",
@@ -56,8 +56,8 @@ const OPTION_TYPES: ReadonlyArray<{
     position: 2,
     menuTexts: true,
     options: [
-      { name: "Standard", priceCents: 0, position: 1 },
-      { name: "Vegan", priceCents: 0, position: 2 },
+      { name: "Herbivore", detail: "Vegan", priceCents: 0, position: 1 },
+      { name: "Omnivore", detail: "Non-Vegan", priceCents: 0, position: 2 },
     ],
   },
 ];
@@ -99,11 +99,11 @@ export async function seed(db: Client): Promise<void> {
 
     for (const option of type.options) {
       await db.query(
-        `insert into options (option_type_id, name, price_cents, position)
-         values ($1, $2, $3, $4)
+        `insert into options (option_type_id, name, price_cents, position, detail)
+         values ($1, $2, $3, $4, $5)
          on conflict (option_type_id, name) do update
-           set price_cents = excluded.price_cents, position = excluded.position`,
-        [typeId, option.name, option.priceCents, option.position],
+           set price_cents = excluded.price_cents, position = excluded.position, detail = excluded.detail`,
+        [typeId, option.name, option.priceCents, option.position, option.detail ?? null],
       );
     }
   }

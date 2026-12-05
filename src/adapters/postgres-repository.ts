@@ -86,6 +86,7 @@ type OptionRow = {
   option_name: string | null;
   price_cents: number | null;
   option_position: number | null;
+  option_detail: string | null;
 };
 
 type NamedPick = { typeName: string; optionName: string };
@@ -428,7 +429,8 @@ export class PostgresRepository implements Repository {
     const { rows } = await this.db.query<OptionRow>(
       `select t.id as option_type_id, t.name as option_type_name, t.position as option_type_position,
               t.menu_texts as option_type_menu_texts,
-              o.id as option_id, o.name as option_name, o.price_cents, o.position as option_position
+              o.id as option_id, o.name as option_name, o.price_cents, o.position as option_position,
+              o.detail as option_detail
          from option_types t
          left join options o on o.option_type_id = t.id
         where t.product_id = $1
@@ -454,6 +456,7 @@ export class PostgresRepository implements Repository {
           name: r.option_name as string,
           priceCents: r.price_cents as number,
           position: r.option_position as number,
+          detail: r.option_detail,
         });
       }
     }

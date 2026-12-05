@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { currentWeekMenu } from "@core/menu-run.js";
-import { menuSections } from "@core/menus.js";
+import { mealTitle, menuSections } from "@core/menus.js";
 import { formatUsdWhole } from "@core/money.js";
 import { pickupWhereLine, weekTitle } from "@core/pickup-week.js";
 import { cheapestChoices, priceOfChoices, requireSupperClub } from "@core/products.js";
@@ -50,7 +50,7 @@ export default async function MenuPage(): Promise<ReactNode> {
                 {menuSections(product, shown.menu).map((section) => (
                   <div key={section.name} className="min-w-0 flex-1">
                     <Card width="fill">
-                      <Heading level={2}>{section.name}</Heading>
+                      <Heading level={2}>{mealTitle(t, section)}</Heading>
                       <BulletList items={section.lines} />
                     </Card>
                   </div>

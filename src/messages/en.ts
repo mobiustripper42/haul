@@ -491,6 +491,7 @@ export const en = {
   "menu.join.title": "Not a member?",
   "menu.join.body": "Weekly meals from the farm kitchen. {size} — {price}.",
   "menu.join.bodyNoSize": "Weekly meals from the farm kitchen, {price}.",
+  "menu.mealTitle": "{name} ({detail})",
   "menuEmails.title": "Weekly menu email",
   "menuEmails.offTitle": "Menu emails are off",
   "menuEmails.offBody": "You won't get the weekly menu at {email}. Your box and your charges don't change, and the menu is always on this site.",

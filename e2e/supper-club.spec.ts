@@ -3,7 +3,7 @@
 // only a browser can show lives here: the pane's place and width, what each width hides. Each test
 // starts from an emptied e2e database with the `members` seed (fixtures.ts), and these add the
 // `supper-club` seed. Controls are found by role and the catalog's wording (`en`, and `t` for strings with values); the
-// seed's own names (AC14, and `menu`'s "Vegan") and the paths a criterion names stay typed. A line is asserted by its
+// seed's own names (AC14, and `menu`'s "Omnivore") and the paths a criterion names stay typed. A line is asserted by its
 // catalog line only where the page picks it (the refused or failed card, a wrong code, the signed-in line); amounts are values. Issue 56: a pick changing the words, the
 // client stopping an unticked pay, a card refused before it is sent, and a paid signup, on the fake,
 // through CardEntry's test field; a decline is proven in Vitest, because e2e cannot force one from the
@@ -43,7 +43,8 @@ const backToChoicesLink = (page: Page) => page.getByRole("main").getByRole("link
 // The prices are the seed's; "a week" is the catalog's.
 const aWeek = (price: string) => t("supperClub.price", { price });
 const size = (page: Page) => page.getByRole("radio", { name: aWeek("$42") });
-const menu = (page: Page) => page.getByRole("radio", { name: /Vegan/ });
+// Omnivore, which is not the default: the seed puts Herbivore first (issue 325).
+const menu = (page: Page) => page.getByRole("radio", { name: /Omnivore/ });
 
 const pressCreateAccount = (page: Page) => page.getByRole("button", { name: en["supperClub.createAccount"], exact: true }).click();
 const pressSignIn = (page: Page) => page.getByRole("button", { name: en["home.signIn"], exact: true }).click();

@@ -1,4 +1,5 @@
 // Issue 140: the menu library's rules, one home for the actions, the pages and the client lists.
+import type { Translator } from "./i18n.js";
 import { SEPARATOR } from "./member-list.js";
 import type { AdminWeek } from "./pickup-week.js";
 import type { ProductOption, ProductOptionType, ProductWithOptions } from "./products.js";
@@ -64,8 +65,13 @@ export function menuLines(text: string): string[] {
 }
 
 /** The menu as the email and the page draw it (issue 141): one section per menu option, in position order, its name and its text's lines. */
-export function menuSections(product: ProductWithOptions, menu: Menu): { name: string; lines: string[] }[] {
-  return menuOptions(product).map((option) => ({ name: option.name, lines: menuLines(menu.texts[option.id] ?? "") }));
+export function menuSections(product: ProductWithOptions, menu: Menu): { name: string; detail: string | null; lines: string[] }[] {
+  return menuOptions(product).map((option) => ({ name: option.name, detail: option.detail ?? null, lines: menuLines(menu.texts[option.id] ?? "") }));
+}
+
+/** A menu option's title (issue 325): `menu.mealTitle` filled with its name and detail; with no detail, its name. */
+export function mealTitle(t: Translator, option: { name: string; detail?: string | null }): string {
+  return option.detail ? t("menu.mealTitle", { name: option.name, detail: option.detail }) : option.name;
 }
 
 /**

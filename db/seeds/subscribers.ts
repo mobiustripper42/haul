@@ -26,18 +26,18 @@ type Subscriber = {
 };
 
 const SUBSCRIBERS: readonly Subscriber[] = [
-  { email: "chidi.abara@example.com", firstName: "Chidi", lastName: "Abara", phone: "(216) 555-0142", language: "en", picks: ["Portioned for 4", "Standard"], joined: "2026-12-01" },
-  { email: "rosa.bennett@example.com", firstName: "Rosa", lastName: "Bennett", phone: "(216) 555-0187", language: "en", picks: ["Portioned for 2", "Vegan"], joined: "2026-12-01" },
-  { email: "marco.castillo@example.com", firstName: "Marco", lastName: "Castillo", phone: "(440) 555-0123", language: "en", picks: ["Portioned for 4", "Standard"], joined: "2026-12-02" },
-  { email: "linh.dang@example.com", firstName: "Linh", lastName: "Dang", phone: "(216) 555-0166", language: "en", picks: ["Portioned for 2", "Standard"], joined: "2026-12-02" },
-  { email: "grace.ellison@example.com", firstName: "Grace", lastName: "Ellison", phone: "(216) 555-0119", language: "en", picks: ["Portioned for 2", "Vegan"], joined: "2026-12-03" },
-  { email: "yusuf.farah@example.com", firstName: "Yusuf", lastName: "Farah", phone: "(216) 555-0158", language: "en", picks: ["Portioned for 4", "Standard"], joined: "2026-12-04" },
-  { email: "ana.gutierrez@example.com", firstName: "Ana", lastName: "Gutierrez", phone: "(440) 555-0171", language: "es", picks: ["Portioned for 4", "Vegan"], joined: "2026-12-05" },
-  { email: "rami.haddad@example.com", firstName: "Rami", lastName: "Haddad", phone: "(216) 555-0134", language: "en", picks: ["Portioned for 2", "Standard"], joined: "2026-12-07" },
-  { email: "ben.kowalski@example.com", firstName: "Ben", lastName: "Kowalski", phone: "(216) 555-0149", language: "en", picks: ["Portioned for 2", "Standard"], joined: "2026-12-08" },
-  { email: "thandi.mbeki@example.com", firstName: "Thandi", lastName: "Mbeki", phone: "(216) 555-0195", language: "en", picks: ["Portioned for 4", "Standard"], joined: "2026-12-09" },
-  { email: "tam.nguyen@example.com", firstName: "Tam", lastName: "Nguyen", phone: "(216) 555-0110", language: "en", picks: ["Portioned for 2", "Vegan"], joined: "2026-12-11" },
-  { email: "ada.okafor@example.com", firstName: "Ada", lastName: "Okafor", phone: "(440) 555-0182", language: "en", picks: ["Portioned for 4", "Standard"], joined: "2026-12-12" },
+  { email: "chidi.abara@example.com", firstName: "Chidi", lastName: "Abara", phone: "(216) 555-0142", language: "en", picks: ["Portioned for 4", "Omnivore"], joined: "2026-12-01" },
+  { email: "rosa.bennett@example.com", firstName: "Rosa", lastName: "Bennett", phone: "(216) 555-0187", language: "en", picks: ["Portioned for 2", "Herbivore"], joined: "2026-12-01" },
+  { email: "marco.castillo@example.com", firstName: "Marco", lastName: "Castillo", phone: "(440) 555-0123", language: "en", picks: ["Portioned for 4", "Omnivore"], joined: "2026-12-02" },
+  { email: "linh.dang@example.com", firstName: "Linh", lastName: "Dang", phone: "(216) 555-0166", language: "en", picks: ["Portioned for 2", "Omnivore"], joined: "2026-12-02" },
+  { email: "grace.ellison@example.com", firstName: "Grace", lastName: "Ellison", phone: "(216) 555-0119", language: "en", picks: ["Portioned for 2", "Herbivore"], joined: "2026-12-03" },
+  { email: "yusuf.farah@example.com", firstName: "Yusuf", lastName: "Farah", phone: "(216) 555-0158", language: "en", picks: ["Portioned for 4", "Omnivore"], joined: "2026-12-04" },
+  { email: "ana.gutierrez@example.com", firstName: "Ana", lastName: "Gutierrez", phone: "(440) 555-0171", language: "es", picks: ["Portioned for 4", "Herbivore"], joined: "2026-12-05" },
+  { email: "rami.haddad@example.com", firstName: "Rami", lastName: "Haddad", phone: "(216) 555-0134", language: "en", picks: ["Portioned for 2", "Omnivore"], joined: "2026-12-07" },
+  { email: "ben.kowalski@example.com", firstName: "Ben", lastName: "Kowalski", phone: "(216) 555-0149", language: "en", picks: ["Portioned for 2", "Omnivore"], joined: "2026-12-08" },
+  { email: "thandi.mbeki@example.com", firstName: "Thandi", lastName: "Mbeki", phone: "(216) 555-0195", language: "en", picks: ["Portioned for 4", "Omnivore"], joined: "2026-12-09" },
+  { email: "tam.nguyen@example.com", firstName: "Tam", lastName: "Nguyen", phone: "(216) 555-0110", language: "en", picks: ["Portioned for 2", "Herbivore"], joined: "2026-12-11" },
+  { email: "ada.okafor@example.com", firstName: "Ada", lastName: "Okafor", phone: "(440) 555-0182", language: "en", picks: ["Portioned for 4", "Omnivore"], joined: "2026-12-12" },
 ];
 
 /** A fixed subscription id for the nth subscriber, so a second run finds the row it made. */

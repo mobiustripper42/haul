@@ -228,7 +228,7 @@ export class InMemoryRepository implements Repository {
           ...type,
           id: randomUUID(),
           menuTexts: type.menuTexts ?? false,
-          options: type.options.map((option) => ({ ...option, id: randomUUID() })).sort(byPositionThenName),
+          options: type.options.map((option) => ({ ...option, detail: option.detail ?? null, id: randomUUID() })).sort(byPositionThenName),
         }))
         .sort(byPositionThenName),
     };
