@@ -26,6 +26,7 @@
     "db:seed:pickup-weeks": "tsx db/seed.ts pickup-weeks",
     "db:seed:subscribers": "tsx db/seed.ts subscribers",
     "db:seed:summer-2027": "tsx db/seed.ts summer-2027",
+    "db:seed:summer-2027-share-holder": "tsx db/seed.ts summer-2027-share-holder",
     "db:seed:supper-club": "tsx db/seed.ts supper-club",
     "db:seed:week-lists": "tsx db/seed.ts week-lists",
     "db:reset:dev": "tsx db/reset-dev.ts",

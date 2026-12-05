@@ -41,7 +41,7 @@ describe("AC12 — the check on the real repo", () => {
 
 const ISSUE_56_ENTRIES = ["app/supper-club/actions.ts#joinSupperClub"];
 
-describe("AC13 — the list is exactly these thirty-nine entries, and issue 56's one", () => {
+describe("AC13 — the list is exactly these forty entries, and issue 56's one", () => {
   /** The entries with each `records` sorted, so the order a kind is listed in does not matter. */
   const normalized = (entries: AuditEntryPoints): AuditEntryPoints =>
     Object.fromEntries(
@@ -104,6 +104,8 @@ describe("AC13 — the list is exactly these thirty-nine entries, and issue 56's
         "app/menu-emails/off/route.ts#GET": { none: expect.stringMatching(/\S/) },
         "app/menu-emails/actions.ts#turnMenuEmailsOn": { none: expect.stringMatching(/\S/) },
         "app/menu-emails/actions.ts#turnMenuEmailsOff": { none: expect.stringMatching(/\S/) },
+        // Issue 285: the CSA continue route sets a cookie, as the Supper Club's does, and records no event.
+        "app/csa/continue/route.ts#GET": { none: "sets a cookie only" },
       }),
     );
   });

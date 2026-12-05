@@ -22,6 +22,7 @@ export const AUDIT_ENTRY_POINTS: AuditEntryPoints = {
     records: ["already_subscribed", "square_customer_linked", "square_customer_duplicates", "card_declined", "card_not_saved", "charge_outcome_unknown", "sold_out"],
   },
   "app/supper-club/continue/route.ts#GET": { none: "sets a cookie only" },
+  "app/csa/continue/route.ts#GET": { none: "sets a cookie only" },
   "app/api/charge-run/route.ts#GET": { records: ["card_declined", "card_not_saved", "charge_outcome_unknown"] },
   "app/api/menu-run/route.ts#GET": { records: ["menu_reminder_sent", "note_reminder_sent"] },
   "app/menu-emails/off/route.ts#GET": { none: "writes members; audited by trigger" },
