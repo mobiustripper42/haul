@@ -408,6 +408,7 @@ const tokenIn = (text: string | undefined): string | undefined => LINK_IN_TEXT.e
 /** The link email Ada should get for `token`, rendered as the template renders it. */
 const linkEmailFor = (token: string) => ({
   to: "ada@example.com",
+  memberId: ada.id,
   ...renderEmail("signInLink", "en", { link: `${services.siteUrl}/sign-in/link?token=${token}`, minutes: 10 }, services.siteUrl),
 });
 

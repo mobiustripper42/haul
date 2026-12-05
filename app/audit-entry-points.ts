@@ -4,7 +4,8 @@ import type { AuditEntryPoints } from "@core/audit-entry-points-check.js";
  * Every server action and route handler, keyed `path#export`, with the audit events it records or the
  * reason it records none, one of `NoneReason` (DEC-071). `npm run verify` fails on an undeclared entry, a stale one, a kind
  * no entry claims, a claimed kind its sibling test never names, a cron path whose route does not record its firing and a
- * CSV route that records no export.
+ * CSV route that records no export. A kind recorded at a port, not by an entry, is in `PORT_KINDS` and needs no entry to
+ * claim it: `email_sent`, written by `recordingEmail` for every send (issue 341, DEC-072).
  */
 export const AUDIT_ENTRY_POINTS: AuditEntryPoints = {
   "app/sign-in/actions.ts#requestCode": { records: ["rate_limit_refusal"] },

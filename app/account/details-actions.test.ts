@@ -270,11 +270,11 @@ describe("AC7 (issue 156) — a save with a new email", () => {
   });
 
   it("AC7: a save that changes the language and the email sends the code in the new language", async () => {
-    await ada();
+    const member = await ada();
     await redirectOf(saveDetails(details({ email: NEW, language: "es" })));
     await runScheduled();
     const code = codeIn(email.last()?.text);
-    expect(email.sent).toEqual([{ to: NEW, ...renderEmail("emailChangeCode", "es", { code, minutes: 10 }, services.siteUrl) }]);
+    expect(email.sent).toEqual([{ to: NEW, memberId: member.id, ...renderEmail("emailChangeCode", "es", { code, minutes: 10 }, services.siteUrl) }]);
   });
 });
 
@@ -482,24 +482,24 @@ describe("AC9 (issue 141) — the menu email checkbox", () => {
 });
 
 describe("AC19 (issue 156) — the notice to the old address", () => {
-  /** The notice the old address gets, naming NEW, in `language`. */
-  const changedNotice = (language: "en" | "es" = "en") => ({ to: OLD, ...renderEmail("emailChanged", language, { email: NEW }, services.siteUrl) });
+  /** The notice the old address gets, naming NEW, in `language`; issue 341: for the member `memberId`. */
+  const changedNotice = (memberId: string, language: "en" | "es" = "en") => ({ to: OLD, memberId, ...renderEmail("emailChanged", language, { email: NEW }, services.siteUrl) });
 
   it("AC19: after the response, and not before, the old address gets one email saying the sign-in email changed", async () => {
-    await ada();
+    const member = await ada();
     const code = await pendingChange();
     await redirectOf(confirmEmailChange(form({ code })));
     expect(email.sent).toEqual([]);
     await runScheduled();
-    expect(sentTo(OLD)).toEqual([changedNotice()]);
+    expect(sentTo(OLD)).toEqual([changedNotice(member.id)]);
   });
 
   it("AC19: it is in the member's email language", async () => {
-    await ada();
+    const member = await ada();
     const code = await pendingChange(NEW, { language: "es" });
     await redirectOf(confirmEmailChange(form({ code })));
     await runScheduled();
-    expect(sentTo(OLD)).toEqual([changedNotice("es")]);
+    expect(sentTo(OLD)).toEqual([changedNotice(member.id, "es")]);
   });
 
   it("AC19: if it fails to send, the change still stands", async () => {

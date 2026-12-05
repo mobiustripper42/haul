@@ -1,4 +1,4 @@
-import { EmailSendError } from "./ports/email.js";
+import { EmailSendError, type EmailPort } from "./ports/email.js";
 import type { Actor, AuditEvent, Repository } from "./ports/repository.js";
 import type { ChargeRunReport } from "./charge-run.js";
 import type { MenuRunReport } from "./menu-run.js";
@@ -72,4 +72,32 @@ export async function recordFiring<R extends ChargeRunReport | MenuRunReport>(
   }
   await recordEventAs(repo, actor, { kind, path, detail: { report } });
   return report;
+}
+
+/** Issue 341: the actor an `email_sent` row is recorded under. */
+export const EMAIL_ACTOR: Actor = { system: "email" };
+
+/**
+ * Issue 341 (DEC-072): the email port that sends through `inner`, then records `email_sent` for the message's member
+ * under `EMAIL_ACTOR`: the template and the provider's id, never the code, subject, body or address. A send that
+ * rejects records nothing and rejects as before. The repository is reached only at send, inside the never-fails path:
+ * a failed write, or a `repo()` that throws, is logged as `audit event not recorded` and the send stands.
+ */
+export function recordingEmail(inner: EmailPort, repo: () => Repository): EmailPort {
+  return {
+    async send(message) {
+      const receipt = await inner.send(message);
+      const event: AuditEvent = {
+        kind: "email_sent",
+        memberId: message.memberId,
+        detail: { template: message.template, ...(receipt.id === undefined ? {} : { messageId: receipt.id }) },
+      };
+      try {
+        await recordEventAs(repo(), EMAIL_ACTOR, event);
+      } catch (error) {
+        logEventNotRecorded(event, error);
+      }
+      return receipt;
+    },
+  };
 }

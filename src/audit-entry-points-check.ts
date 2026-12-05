@@ -19,6 +19,9 @@ export type NoneReason = "audited by trigger" | "reads only" | "session only" | 
 /** Every server action and route handler, keyed `path#export`: the events it records, or why none. */
 export type AuditEntryPoints = Record<string, { records: AuditEventKind[] } | { none: NoneReason }>;
 
+/** Issue 341: kinds recorded at a port, not by an entry point; counted as claimed. */
+export const PORT_KINDS: readonly AuditEventKind[] = ["email_sent"];
+
 export type Finding = {
   kind: "undeclared" | "stale" | "unclaimed-kind" | "untested-kind" | "inline-use-server" | "cron-unrecorded" | "csv-unrecorded";
   name: string;
@@ -164,7 +167,7 @@ export function checkAuditEntryPoints(input: {
     }
   }
 
-  const claimed = new Set<AuditEventKind>();
+  const claimed = new Set<AuditEventKind>(PORT_KINDS);
   const testFacts = new Map<string, ReturnType<typeof testFileFacts> | undefined>();
   for (const [key, entry] of Object.entries(input.entries)) {
     const at = key.indexOf("#");

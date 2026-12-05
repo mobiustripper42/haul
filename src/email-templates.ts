@@ -21,6 +21,9 @@ export type EmailTemplates = {
   missingNote: { weeks: string; link: string };
 };
 
+/** Issue 341: every email Haul sends, by name: the rendered templates and the signup confirmation, built by hand. */
+export type EmailTemplateName = keyof EmailTemplates | "signupConfirmation";
+
 const KEYS = {
   signInCode: { subject: "email.signInCode.subject", body: "email.signInCode.body" },
   signInLink: { subject: "email.signInLink.subject", body: "email.signInLink.body" },
@@ -75,12 +78,13 @@ export function renderEmail<N extends keyof EmailTemplates>(
   language: Language,
   values: EmailTemplates[N],
   siteUrl: string,
-): { subject: string; text: string } {
+): { template: N; subject: string; text: string } {
   const t = createTranslator(language);
   const keys = KEYS[name];
   const fill: Record<string, string | number> = values;
   const body = t(keys.body, fill);
   return {
+    template: name,
     subject: t(keys.subject, fill),
     text: `${withSignOff(t, "closing" in keys ? `${body}\n\n${t(keys.closing, fill)}` : body)}\n\n${"unsubscribe" in keys ? `${t(keys.unsubscribe, fill)}\n\n` : ""}${legalFooter(t, siteUrl)}`,
   };
