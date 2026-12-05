@@ -10,8 +10,6 @@
 // The screen's translator is faked to write each line as its key and values, «key»{values}: no test here reads the
 // catalog's words (W1–W24 are checked at the hand-back), the bold lead is read by which catalog line it is (a choice
 // between two), and the dates and the year are read as values inside a line.
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +29,8 @@ import { emptyRequest } from "../next-headers-fake";
 import { findAll, textsOf } from "../screen-test-helpers";
 import { PaymentSection } from "../supper-club/payment-section";
 import { SoldOutCard } from "../supper-club/sold-out-card";
+import farmPhoto from "../../public/photos/csa-farm.avif";
+import sharesPhoto from "../../public/photos/csa-shares.avif";
 import Csa from "./page";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
@@ -375,28 +375,25 @@ describe("AC10 — what /csa gives the sold-out card", () => {
 describe("AC11 — the left column's two photos", () => {
   const photosOf = (element: ReactNode) => findAll(columnsOf(element).left, Photo).map((photo) => photo.props as unknown as ComponentProps<typeof Photo>);
 
-  it("AC11: the left column holds exactly two Photos: the farm, wide, then the shares, classic", async () => {
-    expect(photosOf(await render())).toEqual([
-      expect.objectContaining({ shape: "wide", src: "/photos/csa-farm.avif" }),
-      expect.objectContaining({ shape: "classic", src: "/photos/csa-shares.avif" }),
-    ]);
+  it("AC11: the left column holds exactly two Photos: the farm's file, then the shares' file, each as imported", async () => {
+    expect(photosOf(await render()).map((photo) => photo.file)).toEqual([farmPhoto, sharesPhoto]);
+  });
+
+  it("AC11: an imported photo carries its address, its width and its height", () => {
+    for (const file of [farmPhoto, sharesPhoto]) {
+      expect(file).toEqual({ src: expect.any(String), width: expect.any(Number), height: expect.any(Number) });
+    }
+    expect(farmPhoto.src).not.toBe(sharesPhoto.src);
   });
 
   it("AC11: the second Photo stands inside the sizes Panel", async () => {
     const panels = findAll(columnsOf(await render()).left, Panel);
-    expect(panels.flatMap((panel) => findAll(panel, Photo)).map((photo) => photo.props.src)).toEqual(["/photos/csa-shares.avif"]);
+    expect(panels.flatMap((panel) => findAll(panel, Photo)).map((photo) => photo.props.file)).toEqual([sharesPhoto]);
   });
 
   it("AC11: each Photo has an alt that is not empty", async () => {
     const photos = photosOf(await render());
     expect(photos).toHaveLength(2);
     expect(photos.filter((photo) => typeof photo.alt !== "string" || photo.alt.trim() === "")).toEqual([]);
-  });
-
-  it("AC11: each Photo's src names a file under public/", async () => {
-    const photos = photosOf(await render());
-    expect(photos).toHaveLength(2);
-    const missing = photos.filter((photo) => !existsSync(fileURLToPath(new URL(`../../public${photo.src}`, import.meta.url))));
-    expect(missing).toEqual([]);
   });
 });

@@ -25,7 +25,11 @@ written.
 
 `Photo` in `components/ui/photo.tsx` is the only place an `<img>` is written: lint refuses a raw one
 outside `components/ui/` and names `Photo` in its message, as it does for every other look. A photo
-has a shape, `wide` (16:9) or `classic` (3:2), fills its column's width and crops to the shape.
+is shown whole, at the file's own proportions, whatever they are: it fills its column's width, its
+height follows, and nothing crops it (Eric, 2026-12-05: "sometimes i'm going to upload square photos,
+and sometimes they might not be square"). The page imports the file, so the build reads its width
+and height and `Photo` puts both on the element: the browser holds the photo's space before the
+file arrives.
 
 The page's two photos are committed as the files Eric sent, stand-ins until a later issue swaps
 them. A browser that can't show a photo's format shows its alternative text in the photo's place.

@@ -1,4 +1,5 @@
-// Issue 285, AC13: a size picked on /csa survives the round trip through the full sign-in pages in a real browser,
+// Issue 285, AC11: each photo on /csa reaches the browser with its file's own width and height, which only a real build
+// and a real browser can show (Vitest hands a test a stand-in size, vitest.config.ts). AC13: a size picked on /csa survives the round trip through the full sign-in pages in a real browser,
 // cookies through redirects, on desktop and mobile. Each test starts from an emptied e2e database with the `members` and
 // `supper-club` seeds (fixtures.ts), and this file adds the `summer-2027` seed. It runs on the real clock, so it holds
 // through that seed's last pickup date (2027-10-31) and fails after it, when /csa itself is Not Found (AC2).
@@ -37,4 +38,21 @@ test("AC13: pick the second size, press the card's Sign in, enter the code, and 
 
   await expect(sizes(page).nth(1)).toBeChecked();
   await expect(page.getByRole("main").getByText(t("supperClub.signedInAsNamed", { name: ERIC_NAME, email: ERIC }), { exact: true })).toBeVisible();
+});
+
+test("AC11: each photo on /csa is sent with its file's own width and height, and is drawn whole at those proportions", async ({ page }) => {
+  await page.goto("/csa");
+  const photos = page.getByRole("main").getByRole("img");
+  await expect(photos).toHaveCount(2);
+  for (const photo of await photos.all()) {
+    // The file has arrived and decoded: a photo the browser cannot show has a natural width of 0.
+    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const sent = { width: Number(await photo.getAttribute("width")), height: Number(await photo.getAttribute("height")) };
+    const natural = await photo.evaluate((img: HTMLImageElement) => ({ width: img.naturalWidth, height: img.naturalHeight }));
+    expect(sent).toEqual(natural);
+    // Drawn whole: the box the photo stands in has the file's proportions, within a pixel of rounding either way.
+    const box = await photo.boundingBox();
+    expect(box).not.toBeNull();
+    expect(Math.abs((box?.width ?? 0) * natural.height - (box?.height ?? 0) * natural.width)).toBeLessThanOrEqual(natural.width + natural.height);
+  }
 });

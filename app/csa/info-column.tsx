@@ -12,6 +12,8 @@ import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Panel } from "../../components/ui/panel";
 import { Photo } from "../../components/ui/photo";
+import farmPhoto from "../../public/photos/csa-farm.avif";
+import sharesPhoto from "../../public/photos/csa-shares.avif";
 
 const IN_SHARE = ["csa.item.greens", "csa.item.roots", "csa.item.herbs", "csa.item.other"] as const satisfies readonly MessageKey[];
 const SIZES = ["csa.size.full", "csa.size.half"] as const satisfies readonly MessageKey[];
@@ -30,7 +32,7 @@ export function CsaInfo({ t, language, days }: { t: Translator; language: Langua
         <Eyebrow tone="muted">{t("csa.eyebrow")}</Eyebrow>
         <Heading>{t("csa.title")}</Heading>
       </div>
-      <Photo src="/photos/csa-farm.avif" alt={t("csa.photo.farmAlt")} shape="wide" />
+      <Photo file={farmPhoto} alt={t("csa.photo.farmAlt")} />
       <p>{t("csa.intro")}</p>
       <p className="text-ink-muted">{t("csa.resource")}</p>
       <Card width="fill">
@@ -39,7 +41,7 @@ export function CsaInfo({ t, language, days }: { t: Translator; language: Langua
         <Hint>{t("csa.inShareHint")}</Hint>
       </Card>
       <Panel title={t("csa.sizesTitle")}>
-        <Photo src="/photos/csa-shares.avif" alt={t("csa.photo.sharesAlt")} shape="classic" />
+        <Photo file={sharesPhoto} alt={t("csa.photo.sharesAlt")} />
         <BulletList items={SIZES.map((key) => t(key))} />
       </Panel>
       {days && (
