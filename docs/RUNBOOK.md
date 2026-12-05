@@ -154,7 +154,9 @@ psql "$OWNER_URL" -1 -v ON_ERROR_STOP=1 -c "delete from ledger where subscriptio
 
 Vercel → Settings → Domains → add `members.ohiocityfarm.com` to Production, then add the CNAME
 Vercel shows to Wix DNS, host `members`. `SITE_URL` already names it, so sign-in links work as soon
-as the domain is green. This is the step that made production public.
+as the domain is green. This is the step that made production public. Since issue 334, a Vercel
+production build stops when `SITE_URL` is unset, empty or not https (`next.config.ts`), so the
+previous deploy stays live; a variable lost after a good build makes every page answer 500.
 
 ### 8. Square production — done 2026-11-30, task 1.9 (issue 61)
 

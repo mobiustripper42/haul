@@ -109,6 +109,7 @@ const DEV_SITE_URL = "http://localhost:4000";
 export function getSiteUrl(): string {
   const url = process.env.SITE_URL || (isProduction() ? undefined : DEV_SITE_URL);
   const problem = siteUrlProblem(url, isProduction());
-  if (problem || !url) throw new Error(problem);
+  // `url` is undefined only where `problem` is set; the second test narrows its type.
+  if (problem !== undefined || url === undefined) throw new Error(problem ?? "SITE_URL must be set");
   return url;
 }
