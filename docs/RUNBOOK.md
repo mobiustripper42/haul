@@ -20,9 +20,8 @@ added 2026-11-30, the day they were done.
   a member's reply goes there and not to the From address. Unset, a reply goes to the From address.
 - **Payments:** Square **production**, the farm's own Square account, since 2026-11-30 (task 1.9).
   Real money moves.
-- **No Cloudflare proxy, for now.** `members.` points straight at Vercel. DEC-002 and
-  `.claude/CLAUDE-context.md` still describe Vercel behind Cloudflare's proxy; skipping it was Eric's
-  call on 2026-11-14 (session 6), and the proxy is revisited with the final hosts.
+- **No proxy.** `members.` points straight at Vercel (DEC-002); skipping Cloudflare's proxy was
+  Eric's call on 2026-11-14 (session 6).
 - **Final hosts:** decided after Phase 2. Azure, Cloudflare Workers and Amazon SES are all open
   (Eric, 2026-11-14, session 6; not elsewhere in the repo).
 
