@@ -26,5 +26,5 @@ The proxy came from muster: its production had intermittent `ERR_SSL_PROTOCOL_ER
 proxy in front fixed them (muster's `ops/residential-probe/README.md`). That is the failure to watch
 for here, and the revisit line names it.
 
-The sign-in rate limit still believes `cf-connecting-ip` only from Cloudflare's ranges, so it is
-right with or without the proxy.
+The sign-in rate limit keeps its Cloudflare branch, so a proxy can come back without a code change;
+how it reads the client address is in `src/sign-in/client-ip.ts`.
