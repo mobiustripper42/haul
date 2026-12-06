@@ -139,7 +139,6 @@ export const es = {
   "admin.print.skipped": "Omitidas esta semana: {names}.",
   "admin.print.weekCredit": "Crédito de semana: {names}.",
   "admin.menus.title": "Menús",
-  "admin.menus.hint": "Un menú tiene un texto para cada opción de menú. Asigna uno a cada semana en Semanas; los miembros lo reciben por correo y en la página del menú.",
   "admin.menus.new": "Nuevo menú",
   "admin.menus.saved": "Se guardó {name}.",
   "admin.menus.search": "Buscar",

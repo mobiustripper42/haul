@@ -221,7 +221,6 @@ export const en = {
   "admin.print.skipped": "Skipped this week: {names}.",
   "admin.print.weekCredit": "Week credit: {names}.",
   "admin.menus.title": "Menus",
-  "admin.menus.hint": "A menu has one dish of each kind. Assign one to each week under Weeks; members get it by email and on the menu page.",
   "admin.menus.new": "New menu",
   "admin.menus.saved": "Saved {name}.",
   "admin.menus.search": "Search",
