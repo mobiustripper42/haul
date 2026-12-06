@@ -1,0 +1,30 @@
+---
+schema: 1
+id: DEC-002
+title: "No proxy in front of Vercel"
+topic: "Stack & hosting"
+status: "draft"
+date: "2026-12-06"
+ruling: "members.ohiocityfarm.com points straight at Vercel, with no Cloudflare proxy in front of it."
+claims:
+  - kind: "spec"
+    target: "§4"
+  - kind: "unverifiable"
+    target: "muster ops/residential-probe/README.md"
+    note: "the incident record, in the sibling repo"
+revisit_if: "Members report TLS or connection-closed errors that only happen from home or wifi networks"
+---
+
+## DEC-002: No proxy in front of Vercel
+
+Rewritten 2026-12-06 (Eric). It first ruled that Cloudflare's proxy sits in front of the app host.
+Eric skipped the proxy on 2026-11-14 and `members.` has pointed straight at Vercel since
+2026-11-30; issue 335, to add the proxy, closed 2026-12-05 as not planned.
+
+The proxy came from muster: its production had intermittent `ERR_SSL_PROTOCOL_ERROR` and
+`ERR_CONNECTION_CLOSED` failures seen only from real home and wifi networks, and putting Cloudflare's
+proxy in front fixed them (muster's `ops/residential-probe/README.md`). That is the failure to watch
+for here, and the revisit line names it.
+
+The sign-in rate limit still believes `cf-connecting-ip` only from Cloudflare's ranges, so it is
+right with or without the proxy.

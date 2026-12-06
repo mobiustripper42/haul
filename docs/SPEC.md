@@ -67,7 +67,7 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
 - **Domain core** — framework-free TypeScript in `src/`, consumed by Next (the muster pattern).
 - **Database** — Postgres. Local Postgres in dev; Crunchy Bridge in production, TLS applied inside
   every connection constructor.
-- **Hosting** — Vercel, behind Cloudflare's proxy (Origin CA cert, SSL Full (Strict)).
+- **Hosting** — Vercel, with no proxy in front (DEC-002).
 - **Scheduler** — Vercel Cron, driving idempotent runs.
 - **Payments** — Square only: Web Payments SDK, Customers, Cards, Payments APIs. No Square
   Subscriptions API.
