@@ -6,9 +6,9 @@ import { FakeEmail } from "./fake-email.js";
 
 runEmailContract("fake", (now) => new FakeEmail({ now }));
 
-const first: EmailMessage = { to: "ada@example.com", subject: "One", text: "First message" };
-const second: EmailMessage = { to: "grace@example.com", subject: "Two", text: "Second message" };
-const third: EmailMessage = { to: "lin@example.com", subject: "Three", text: "Third message" };
+const first: EmailMessage = { to: "ada@example.com", subject: "One", text: "First message", memberId: "member-ada", template: "signInCode" };
+const second: EmailMessage = { to: "grace@example.com", subject: "Two", text: "Second message", memberId: "member-grace", template: "receipt" };
+const third: EmailMessage = { to: "lin@example.com", subject: "Three", text: "Third message", memberId: "member-lin", template: "menuEmail" };
 
 describe("AC2 (issue 9) — FakeEmail", () => {
   it("AC2: sent lists every message in send order", async () => {

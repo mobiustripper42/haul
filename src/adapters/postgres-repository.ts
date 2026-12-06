@@ -1971,6 +1971,15 @@ export class PostgresRepository implements Repository {
       );
       return;
     }
+    if ("path" in event) {
+      // Issue 340: a firing belongs to no member; its row is keyed on the cron path.
+      await this.db.query("select public.audit_event($1, 'cron', jsonb_build_object('path', $2::text), $3::jsonb)", [
+        event.kind,
+        event.path,
+        JSON.stringify(event.detail),
+      ]);
+      return;
+    }
     await this.db.query("select public.audit_event($1, 'members', jsonb_build_object('id', $2::text), $3::jsonb)", [
       event.kind,
       event.memberId,

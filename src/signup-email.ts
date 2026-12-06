@@ -50,5 +50,5 @@ export function deliverSignupConfirmation(
   ];
   const footer = [t("brand.address"), t("email.signupConfirmation.footerReason")].join("\n");
   const text = `${withSignOff(t, blocks.join("\n\n"))}\n${footer}\n\n${legalFooter(t, siteUrl)}`;
-  return email.send({ to: member.email, subject, text });
+  return email.send({ to: member.email, memberId: member.id, template: "signupConfirmation", subject, text });
 }

@@ -1,14 +1,29 @@
 // Issue 71, AC12 and AC13: every server action and route handler in this repo is declared in
 // AUDIT_ENTRY_POINTS with the events it records, or a reason it records none. The checker's own
 // rules are proved on fixtures in src/audit-entry-points-check.test.ts; this runs it on the repo.
-import { existsSync } from "node:fs";
+//
+// Issue 340: the run reads vercel.json's cron paths too, each with the kind its run's firing records, and every none
+// entry's reason is a NoneReason.
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { checkAuditEntryPoints, sourcesUnder, type AuditEntryPoints, type Finding } from "@core/audit-entry-points-check.js";
-import { AUDIT_EVENT_KINDS } from "@core/ports/repository.js";
+import { AUDIT_EVENT_KINDS, type AuditEventKind } from "@core/ports/repository.js";
 import { AUDIT_ENTRY_POINTS } from "./audit-entry-points";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+/** Issue 340: each scheduled run's cron path, and the kind its route records for every firing. */
+const CRON_FIRING_KINDS: Record<string, AuditEventKind> = {
+  "/api/charge-run": "charge_run",
+  "/api/menu-run": "menu_run",
+};
+
+/** The cron paths vercel.json schedules, as written there. */
+const cronPaths = (): string[] =>
+  (JSON.parse(readFileSync(fileURLToPath(new URL("../vercel.json", import.meta.url)), "utf8")) as { crons: { path: string }[] }).crons.map(
+    (cron) => cron.path,
+  );
 
 /** What a reader of a failing gate needs to do about each finding. */
 const explain = ({ kind, name }: Finding): string => {
@@ -23,10 +38,20 @@ const explain = ({ kind, name }: Finding): string => {
       return `${name}: the entry claims this kind, but its sibling *.test.ts does not call .events() and name the kind as a string`;
     case "inline-use-server":
       return `${name} has a "use server" directive inside a function: move the action into a "use server" file`;
+    case "cron-unrecorded":
+      return `${name} is a cron path in vercel.json, but its route's GET entry in AUDIT_ENTRY_POINTS does not record its run's firing kind`;
+    case "csv-unrecorded":
+      return `${name} is a .csv route, but its entry in AUDIT_ENTRY_POINTS does not record export`;
   }
 };
 
 describe("AC12 — the check on the real repo", () => {
+  it("AC4 (issue 340): every cron path in vercel.json has its run's firing kind in CRON_FIRING_KINDS", () => {
+    const paths = cronPaths();
+    expect(paths).not.toEqual([]);
+    expect(paths.filter((path) => !(path in CRON_FIRING_KINDS))).toEqual([]);
+  });
+
   it("AC12: every .ts and .tsx file under app/ and src/, run through checkAuditEntryPoints with AUDIT_ENTRY_POINTS and AUDIT_EVENT_KINDS, gives no findings", () => {
     const sources = { ...sourcesUnder(ROOT, "app"), ...sourcesUnder(ROOT, "src") };
     // The scan reached the entry files and their tests, so an empty result is not an empty scan.
@@ -34,7 +59,11 @@ describe("AC12 — the check on the real repo", () => {
       expect.arrayContaining(["app/sign-in/actions.ts", "app/sign-in/actions.test.ts", "app/dev/outbox/route.ts"]),
     );
 
-    const findings = checkAuditEntryPoints({ entries: AUDIT_ENTRY_POINTS, kinds: AUDIT_EVENT_KINDS, sources });
+    const crons = cronPaths().flatMap((path) => {
+      const kind = CRON_FIRING_KINDS[path];
+      return kind === undefined ? [] : [{ path, kind }];
+    });
+    const findings = checkAuditEntryPoints({ entries: AUDIT_ENTRY_POINTS, kinds: AUDIT_EVENT_KINDS, sources, crons });
     expect(findings.map(explain)).toEqual([]);
   });
 });
@@ -48,15 +77,15 @@ describe("AC13 — the list is exactly these forty entries, and issue 56's one",
       Object.entries(entries).map(([key, entry]) => [key, "records" in entry ? { records: [...entry.records].sort() } : entry]),
     );
 
-  it("AC13: AUDIT_ENTRY_POINTS holds exactly the three sign-in actions, the three Create Account actions and the five pane actions (issue 77) with their kinds, and signOut, the dev outbox's GET, the Supper Club continue route's GET and the members spreadsheet's GET (issue 59) with their reasons", () => {
+  it("AC13: AUDIT_ENTRY_POINTS holds exactly the three sign-in actions, the three Create Account actions and the five pane actions (issue 77) with their kinds, the members spreadsheet's GET (issue 59) with its export, and signOut, the dev outbox's GET and the Supper Club continue route's GET with their reasons", () => {
     const entries = Object.fromEntries(Object.entries(AUDIT_ENTRY_POINTS).filter(([key]) => !ISSUE_56_ENTRIES.includes(key)));
     expect(normalized(entries)).toEqual(
       normalized({
         "app/sign-in/actions.ts#requestCode": { records: ["rate_limit_refusal"] },
         "app/sign-in/actions.ts#verifyCode": { records: ["sign_in_by_code", "lock"] },
         "app/sign-in/actions.ts#signInWithLink": { records: ["sign_in_by_link"] },
-        "app/sign-in/actions.ts#signOut": { none: "ends the session; writes no data" },
-        "app/dev/outbox/route.ts#GET": { none: "dev only; reads" },
+        "app/sign-in/actions.ts#signOut": { none: "session only" },
+        "app/dev/outbox/route.ts#GET": { none: "dev only" },
         "app/create-account/actions.ts#requestAccountCode": { records: ["rate_limit_refusal"] },
         "app/create-account/actions.ts#verifyAccountCode": { records: ["sign_in_by_code", "lock"] },
         "app/create-account/actions.ts#resendAccountCode": { records: ["rate_limit_refusal"] },
@@ -65,47 +94,50 @@ describe("AC13 — the list is exactly these forty entries, and issue 56's one",
         "app/supper-club/actions.ts#requestPaneAccountCode": { records: ["rate_limit_refusal"] },
         "app/supper-club/actions.ts#verifyPaneAccountCode": { records: ["sign_in_by_code", "lock"] },
         "app/supper-club/actions.ts#resendPaneAccountCode": { records: ["rate_limit_refusal"] },
-        "app/supper-club/continue/route.ts#GET": { none: "sets a cookie only" },
-        "app/admin/members.csv/route.ts#GET": { none: "reads" },
+        "app/supper-club/continue/route.ts#GET": { none: "session only" },
+        // Issue 340: every CSV download records the admin's export.
+        "app/admin/members.csv/route.ts#GET": { records: ["export"] },
         // Issue 149: the weeks screen's actions write rows the audit trigger records, and record no event.
-        "app/admin/weeks/actions.ts#closeWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
-        "app/admin/weeks/actions.ts#reopenWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
-        "app/admin/weeks/actions.ts#saveWeekNote": { none: "writes pickup_weeks and week_credits; audited by trigger" },
-        "app/admin/weeks/actions.ts#moveWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
+        "app/admin/weeks/actions.ts#closeWeek": { none: "audited by trigger" },
+        "app/admin/weeks/actions.ts#reopenWeek": { none: "audited by trigger" },
+        "app/admin/weeks/actions.ts#saveWeekNote": { none: "audited by trigger" },
+        "app/admin/weeks/actions.ts#moveWeek": { none: "audited by trigger" },
         // Issue 137: a member's Skip and Unskip write a ledger row the audit trigger records, and record no event.
-        "app/account/weeks/actions.ts#skipWeek": { none: "writes ledger; audited by trigger" },
-        "app/account/weeks/actions.ts#unskipWeek": { none: "writes ledger; audited by trigger" },
+        "app/account/weeks/actions.ts#skipWeek": { none: "audited by trigger" },
+        "app/account/weeks/actions.ts#unskipWeek": { none: "audited by trigger" },
         // Issue 138: a member's switch writes subscription_options and the weekly price, which the trigger records.
-        "app/account/weeks/actions.ts#switchMeal": { none: "writes subscription_options and subscriptions; audited by trigger" },
+        "app/account/weeks/actions.ts#switchMeal": { none: "audited by trigger" },
         // Issue 139: the member's cancel and the admin's write the subscription's status, which the trigger records.
-        "app/account/cancel/actions.ts#cancelSubscription": { none: "writes subscriptions; audited by trigger" },
-        "app/admin/members/[subscription]/actions.ts#cancelForMember": { none: "writes subscriptions; audited by trigger" },
+        "app/account/cancel/actions.ts#cancelSubscription": { none: "audited by trigger" },
+        "app/admin/members/[subscription]/actions.ts#cancelForMember": { none: "audited by trigger" },
         // Issue 315: an admin's employee mark writes the member, which the trigger records.
-        "app/admin/members/actions.ts#setEmployeeMark": { none: "writes members; audited by trigger" },
+        "app/admin/members/actions.ts#setEmployeeMark": { none: "audited by trigger" },
         // Issue 145: a member's card save records a refused card or a declined retry, and a charge with no answer.
         "app/account/card/actions.ts#saveCard": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved"] },
         // Issue 156: Your details. A save and a resend count in sign-in's request limit; a confirm records the change;
-        // Keep the old email records nothing (its reason is the entry's own). Issue 219 moved them to app/account/details-actions.ts.
+        // Keep the old email records nothing: it writes a table exempt from the trigger. Issue 219 moved them to
+        // app/account/details-actions.ts.
         "app/account/details-actions.ts#saveDetails": { records: ["rate_limit_refusal"] },
         "app/account/details-actions.ts#confirmEmailChange": { records: ["email_changed"] },
         "app/account/details-actions.ts#resendEmailChange": { records: ["rate_limit_refusal"] },
-        "app/account/details-actions.ts#keepOldEmail": AUDIT_ENTRY_POINTS["app/account/details-actions.ts#keepOldEmail"] ?? { none: "an entry for keepOldEmail" },
+        "app/account/details-actions.ts#keepOldEmail": { none: "exempt table" },
         // Issue 140: the menu library's actions and a week's menu write rows the audit trigger records, and record no event.
-        "app/admin/menus/actions.ts#createMenu": { none: "writes menus, menu_dishes and menu_swaps; audited by trigger" },
-        "app/admin/menus/actions.ts#saveMenu": { none: "writes menus, menu_dishes and menu_swaps; audited by trigger" },
-        "app/admin/weeks/actions.ts#assignMenu": { none: "writes week_menus; audited by trigger" },
+        "app/admin/menus/actions.ts#createMenu": { none: "audited by trigger" },
+        "app/admin/menus/actions.ts#saveMenu": { none: "audited by trigger" },
+        "app/admin/weeks/actions.ts#assignMenu": { none: "audited by trigger" },
         // Issue 135: the cron route fires the charge run, which records a decline and an outcome it cannot know.
-        "app/api/charge-run/route.ts#GET": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved"] },
-        // Issue 142: the weekly lists' two downloads read the week's meals and skips, and record no event.
-        "app/admin/lists/pick-list.csv/route.ts#GET": { none: "reads" },
-        "app/admin/lists/skips.csv/route.ts#GET": { none: "reads" },
+        // Issue 340: and the route records each firing.
+        "app/api/charge-run/route.ts#GET": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved", "charge_run"] },
+        // Issue 142: the weekly lists' two downloads. Issue 340: each records the admin's export.
+        "app/admin/lists/pick-list.csv/route.ts#GET": { records: ["export"] },
+        "app/admin/lists/skips.csv/route.ts#GET": { records: ["export"] },
         // Issue 141: the menu run's cron route records the missing-menu reminder; the off link and the menu emails page's
-        // two buttons write the member's preference, which the trigger records (their reasons are the entries' own).
-        // Issue 231: and the missing-note reminder.
-        "app/api/menu-run/route.ts#GET": { records: ["menu_reminder_sent", "note_reminder_sent"] },
-        "app/menu-emails/off/route.ts#GET": { none: expect.stringMatching(/\S/) },
-        "app/menu-emails/actions.ts#turnMenuEmailsOn": { none: expect.stringMatching(/\S/) },
-        "app/menu-emails/actions.ts#turnMenuEmailsOff": { none: expect.stringMatching(/\S/) },
+        // two buttons write the member's preference, which the trigger records.
+        // Issue 231: and the missing-note reminder. Issue 340: and the route records each firing.
+        "app/api/menu-run/route.ts#GET": { records: ["menu_reminder_sent", "note_reminder_sent", "menu_run"] },
+        "app/menu-emails/off/route.ts#GET": { none: "audited by trigger" },
+        "app/menu-emails/actions.ts#turnMenuEmailsOn": { none: "audited by trigger" },
+        "app/menu-emails/actions.ts#turnMenuEmailsOff": { none: "audited by trigger" },
       }),
     );
   });
@@ -153,8 +185,8 @@ describe("issue 55 — the Create Account actions and the Supper Club route are 
     expect(records("app/create-account/actions.ts#resendAccountCode")).toEqual(["rate_limit_refusal"]);
   });
 
-  it('AC2: the continue route\'s GET is declared as { none: "sets a cookie only" }', () => {
-    expect(AUDIT_ENTRY_POINTS["app/supper-club/continue/route.ts#GET"]).toEqual({ none: "sets a cookie only" });
+  it('AC2: the continue route\'s GET is declared as { none: "session only" }', () => {
+    expect(AUDIT_ENTRY_POINTS["app/supper-club/continue/route.ts#GET"]).toEqual({ none: "session only" });
   });
 });
 

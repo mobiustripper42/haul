@@ -4,11 +4,15 @@
 // check's edge cases app/api/cron-auth.test.ts's: here one accepted and one refused case go through the route, and the
 // run fires once over a week whose email is due and a week with no menu, so the event the route is declared to record
 // (app/audit-entry-points.ts) is the one it records. The clock is pinned with fake Date.
+//
+// Issue 340: every authorized firing also records one menu_run event, its report or its error. Tests about the run's
+// own events read them without it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeEmail } from "@core/adapters/fake-email.js";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
-import { menuEmailWeekday, runMenuRun, type MenuRunReport } from "@core/menu-run.js";
+import { MENU_RUN_ACTOR, menuEmailWeekday, runMenuRun, type MenuRunReport } from "@core/menu-run.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { errorFields } from "@core/record-event.js";
 import { MENUS, SIZES } from "../../admin/subscribers-fixture";
 import { authorizedCron } from "../cron-auth";
 import { GET } from "./route";
@@ -120,7 +124,7 @@ describe("AC1 — the secret fires the run", () => {
     const expected: MenuRunReport = { menuEmail: { weekOf: WEEK, sent: 1 }, reminder: { weeks: [NEXT], sent: 1 }, noteReminder: { weeks: [], sent: 0 } };
     expect(await response.json()).toEqual(expected);
     expect(services.email.sent.map((message) => message.to).sort()).toEqual([memberEmail, "lenny@example.com"]);
-    expect(services.repo.events()).toEqual([expect.objectContaining({ kind: "menu_reminder_sent", memberId: adminId })]);
+    expect(services.repo.events().filter((event) => event.kind !== "menu_run")).toEqual([expect.objectContaining({ kind: "menu_reminder_sent", memberId: adminId })]);
   });
 
   // Issue 231, AC8: the route records the missing-note reminder's event too (app/audit-entry-points.ts); which weeks
@@ -211,5 +215,66 @@ describe("AC2 — MENU_EMAIL_WEEKDAY", () => {
     vi.stubEnv("MENU_EMAIL_WEEKDAY", "8");
     expect((await fire(`Bearer ${SECRET}`)).status).toBe(500);
     expect(runMenuRun).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Issue 340, AC2 and AC8: every authorized firing leaves one menu_run event under the run's actor, keyed on the cron
+// path: the report the route answered with, or the error that stopped it, the bad weekday's included. Its Postgres row
+// is db/audit-events.test.ts's.
+describe("issue 340 — every firing is recorded", () => {
+  const firings = () => services.repo.events().filter((event) => event.kind === "menu_run");
+
+  it("AC2 (issue 340): a firing that sends records exactly one menu_run event, on the cron path, under the menu run's actor, with the report it answered", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    vi.stubEnv("MENU_EMAIL_WEEKDAY", "4");
+    await aWeekToSend();
+
+    const report = (await (await fire(`Bearer ${SECRET}`)).json()) as MenuRunReport;
+
+    expect(report.menuEmail.sent).toBe(1);
+    expect(firings()).toEqual([{ kind: "menu_run", path: "/api/menu-run", detail: { report }, actor: MENU_RUN_ACTOR }]);
+  });
+
+  it("AC2 (issue 340): a firing that sends nothing records its report, and nothing else", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    vi.stubEnv("MENU_EMAIL_WEEKDAY", "4");
+
+    const report = (await (await fire(`Bearer ${SECRET}`)).json()) as MenuRunReport;
+
+    expect([report.menuEmail.sent, report.reminder.sent, report.noteReminder.sent]).toEqual([0, 0, 0]);
+    expect(services.email.sent).toEqual([]);
+    expect(services.repo.events()).toEqual([{ kind: "menu_run", path: "/api/menu-run", detail: { report }, actor: MENU_RUN_ACTOR }]);
+  });
+
+  it("AC8 (issue 340): a run that throws records exactly one menu_run event with the error's errorFields in place of a report, and the route throws the same error", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    vi.stubEnv("MENU_EMAIL_WEEKDAY", "4");
+    const failure = Object.assign(new Error("connect ECONNREFUSED postgres://haul:hunter2@db/haul"), { code: "ECONNREFUSED" });
+    vi.mocked(runMenuRun).mockRejectedValueOnce(failure);
+
+    await expect(fire(`Bearer ${SECRET}`)).rejects.toBe(failure);
+
+    expect(services.repo.events()).toEqual([
+      { kind: "menu_run", path: "/api/menu-run", detail: { error: errorFields(failure) }, actor: MENU_RUN_ACTOR },
+    ]);
+  });
+
+  it("AC8 (issue 340): a bad MENU_EMAIL_WEEKDAY records exactly one menu_run event with the weekday's error, and the route still returns a 500 with no body", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    vi.stubEnv("MENU_EMAIL_WEEKDAY", "7");
+    let thrown: unknown;
+    try {
+      menuEmailWeekday({ MENU_EMAIL_WEEKDAY: "7" });
+    } catch (error) {
+      thrown = error;
+    }
+
+    const pending = fire(`Bearer ${SECRET}`);
+
+    expect(await outcomeOf(pending)).toEqual({ returned: true, status: 500 });
+    expect(await (await pending).text()).toBe("");
+    expect(services.repo.events()).toEqual([
+      { kind: "menu_run", path: "/api/menu-run", detail: { error: errorFields(thrown) }, actor: MENU_RUN_ACTOR },
+    ]);
   });
 });

@@ -38,19 +38,34 @@ afterEach(() => {
 
 const RESEND = { RESEND_API_KEY: "re_test_key_123", EMAIL_FROM: "Ohio City Farm <members@ohiocityfarm.com>" };
 
+// Issue 341: every message names its member and its template; getEmail() returns the port that records the send.
+const ADA_ID = "6f1c2a52-8f7e-4c3b-9d0a-1b2c3d4e5f60";
+
 describe("AC32 (issue 9) — getEmail", () => {
-  it.each(["development", "production"])("AC32: with RESEND_API_KEY and EMAIL_FROM set, NODE_ENV %s, returns a ResendEmail", async (NODE_ENV) => {
-    const { services, ResendEmail } = await load({ NODE_ENV, ...RESEND, DATABASE_URL: "postgres://x@localhost/x" });
-    expect(services.getEmail()).toBeInstanceOf(ResendEmail);
+  it.each(["development", "production"])("AC32: with RESEND_API_KEY and EMAIL_FROM set, NODE_ENV %s, a send through getEmail() goes to Resend", async (NODE_ENV) => {
+    const { services } = await load({ NODE_ENV, ...RESEND, DATABASE_URL: "postgres://x@localhost/x" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetch = vi.fn<(url: string) => Promise<Response>>(async () => new Response('{"id":"re_123"}', { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await services.getEmail().send({ to: "ada@example.com", subject: "Your OCF Member Portal sign-in code", text: "042517", memberId: ADA_ID, template: "signInCode" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["https://api.resend.com/emails"]);
   });
 
   it.each([
     ["neither variable", {}],
     ["only RESEND_API_KEY", { RESEND_API_KEY: RESEND.RESEND_API_KEY }],
     ["only EMAIL_FROM", { EMAIL_FROM: RESEND.EMAIL_FROM }],
-  ])("AC32: outside production, with %s, returns a FakeEmail", async (_what, vars: Env) => {
-    const { services, FakeEmail } = await load({ NODE_ENV: "development", ...vars });
-    expect(services.getEmail()).toBeInstanceOf(FakeEmail);
+  ])("AC32: outside production, with %s, a send through getEmail() lands in the dev FakeEmail", async (_what, vars: Env) => {
+    const { services } = await load({ NODE_ENV: "development", ...vars });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const message = { to: "ada@example.com", subject: "Your OCF Member Portal sign-in code", text: "042517", memberId: ADA_ID, template: "signInCode" } as const;
+    await services.getEmail().send(message);
+    expect(services.devEmail().sent).toEqual([message]);
   });
 
   it("AC32: the dev FakeEmail writes each message to the console — `[email] to <to>: <subject>`, then the text", async () => {
@@ -62,6 +77,8 @@ describe("AC32 (issue 9) — getEmail", () => {
       to: "ada@example.com",
       subject: "Your OCF Member Portal sign-in code",
       text: "Your sign-in code is 042517.\n\nIt expires in 10 minutes.",
+      memberId: ADA_ID,
+      template: "signInCode",
     });
     const output = spies
       .flatMap((spy) => spy.mock.calls)
@@ -88,7 +105,7 @@ describe("AC32 (issue 9) — getEmail", () => {
 // Issue 300: getEmail hands EMAIL_REPLY_TO to the Resend adapter, read here from the one request it
 // makes over a stubbed global fetch. EMAIL_REPLY_TO is stubbed per test, not in VARS.
 describe("AC3, AC4 (issue 300) — getEmail and EMAIL_REPLY_TO", () => {
-  const sent = { to: "ada@example.com", subject: "Your OCF Member Portal sign-in code", text: "Your sign-in code is 042517." };
+  const sent = { to: "ada@example.com", subject: "Your OCF Member Portal sign-in code", text: "Your sign-in code is 042517.", memberId: ADA_ID, template: "signInCode" } as const;
 
   /** Sends one message through getEmail() over a stubbed global fetch and returns each request's parsed body. */
   async function sendThroughGetEmail(NODE_ENV: string, replyTo: string | undefined): Promise<unknown[]> {
@@ -127,9 +144,13 @@ describe("AC3, AC4 (issue 300) — getEmail and EMAIL_REPLY_TO", () => {
 describe("AC5 (issue 31) — one dev FakeEmail per process, on globalThis", () => {
   const silenceConsole = () => vi.spyOn(console, "log").mockImplementation(() => {});
 
-  it("AC5: outside production, with Resend unconfigured, getEmail() returns devEmail()", async () => {
+  it("AC5: outside production, with Resend unconfigured, getEmail() sends into devEmail()", async () => {
     const { services } = await load({ NODE_ENV: "development" });
-    expect(services.getEmail()).toBe(services.devEmail());
+    silenceConsole();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const message = { to: "eric@ocf.xx", subject: "through getEmail()", text: "111111", memberId: ADA_ID, template: "signInCode" } as const;
+    await services.getEmail().send(message);
+    expect(services.devEmail().sent).toEqual([message]);
   });
 
   it("AC5: devEmail() returns the same FakeEmail on every call, the one at globalThis.__haulDevEmail", async () => {
@@ -143,14 +164,14 @@ describe("AC5 (issue 31) — one dev FakeEmail per process, on globalThis", () =
   it("AC5: a second, separately loaded copy of app/services.ts sends into the same sent list", async () => {
     silenceConsole();
     const { services: first } = await load({ NODE_ENV: "development" });
-    const fromFirst = { to: "eric@ocf.xx", subject: "from the first copy", text: "111111" };
+    const fromFirst = { to: "eric@ocf.xx", subject: "from the first copy", text: "111111", memberId: ADA_ID, template: "signInCode" } as const;
     await first.getEmail().send(fromFirst);
 
     // As Next loads one copy for the action and another for the route: no reset of the global.
     vi.resetModules();
     const second = await import("./services");
     expect(second).not.toBe(first);
-    const fromSecond = { to: "eric@ocf.xx", subject: "from the second copy", text: "222222" };
+    const fromSecond = { to: "eric@ocf.xx", subject: "from the second copy", text: "222222", memberId: ADA_ID, template: "signInCode" } as const;
     await second.getEmail().send(fromSecond);
 
     expect(first.devEmail().sent).toEqual([fromFirst, fromSecond]);

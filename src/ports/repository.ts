@@ -1,3 +1,6 @@
+import type { ChargeRunReport } from "../charge-run.js";
+import type { MenuRunReport } from "../menu-run.js";
+import type { errorFields } from "../record-event.js";
 import type { AccountDetails } from "../create-account.js";
 import type { Language } from "../i18n.js";
 import type { Member, Role } from "../members.js";
@@ -28,6 +31,12 @@ export const AUDIT_EVENT_KINDS = [
   "note_reminder_sent",
   // Issue 254: a payment that succeeded whose card could not be saved from it (DEC-053).
   "card_not_saved",
+  // Issue 340 (DEC-071): a firing of a scheduled run, and an admin's CSV download.
+  "charge_run",
+  "menu_run",
+  "export",
+  // Issue 341 (DEC-072): an email Haul sent a member; recorded at the email port, so no entry point claims it.
+  "email_sent",
 ] as const;
 export type AuditEventKind = (typeof AUDIT_EVENT_KINDS)[number];
 
@@ -52,13 +61,24 @@ export type AuditEventDetail = {
   // Issue 141: the weeks a missing-menu email named, ascending, and the run's Cleveland date it went out on.
   weeks?: string[];
   date?: string;
+  // Issue 341: on `email_sent`, the template sent and the provider's message id, when it gave one.
+  template?: string;
+  messageId?: string;
+  // Issue 340: an `export` event's file name and the rows handed to the CSV builder, header and totals row not counted.
+  file?: string;
+  rows?: number;
 };
+
+/** Issue 340: what a run's firing row holds: the run's report, or, when it threw, the fields a log may say about the error. */
+export type RunFiringDetail = { report: ChargeRunReport | MenuRunReport } | { error: ReturnType<typeof errorFields> };
 
 /** Issue 141: a box a week makes: a `paid` or `declined` ledger row, its member and the picks in effect for the week. */
 export type WeekMade = { subscriptionId: string; member: Member; options: { typeName: string; optionName: string }[] };
 
 export type AuditEvent =
-  | { kind: Exclude<AuditEventKind, "rate_limit_refusal">; memberId: string; detail?: AuditEventDetail }
+  | { kind: Exclude<AuditEventKind, "rate_limit_refusal" | "charge_run" | "menu_run">; memberId: string; detail?: AuditEventDetail }
+  // Issue 340: a run's firing belongs to no member: it is keyed on the cron path (`table_name 'cron'`, `row_key {path}`).
+  | { kind: "charge_run" | "menu_run"; path: string; detail: RunFiringDetail }
   | ({ kind: "rate_limit_refusal" } & RateLimitRefusal);
 
 /**

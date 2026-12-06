@@ -155,3 +155,23 @@ describe("AC11 — Joined in the spreadsheet", () => {
     expect(row?.at(-1)).toBe("2026-12-01");
   });
 });
+
+// Issue 340, AC3: every download records the admin's own export event: the file, and the rows handed to the CSV builder,
+// the header not among them. Its Postgres row is db/audit-events.test.ts's.
+describe("AC3 (issue 340) — the download is recorded", () => {
+  it("AC3: an admin's download records exactly one export event, keyed and acted by the admin, with the filename it sent and its three active subscriptions as rows", async () => {
+    await signInAs("admin");
+    const [admin] = await services.repo.listAdmins();
+    if (!admin) throw new Error("no admin signed in");
+    const product = addSupperClub(services.repo);
+    await activeSubscriber(services.repo, product, { email: "ada@example.com", firstName: "Ada", lastName: "Okafor" }, ["2 people", "Vegan"]);
+    await activeSubscriber(services.repo, product, { email: "tam@example.com", firstName: "Tam", lastName: "Nguyen" }, ["2 people", "Vegan"]);
+    await activeSubscriber(services.repo, product, { email: "lan@example.com", firstName: "Lan", lastName: "Nguyen" }, ["2 people", "Vegan"]);
+    await pendingSignup(services.repo, product, { email: "wait@example.com", firstName: "Wait", lastName: "Abara" }, ["2 people", "Vegan"]);
+
+    const response = await get();
+
+    const file = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1];
+    expect(services.repo.events()).toEqual([{ kind: "export", memberId: admin.id, detail: { file, rows: 3 }, actor: { member: admin.id } }]);
+  });
+});
