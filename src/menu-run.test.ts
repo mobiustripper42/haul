@@ -17,7 +17,7 @@ import { menuEmailOffLink, menuEmailTokenMatches } from "./menu-email-link.js";
 import * as menuRunModule from "./menu-run.js";
 import { currentWeekMenu, menuEmailWeekday, runMenuRun, type MenuRunDeps, type MenuRunReport } from "./menu-run.js";
 import type { Member } from "./members.js";
-import { mealTitle, menuOptions, type Menu } from "./menus.js";
+import { mealTitle, menuOptions, type DishKind, type Menu } from "./menus.js";
 import { addDays, formatPickupDate, pickupWeek, pickupWhereLine, weekdayName, weekTitle, type PickupWeek } from "./pickup-week.js";
 import { EmailSendError, type EmailMessage } from "./ports/email.js";
 import { priceOfChoices, type ProductWithOptions } from "./products.js";
@@ -35,7 +35,7 @@ const SITE_URL = "https://members.example.test";
 const ACCOUNT_WEEKS_URL = "https://members.example.test/account/weeks";
 const ADMIN_WEEKS_URL = "https://members.example.test/admin/weeks";
 const SECRET = "s".repeat(32) + "-test-secret";
-/** The autumn menu's two options and their lines, in position order, as the email's menus value. */
+/** The autumn menu's two meals and their dishes, in position order, as the email's menus value (issue 321: Lentil soup is Vegan's swap). */
 const AUTUMN_MENUS = "Standard\nSquash soup\nRye bread\n\nVegan\nLentil soup\nRye bread";
 /** The cutoff date of the week after January 17: the date the menu email's charge line carries. */
 const CHARGED = "2027-01-18";
@@ -44,6 +44,7 @@ let repo: InMemoryRepository;
 let email: FakeEmail;
 let product: ProductWithOptions;
 let autumn: Menu;
+let kinds: DishKind[];
 let members = 0;
 
 beforeEach(async () => {
@@ -75,7 +76,8 @@ beforeEach(async () => {
       },
     ],
   });
-  autumn = await repo.createMenu({ name: "Autumn harvest", texts: { [optionId(1, 0)]: "Squash soup\nRye bread", [optionId(1, 1)]: "Lentil soup\n\n  Rye bread  " } });
+  kinds = await repo.listDishKinds();
+  autumn = await repo.createMenu({ name: "Autumn harvest", dishes: AUTUMN_DISHES() });
 });
 
 afterEach(() => {
@@ -85,6 +87,16 @@ afterEach(() => {
 function optionId(type: number, option: number): string {
   return product.optionTypes[type]?.options[option]?.id ?? "no such option";
 }
+
+/** Issue 321: a dish for the kind at `at` in kind order, with a swap for each later meal given, by the meal's place among the options. */
+function dishAt(at: number, name: string, swaps: Record<number, string> = {}): { kindId: string; name: string; swaps: Record<string, string> } {
+  return { kindId: kinds[at]?.id ?? `no kind ${at}`, name, swaps: Object.fromEntries(Object.entries(swaps).map(([meal, swap]) => [optionId(1, Number(meal)), swap])) };
+}
+
+/** Squash soup, swapped for Lentil soup for Vegan; Rye bread for both. */
+const AUTUMN_DISHES = () => [dishAt(0, "Squash soup", { 1: "Lentil soup" }), dishAt(1, "Rye bread")];
+/** Beef stew, swapped for Mushroom stew for Vegan. */
+const WINTER_DISHES = () => [dishAt(0, "Beef stew", { 1: "Mushroom stew" })];
 
 /** The picks at these positions: 2 people or 3–4, Standard or Vegan. */
 const picks = (size = 0, menu = 0): Record<string, string> => ({
@@ -287,7 +299,7 @@ describe("AC3, AC7 — currentWeekMenu", () => {
   });
 
   it("AC3, AC7: a closed week is never the current one: with January 17 closed it is January 24, with January 24's menu", async () => {
-    const winter = await repo.createMenu({ name: "Winter roots", texts: { [optionId(1, 0)]: "Beef stew", [optionId(1, 1)]: "Mushroom stew" } });
+    const winter = await repo.createMenu({ name: "Winter roots", dishes: WINTER_DISHES() });
     await assign(WEEK);
     await assign(NEXT, winter);
     await repo.closePickupWeek(product.id, WEEK, null, new Date("2027-01-12T15:00:00.000Z"));
@@ -423,7 +435,7 @@ describe("AC4 — when the menu email goes out, and only once", () => {
     await assign(WEEK);
     const ada = await withRow("paid");
     await run();
-    const winter = await repo.createMenu({ name: "Winter roots", texts: { [optionId(1, 0)]: "Beef stew", [optionId(1, 1)]: "Mushroom stew" } });
+    const winter = await repo.createMenu({ name: "Winter roots", dishes: WINTER_DISHES() });
     await assign(WEEK, winter);
     await run(at("2027-01-15T15:00:00.000Z"));
     expect(sentTo(ada.member)).toHaveLength(1);
@@ -494,7 +506,7 @@ describe("AC5 — the menu email", () => {
     expect(sentTo(ana.member)).toEqual([menuEmailFor(ana.member, WEEK_DAYS, ["2 people · Standard"])]);
   });
 
-  it("AC5: the menu texts go out as written, in every language: the Spanish email carries the same dishes", async () => {
+  it("AC5: the menu's dishes go out as written, in every language: the Spanish email carries the same dishes", async () => {
     await assign(WEEK);
     const ana = await withRow("paid", { language: "es" });
     await run();
@@ -537,10 +549,11 @@ describe("AC5 (issue 325) — the menu email heads each menu option with its tit
         },
       ],
     });
-    autumn = await repo.createMenu({ name: "Autumn harvest", texts: { [optionId(1, 0)]: "Squash soup\nRye bread", [optionId(1, 1)]: "Lentil soup\nRye bread" } });
+    kinds = await repo.listDishKinds();
+    autumn = await repo.createMenu({ name: "Autumn harvest", dishes: AUTUMN_DISHES() });
   });
 
-  it("AC5: the member's email (menuEmail) heads each menu option's lines with what mealTitle returns for it, in position order", async () => {
+  it("AC5: the member's email (menuEmail) heads each menu option's dishes with what mealTitle returns for it, in position order", async () => {
     await assign(WEEK);
     const ada = await withRow("paid");
     await run();
@@ -551,6 +564,74 @@ describe("AC5 (issue 325) — the menu email heads each menu option with its tit
       [second ? mealTitle(t, second) : "no second option", "Lentil soup", "Rye bread"].join("\n"),
     ].join("\n\n");
     expect(email.sent).toEqual([menuEmailFor(ada.member, ordinary(WEEK), ["2 people · Standard"], null, CHARGED, menus)]);
+  });
+});
+
+// Issue 321, AC6: the email's {menus} holds one block per meal, in position order: the meal's mealTitle on a line, then
+// one line per kind with a dish, what mealDish gives that meal (src/menus.test.ts owns the rule); a blank line between
+// blocks. Kind order is the repository's (src/adapters/menu-contract.ts): here one case of it, the dishes given out of order.
+describe("AC6 (issue 321) — the menu email's dishes", () => {
+  /** The {menus} value for `blocks`, each a meal's title and its dishes. */
+  const menusOf = (blocks: string[][]) => blocks.map((block) => block.join("\n")).join("\n\n");
+  const titles = () => {
+    const t = createTranslator("en");
+    return menuOptions(product).map((option) => mealTitle(t, option));
+  };
+
+  it("AC6 (issue 321): one block per meal, its title then a line per kind with a dish, in kind order; Vegan's line is its swap where it has one and the dish where not; a kind with no dish has no line", async () => {
+    const harvest = await repo.createMenu({ name: "Harvest", dishes: [dishAt(4, "Potato soup", { 1: "Leek soup" }), dishAt(3, "Beet salad"), dishAt(0, "Squash soup", { 1: "Lentil soup" })] });
+    await assign(WEEK, harvest);
+    const ada = await withRow("paid");
+    await run();
+    const [standard = "no first meal", vegan = "no second meal"] = titles();
+    const menus = menusOf([
+      [standard, "Squash soup", "Beet salad", "Potato soup"],
+      [vegan, "Lentil soup", "Beet salad", "Leek soup"],
+    ]);
+    expect(email.sent).toEqual([menuEmailFor(ada.member, ordinary(WEEK), ["2 people · Standard"], null, CHARGED, menus)]);
+  });
+
+  describe("AC9 (issue 321) — a kind and a meal added by SQL alone", () => {
+    beforeEach(() => {
+      repo = new InMemoryRepository();
+      email = new FakeEmail();
+      product = repo.addProduct({
+        name: "Supper Club",
+        cap: 50,
+        firstPickupDate: FIRST,
+        cutoffWeekday: 1,
+        cutoffTime: "24:00:00",
+        optionTypes: [
+          { name: "How many people", position: 1, options: [{ name: "2 people", priceCents: 5000, position: 1 }] },
+          {
+            name: "Which menu",
+            position: 2,
+            menuTexts: true,
+            options: [
+              { name: "Standard", priceCents: 0, position: 1 },
+              { name: "Vegan", priceCents: 0, position: 2 },
+              { name: "Spicy", priceCents: 0, position: 3 },
+            ],
+          },
+        ],
+      });
+    });
+
+    it("AC9 (issue 321): a sixth kind is a line in its position in every block, and a third meal is a third block, with its own swap", async () => {
+      repo.addDishKind({ name: "Dessert", position: 6 });
+      kinds = await repo.listDishKinds();
+      const menu = await repo.createMenu({ name: "Harvest", dishes: [dishAt(5, "Apple cake"), dishAt(0, "Squash soup", { 1: "Lentil soup", 2: "Chili soup" })] });
+      await assign(WEEK, menu);
+      const ada = await withRow("paid");
+      await run();
+      const [standard = "no first meal", vegan = "no second meal", spicy = "no third meal"] = titles();
+      const menus = menusOf([
+        [standard, "Squash soup", "Apple cake"],
+        [vegan, "Lentil soup", "Apple cake"],
+        [spicy, "Chili soup", "Apple cake"],
+      ]);
+      expect(email.sent).toEqual([menuEmailFor(ada.member, ordinary(WEEK), ["2 people · Standard"], null, CHARGED, menus)]);
+    });
   });
 });
 
@@ -798,7 +879,7 @@ describe("AC6–AC8, AC10 (issue 309) — the menu email's week is the one just 
    * holding the autumn menu, not yet sent; a member with a paid row for January 24.
    */
   async function lateMove(): Promise<{ who: Subscriber; winter: Menu }> {
-    const winter = await repo.createMenu({ name: "Winter roots", texts: { [optionId(1, 0)]: "Beef stew", [optionId(1, 1)]: "Mushroom stew" } });
+    const winter = await repo.createMenu({ name: "Winter roots", dishes: WINTER_DISHES() });
     await move(WEEK, "2027-01-21", "2027-01-22");
     await assign(WEEK, winter);
     await repo.markWeekMenuSent(product.id, WEEK, WEEK_SENT_AT);

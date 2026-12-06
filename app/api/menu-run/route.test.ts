@@ -79,8 +79,9 @@ const fire = (authorization?: string): Promise<Response> =>
 /** January 17 holds a menu and one paid box; January 24 holds none; Lenny is an admin. */
 async function aWeekToSend(): Promise<{ memberEmail: string; adminId: string }> {
   const repo = services.repo;
-  const menus = product.optionTypes[1]?.options ?? [];
-  const menu = await repo.createMenu({ name: "Autumn harvest", texts: Object.fromEntries(menus.map((option) => [option.id, `${option.name} soup`])) });
+  const [kind] = await repo.listDishKinds();
+  const vegan = product.optionTypes[1]?.options[1]?.id ?? "no vegan";
+  const menu = await repo.createMenu({ name: "Autumn harvest", dishes: [{ kindId: kind?.id ?? "no kind", name: "Standard soup", swaps: { [vegan]: "Vegan soup" } }] });
   await repo.assignWeekMenu(product.id, WEEK, menu.id);
   const saved = await repo.saveAccount({ email: "ada@example.com", firstName: "Ada", lastName: "Lovelace", phone: "216-555-0100", language: "en" });
   const signup = await repo.savePendingSignup({

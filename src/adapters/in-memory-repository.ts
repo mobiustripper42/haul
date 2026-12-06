@@ -3,7 +3,7 @@ import type { AccountDetails } from "../create-account.js";
 import { DEFAULT_LANGUAGE, type Language } from "../i18n.js";
 import { discountedCents } from "../employee-discount.js";
 import { DEFAULT_ROLE, DuplicateEmailError, isEmployee, normalizeEmail, type Member, type Role } from "../members.js";
-import type { Menu, MenuInput } from "../menus.js";
+import { SEED_DISH_KINDS, type DishKind, type Menu, type MenuInput } from "../menus.js";
 import type { Card } from "../ports/payments.js";
 import {
   SignupRefusedError,
@@ -99,6 +99,13 @@ export class InMemoryRepository implements Repository {
   private readonly pickupWeeks = new Map<string, ChangedWeek>();
   /** Issue 140: menu id → the menu. Replaced, never mutated, like the maps above. */
   private readonly menus = new Map<string, Menu>();
+  /** Issue 321: kind id → the kind of dish. Starts with the five kinds the `supper-club` seed loads; only `addDishKind` adds. */
+  private readonly dishKinds = new Map<string, DishKind>(
+    SEED_DISH_KINDS.map((name, at): [string, DishKind] => {
+      const kind = { id: randomUUID(), name, position: at + 1 };
+      return [kind.id, kind];
+    }),
+  );
   /** Issue 140: `<product id>|<week_of>` → the menu on that week. */
   private readonly weekMenus = new Map<string, string>();
   /** Issue 141: `<product id>|<week_of>` → when the menu on that week was emailed; deleted with the row. */
@@ -548,6 +555,41 @@ export class InMemoryRepository implements Repository {
     if (existing) await this.savePickupWeek(productId, { ...existing, closedAt: null, note: null });
   }
 
+  /** Issue 321: every kind of dish, in position order. */
+  async listDishKinds(): Promise<DishKind[]> {
+    return this.sortedKinds().map((kind) => ({ ...kind }));
+  }
+
+  /** Issue 321: a test seam on the fake only, like `addProduct`: adds a kind of dish, as an `insert into dish_kinds` does on Postgres. */
+  addDishKind(input: { name: string; position: number }): DishKind {
+    const kind: DishKind = { id: randomUUID(), name: input.name, position: input.position };
+    this.dishKinds.set(kind.id, kind);
+    return { ...kind };
+  }
+
+  private sortedKinds(): DishKind[] {
+    return [...this.dishKinds.values()].sort((a, b) => a.position - b.position);
+  }
+
+  /**
+   * The dishes of `input` as a menu holds them: each with its kind's name, in kind position order. Throws, before anything is
+   * stored, for a dish whose kind is no kind or a swap keyed to an id that is no option of any product: the foreign keys of
+   * `menu_dishes` and `menu_dish_swaps` refuse both on Postgres.
+   */
+  private dishesOf(input: MenuInput): Menu["dishes"] {
+    const optionIds = new Set(this.products.flatMap((product) => product.optionTypes.flatMap((type) => type.options.map((option) => option.id))));
+    for (const dish of input.dishes) {
+      if (!this.dishKinds.has(dish.kindId)) throw new Error(`menu dish for unknown kind ${dish.kindId}`);
+      for (const optionId of Object.keys(dish.swaps)) {
+        if (!optionIds.has(optionId)) throw new Error(`menu swap for unknown option ${optionId}`);
+      }
+    }
+    return this.sortedKinds().flatMap((kind) => {
+      const dish = input.dishes.find((candidate) => candidate.kindId === kind.id);
+      return dish ? [{ kindId: kind.id, kind: kind.name, name: dish.name, swaps: { ...dish.swaps } }] : [];
+    });
+  }
+
   /** Every menu, newest `updatedAt` first. */
   async listMenus(): Promise<Menu[]> {
     return [...this.menus.values()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).map(copyMenu);
@@ -559,15 +601,15 @@ export class InMemoryRepository implements Repository {
   }
 
   async createMenu(input: MenuInput): Promise<Menu> {
-    const menu: Menu = { id: randomUUID(), name: input.name, texts: { ...input.texts }, updatedAt: new Date() };
+    const menu: Menu = { id: randomUUID(), name: input.name, dishes: this.dishesOf(input), updatedAt: new Date() };
     this.menus.set(menu.id, menu);
     return copyMenu(menu);
   }
 
-  /** Replaces the name and the texts whole; null, writing nothing, for an unknown id. */
+  /** Replaces the name, the dishes and the swaps whole; null, writing nothing, for an unknown id. */
   async saveMenu(id: string, input: MenuInput): Promise<Menu | null> {
     if (!this.menus.has(id)) return null;
-    const menu: Menu = { id, name: input.name, texts: { ...input.texts }, updatedAt: new Date() };
+    const menu: Menu = { id, name: input.name, dishes: this.dishesOf(input), updatedAt: new Date() };
     this.menus.set(id, menu);
     return copyMenu(menu);
   }
@@ -1327,7 +1369,7 @@ const laterStamp = (now: Date, replaced: Date): Date => new Date(Math.max(now.ge
 
 const copyWeek = (week: ChangedWeek): ChangedWeek => ({ ...week, closedAt: week.closedAt && new Date(week.closedAt) });
 
-const copyMenu = (menu: Menu): Menu => ({ ...menu, texts: { ...menu.texts }, updatedAt: new Date(menu.updatedAt) });
+const copyMenu = (menu: Menu): Menu => ({ ...menu, dishes: menu.dishes.map((dish) => ({ ...dish, swaps: { ...dish.swaps } })), updatedAt: new Date(menu.updatedAt) });
 
 /** The order `findProductByName` promises for option types and options. */
 const byPositionThenName = (a: { position: number; name: string }, b: { position: number; name: string }): number =>

@@ -227,7 +227,9 @@ Nobody is charged and then refused.
 
 ### 7.5 Menus and translation
 
-- Menus are records in a library: a text for each option of the product's menu option type (the Supper Club's: Herbivore and Omnivore). Admins find, duplicate and
+- Menus are records in a library: one dish for each kind of dish (Protein Main, Grain or Bread, Vegetable Side, Salad, Soup or Stew), and for a later meal
+  of the product's menu option type (the Supper Club's: Omnivore after Herbivore) a swap only where that meal gets something different (DEC-070).
+  The dishes are the first meal's, by position; the kinds are rows edited by SQL, so a kind or a meal is an insert. Admins find, duplicate and
   edit them, and assign one to each pickup week on the admin calendar (§7.2), as far ahead as they
   like — on phone or desktop.
   (The library replaces the requirements' one-record-per-date model; Eric, 2026-10-25.)

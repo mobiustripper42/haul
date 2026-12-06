@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { fontVariables } from "./fonts";
 import "./globals.css";
 import { getLanguage, getTranslator } from "./language";
+import { PREVIEW_IMAGE } from "./paths";
 import { getSiteUrl } from "./services";
 import { SiteFooter } from "./site-footer";
 
@@ -17,7 +18,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(getSiteUrl()),
     description,
-    openGraph: { type: "website", siteName: t("brand.name"), title: t("brand.name"), description },
+    openGraph: {
+      type: "website",
+      siteName: t("brand.name"),
+      title: t("brand.name"),
+      description,
+      images: [{ url: PREVIEW_IMAGE.path, width: PREVIEW_IMAGE.width, height: PREVIEW_IMAGE.height, alt: t("supperClub.photoAlt") }],
+    },
   };
 }
 

@@ -1,21 +1,24 @@
 // Issue 141, AC7: the public menu page, `await MenuPage()` with `next/headers` faked and the composition root mocked, as
 // app/admin/members/[subscription]/page.test.ts renders its page. Which week is current and what it holds is
-// currentWeekMenu's (src/menu-run.test.ts); a text's lines and the sections are menuSections' (src/menus.test.ts); the
-// join panel's price and size are cheapestChoices' (src/products.test.ts). Here each of the page's states goes through it
-// once. Which state shows is read from its heading's catalog line; the week, the menu and the price are values.
+// currentWeekMenu's (src/menu-run.test.ts); what a meal gets for a kind is mealDish's and the columns menuColumns'
+// (src/menus.test.ts); the join panel's price and size are cheapestChoices' (src/products.test.ts). Here each of the page's
+// states goes through it once. Which state shows is read from its heading's catalog line; the week, the menu and the price
+// are values. Issue 321: the menu is one MenuTable, read as the props the page gives it: a column per meal headed by its
+// mealTitle, and a row per kind with a dish, in kind order, its cells what each meal gets.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { createTranslator, type Language } from "@core/i18n.js";
-import type { Menu } from "@core/menus.js";
+import { mealTitle, type DishKind, type Menu } from "@core/menus.js";
 import { formatUsdWhole } from "@core/money.js";
 import { pickupWeek, pickupWhereLine, weekTitle, type PickupWeek } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
+import { MenuTable } from "../../components/ui/menu-table";
 import { MENUS, SIZES } from "../admin/subscribers-fixture";
 import { emptyRequest } from "../next-headers-fake";
-import { attributesOf, escapeRegExp, inOrder, textsOf } from "../screen-test-helpers";
+import { attributesOf, escapeRegExp, findAll, textsOf } from "../screen-test-helpers";
 import { SiteHeader } from "../site-header";
 import MenuPage from "./page";
 
@@ -62,6 +65,7 @@ const ON_THE_WAY = t("menu.onTheWay");
 
 let product: ProductWithOptions;
 let autumn: Menu;
+let kinds: DishKind[];
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
@@ -76,10 +80,13 @@ beforeEach(async () => {
     cutoffTime: "24:00:00",
     optionTypes: [SIZES, { ...MENUS, menuTexts: true }],
   });
-  const [standard, vegan] = product.optionTypes[1]?.options ?? [];
+  const vegan = product.optionTypes[1]?.options[1]?.id ?? "no vegan";
+  kinds = await services.repo.listDishKinds();
+  // Squash soup, swapped for Lentil soup for Vegan; Rye bread for both; no Vegetable Side; Barley salad for both. Given
+  // out of kind order: the repository reads them back in it.
   autumn = await services.repo.createMenu({
     name: "Autumn harvest",
-    texts: { [standard?.id ?? "no standard"]: "Squash soup\nRye bread", [vegan?.id ?? "no vegan"]: "Lentil soup\n\n  Barley salad " },
+    dishes: [dishAt(3, "Barley salad"), dishAt(0, "Squash soup", { [vegan]: "Lentil soup" }), dishAt(1, "Rye bread")],
   });
 });
 
@@ -94,6 +101,12 @@ const sent = async (week: string = WEEK): Promise<void> => {
 };
 
 const render = async (): Promise<string> => renderToStaticMarkup(await MenuPage());
+
+/** Issue 321: a dish for the kind at `at` in kind order, with its swaps by option id. */
+const dishAt = (at: number, name: string, swaps: Record<string, string> = {}) => ({ kindId: kinds[at]?.id ?? `no kind ${at}`, name, swaps });
+
+/** The props of each MenuTable the page draws: the menu as the page reads it. */
+const tablesOf = async () => findAll(await MenuPage(), MenuTable).map((table) => table.props as { columns: string[]; rows: { kind: string; cells: string[] }[] });
 
 const titleOf = (week: PickupWeek, language: Language = "en") => weekTitle(createTranslator(language), week, language);
 const pickupOf = (week: PickupWeek, language: Language = "en") => pickupWhereLine(createTranslator(language), week, language);
@@ -111,11 +124,19 @@ const carries = (html: string, value: string) => textsOf(html).some((text) => te
 const joinsSupperClub = (html: string) => linksOf(html).some((link) => link.href === "/supper-club");
 
 describe("AC7 — the menu, once its email has gone out", () => {
-  it("AC7: signed out, it shows the eyebrow, Menu for the week, Pick up, each menu option's name and lines in position order, the allergens line, then the join panel", async () => {
+  it("AC7, AC5 (issue 321): signed out, it shows Menu for the week, Pick up, one MenuTable of the week's menu, then the join panel", async () => {
     await sent();
     const html = await render();
-    const menu = ["Standard", "Squash soup", "Rye bread", "Vegan", "Lentil soup", "Barley salad"];
-    expect(inOrder(html, menu)).toEqual(menu);
+    expect(await tablesOf()).toEqual([
+      {
+        columns: ["Standard", "Vegan"],
+        rows: [
+          { kind: "Protein Main", cells: ["Squash soup", "Lentil soup"] },
+          { kind: "Grain or Bread", cells: ["Rye bread", "Rye bread"] },
+          { kind: "Salad", cells: ["Barley salad", "Barley salad"] },
+        ],
+      },
+    ]);
     expect(textsOf(html)).toContain(heading(pickupWeek(WEEK, null)));
     expect(carries(html, pickupOf(pickupWeek(WEEK, null)))).toBe(true);
     expect(textsOf(html)).toContain(JOIN_BODY);
@@ -219,13 +240,10 @@ describe("AC7 — the menu is on the way", () => {
   });
 });
 
-// Issue 325, AC4: each card's heading is its menu option's title, what mealTitle makes (src/menus.test.ts owns its
-// form). Read as the page's level-2 headings, in order: the menu's cards are the only ones on the page.
-describe("AC4 (issue 325) — each menu card is headed by its menu option's title", () => {
+// Issue 325, AC4: each meal's heading is its menu option's title, what mealTitle makes (src/menus.test.ts owns its
+// form). Issue 321: read as MenuTable's column headings, in order.
+describe("AC4 (issue 325) — each meal is headed by its menu option's title", () => {
   const DETAIL = "Meat and fish";
-
-  /** The text of each `<h2>` on the page, in document order. */
-  const cardHeadings = (html: string): string[] => [...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map(([, inner = ""]) => textsOf(inner).join(" "));
 
   it("AC4: the first menu option, with a detail, is headed by menu.mealTitle filled with its name and detail; the second, with none, by its name alone, in that order", async () => {
     services.repo = new InMemoryRepository();
@@ -238,15 +256,51 @@ describe("AC4 (issue 325) — each menu card is headed by its menu option's titl
       cutoffTime: "24:00:00",
       optionTypes: [SIZES, { ...MENUS, menuTexts: true, options: [{ ...(standard ?? { name: "Standard", priceCents: 0, position: 1 }), detail: DETAIL }, ...(vegan ? [vegan] : [])] }],
     });
-    const [first, second] = detailed.optionTypes[1]?.options ?? [];
-    const menu = await services.repo.createMenu({ name: "Autumn harvest", texts: { [first?.id ?? "no first"]: "Squash soup", [second?.id ?? "no second"]: "Lentil soup" } });
+    const second = detailed.optionTypes[1]?.options[1]?.id ?? "no second";
+    kinds = await services.repo.listDishKinds();
+    const menu = await services.repo.createMenu({ name: "Autumn harvest", dishes: [dishAt(0, "Squash soup", { [second]: "Lentil soup" })] });
     await services.repo.assignWeekMenu(detailed.id, WEEK, menu.id);
     await services.repo.markWeekMenuSent(detailed.id, WEEK, NOW);
 
-    const headings = cardHeadings(await render());
-    expect(headings).toEqual([t("menu.mealTitle", { name: "Standard", detail: DETAIL }), "Vegan"]);
-    expect(headings[0]).toContain("Standard");
-    expect(headings[0]).toContain(DETAIL);
+    const headings = (await tablesOf()).map((table) => table.columns);
+    expect(headings).toEqual([[t("menu.mealTitle", { name: "Standard", detail: DETAIL }), "Vegan"]]);
+    const [first] = detailed.optionTypes[1]?.options ?? [];
+    expect(headings[0]?.[0]).toBe(first ? mealTitle(t, first) : "no first meal");
+  });
+});
+
+// Issue 321, AC9: a kind and a meal added by SQL alone. A sixth kind, added through the in-memory repository's seam, is a
+// row in its position; a third option on the meal type is a third column.
+describe("AC9 (issue 321) — a kind and a meal added by SQL", () => {
+  it("AC9 (issue 321): a menu with a dish for a sixth kind shows it as the last row, and a third meal is a third column with its own cells", async () => {
+    services.repo = new InMemoryRepository();
+    const three = services.repo.addProduct({
+      name: "Supper Club",
+      cap: 50,
+      firstPickupDate: "2027-01-03",
+      cutoffWeekday: 1,
+      cutoffTime: "24:00:00",
+      optionTypes: [SIZES, { ...MENUS, menuTexts: true, options: [...MENUS.options, { name: "Spicy", priceCents: 0, position: 3 }] }],
+    });
+    const [, vegan, spicy] = three.optionTypes[1]?.options ?? [];
+    services.repo.addDishKind({ name: "Dessert", position: 6 });
+    kinds = await services.repo.listDishKinds();
+    const menu = await services.repo.createMenu({
+      name: "Autumn harvest",
+      dishes: [dishAt(5, "Apple cake"), dishAt(0, "Squash soup", { [vegan?.id ?? "no vegan"]: "Lentil soup", [spicy?.id ?? "no spicy"]: "Chili soup" })],
+    });
+    await services.repo.assignWeekMenu(three.id, WEEK, menu.id);
+    await services.repo.markWeekMenuSent(three.id, WEEK, NOW);
+
+    expect(await tablesOf()).toEqual([
+      {
+        columns: ["Standard", "Vegan", "Spicy"],
+        rows: [
+          { kind: "Protein Main", cells: ["Squash soup", "Lentil soup", "Chili soup"] },
+          { kind: "Dessert", cells: ["Apple cake", "Apple cake", "Apple cake"] },
+        ],
+      },
+    ]);
   });
 });
 

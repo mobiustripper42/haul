@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { menuOptions } from "@core/menus.js";
+import { mealRoles } from "@core/menus.js";
 import { Button } from "../../../../components/ui/button";
 import { Heading } from "../../../../components/ui/heading";
 import { Shell } from "../../../../components/ui/shell";
@@ -14,11 +14,12 @@ import { saveMenu } from "../actions";
 import { assignedLine } from "../assigned";
 import { menuFormText } from "../form-text";
 import { MenuForm } from "../menu-form";
+import { menuFormState } from "../shared";
 
 export const generateMetadata = titled("admin.menu.editTitle");
 
 /**
- * Edit menu (issue 140): the menu's name and a text for each menu option, and the upcoming weeks it is on. Duplicate is
+ * Edit menu (issue 140): the menu's name, a dish for each kind with a swap for each later meal, and the upcoming weeks it is on. Duplicate is
  * on the list only. An id the library does not hold, or one that is not a UUID, is Next's not-found page.
  */
 export default async function EditMenu({ params }: { params: Promise<{ menu: string }> }) {
@@ -27,7 +28,8 @@ export default async function EditMenu({ params }: { params: Promise<{ menu: str
   const repo = getRepository();
   const menu = await repo.findMenu(id);
   if (!menu) notFound();
-  const [t, language, calendar] = await Promise.all([getTranslator(), getLanguage(), loadCalendar(repo, new Date())]);
+  const [t, language, calendar, kinds] = await Promise.all([getTranslator(), getLanguage(), loadCalendar(repo, new Date()), repo.listDishKinds()]);
+  const { first, later } = mealRoles(calendar.product);
 
   return (
     <>
@@ -40,13 +42,16 @@ export default async function EditMenu({ params }: { params: Promise<{ menu: str
             </Button>
           </div>
           <Heading>{t("admin.menu.editTitle")}</Heading>
-          <MenuForm
-            action={saveMenu.bind(null, menu.id)}
-            state={{ name: menu.name, texts: menu.texts, errors: null }}
-            options={menuOptions(calendar.product).map(({ id: optionId, name }) => ({ id: optionId, name }))}
-            text={menuFormText(t)}
-            assigned={{ line: assignedLine(menu.id, calendar, t, language), help: t("admin.menus.assignHelp") }}
-          />
+          {first && (
+            <MenuForm
+              action={saveMenu.bind(null, menu.id)}
+              state={menuFormState(menu)}
+              kinds={kinds}
+              meals={{ first, later }}
+              text={menuFormText(t)}
+              assigned={assignedLine(menu.id, calendar, t, language)}
+            />
+          )}
         </div>
       </Shell>
     </>
