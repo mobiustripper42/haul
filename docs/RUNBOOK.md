@@ -208,6 +208,39 @@ npm run -s db:comp -- <email> "$OWNER_URL" --production
 It refuses a member already holding an active Supper Club subscription. `COMPS_COUNT_TOWARD_CAP=true`
 makes comps count toward the cap; unset, they do not.
 
+## Backups and restore
+
+Crunchy Bridge backs the cluster up itself; how often was not recorded. A restore is a **fork**: a
+new cluster made from a backup, beside production, which is left as it is. The fork holds what the
+backup held, so anything written to production after it is missing. Haul's own independent dump is
+not built yet (issue 353).
+
+1. **Fork.** In Crunchy, open the production cluster, then Actions (top right) › Fork. The restore
+   point defaults to the latest backup. Create. It was ready in about five minutes.
+2. **Connect.** In the drill, `haul_app` logged in on the fork with production's password: its URL is
+   the one in the password manager with the fork's host in place of production's. Build it there,
+   never in a shell. Whether the `postgres` superuser's password carries over was not tried.
+3. **Stop the charge run first.** Once `vercel.json` is on `production`, a charge run fires every
+   hour against whatever `DATABASE_URL` points at, and a fork's ledger can be behind production's,
+   so it could charge a week that was already paid. Disable the cron jobs in Vercel (Settings ›
+   Cron Jobs) before the switch and turn them back on after.
+4. **Point the app at it.** Note production's host, then set Vercel's `DATABASE_URL` (Production
+   scope, sensitive) to the fork's `haul_app` URL and redeploy. From then on everything members do
+   is written to the fork, and nothing reaches the old cluster.
+5. **Then, in a drill:** set `DATABASE_URL` back to production's URL and redeploy. Whatever was
+   written to the fork in between is lost, so keep the window short and check the fork's `members`
+   for anyone who signed up. Then delete the fork.
+6. **Or, in a real restore:** the fork is production from now on. Keep the old cluster until nothing
+   more is needed from it, then delete that one. Never delete the fork.
+
+### Restore drill, 2026-12-06
+
+Run and witnessed by Eric. Forked production at its latest backup, ready in about five minutes.
+Pointed production's `DATABASE_URL` at the fork's `haul_app` URL and redeployed: the app ran on it.
+Created an account through the app; it was in the fork's `members` and not in production's. Pointed
+`DATABASE_URL` back after about five minutes. Nobody else signed up in that window. Production had
+no cron jobs yet (no `vercel.json` on `production`), so no charge run could fire.
+
 ## The January cutover
 
 When Phase 2 promotes `main` to `production` with `/promote-production`:
