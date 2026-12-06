@@ -51,5 +51,6 @@ Lint already enforces tokens, contrast pairs, translated strings and the compone
 - **A state colour always with a word or icon** (`docs/BRAND.md` § Colour).
 - **Voice:** short sentences, plain words, the farm's names for its things, no idioms, exclamation marks, emoji or urgency; an error says what to do next (`docs/BRAND.md` § Voice).
 - **A hand-built copy of a component**, as above.
+- **No instructions on an admin screen:** an intro paragraph, a help line under a field, or a pointer to another screen is a finding, even when the spec's wording has it; how the work runs is the handbook's (`.claude/CLAUDE-context.md` § Median gaps). A label's qualifier, an error and a notice of what just happened are not.
 
 Wording that differs from the mockup is not a finding: the task's spec — the `## Wording` section of its issue body, from `.claude/skills/build-task/task-spec.md`, not `docs/SPEC.md` — owns the words, and the design's wording is never used.
