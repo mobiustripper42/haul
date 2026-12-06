@@ -1,6 +1,6 @@
 /**
  * `npm run charge-run [-- --now <ISO instant>] [url]`: fires the charge run (issue 150, DEC-003, DEC-034) once, by hand,
- * and prints its `ChargeRunReport`. Nothing else calls `runCharges` yet: the cron route is task 2.3.
+ * and prints its `ChargeRunReport`. The cron route, `app/api/charge-run/route.ts`, fires it on a schedule; this is the by-hand entry.
  *
  * Dev only, never in `verify` or CI. It runs on the local dev database at the URL `db/seed.ts` uses,
  * `DEFAULT_DATABASE_URL` or the one optional URL argument, and never `DATABASE_URL`, so an exported production URL is
