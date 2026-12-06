@@ -22,8 +22,8 @@ Roles:
 - **Hosting/target** — Vercel, at `members.ohiocityfarm.com`, no proxy (DEC-002)
 - **Payments** — Square only (Web Payments SDK, Customers, Cards, Payments)
 - **Email** — Resend, behind a port
-- **Env** — `env.example` names every variable the app reads, and the two only `npm run test:square` and `npm run square:seed` read; git ignores every `.env*` file
-- **Testing** — Vitest (DEC-011); Playwright for browser e2e, CI only (DEC-023)
+- **Env** — `env.example` names every variable the app reads except Vercel's own `VERCEL_ENV`, and the two only `npm run test:square` and `npm run square:seed` read; git ignores every `.env*` file
+- **Testing** — Vitest (DEC-011); Playwright for browser e2e (DEC-023): `npm run test:e2e` by hand, and its own CI job outside `verify`
 - **Bundler** — webpack, not Turbopack (DEC-012)
 - **Styling** — Tailwind v4 through PostCSS; its theme is rebuilt from `design/design-system/tokens.json`, and fonts are vendored in `app/fonts/` (DEC-020)
 - **Dev environment** — mill-dev, over Tailscale. The app is on port 4000, because muster holds
@@ -106,7 +106,7 @@ npm run check:dictionary
 |---|---|
 | Every screen is two designs, desktop and mobile, both first class | A competent default builds responsive-from-mobile and calls desktop done. Here a new screen is not specced until both designs are named, and a change says where it goes at both widths; tablet uses mobile |
 | Configuration is edited with SQL and seeds | A default builds admin CRUD for every table. Here an admin screen exists only where the farm must act without the developer (DEC-007) |
-| Refunds and store credit are manual in Square | A default payment flow includes refunds. Here the app builds neither, and a week closed after its cutoff is a week credit, not a refund (DEC-033; `docs/SPEC.md` §7.3) |
+| Refunds and store credit are manual in Square | A default payment flow includes refunds. Here the app builds neither, and a week closed after its cutoff is a week credit, not a refund (DEC-005; DEC-033 for what a week credit holds; `docs/SPEC.md` §7.3) |
 | Every UI string goes through translation files | A default hard-codes English and translates later. Here a bare string fails lint from task 0.4 on |
 | A pull request's "Verify by hand" setup is the dev server | The only written recipe for reaching a screen is `@ui-reviewer`'s (`.claude/ui-context.md` § Reaching a screen: port 4100, the e2e database, an env-variable line), so a default copies it into the plan for Eric (pull request #152). His setup is `npm run db:up`, `npm run db:migrate`, the seeds the task needs, `npm run dev` on port 4000 — no URLs, no env line, no port 4100 |
 | "Verify by hand" means Eric is the admin and the member, in the app, end to end | A default verifies with a seed, a report and a test, and calls it checked. Here a seed makes only the state nobody would click to make: configuration, a calendar, filler members. Everything the task is about, Eric makes with his fingers the way the admin or the member would, through the app's own screens, including any real charge through the sandbox. Then he checks the result where the admin and the member would see it: the app's pages, the emails, and the provider's own records. A step the admin or the member could not see is not a verify-by-hand step. A seed re-run must leave a sandbox customer and card on file standing — only `db:reset:dev` clears them |
@@ -128,13 +128,16 @@ The first money paths, from task 1.2 (the Square port):
 - `src/employee-discount.ts`
 - `src/email-change.ts`
 - `app/api/charge-run/route.ts`
+- `db/charge-run.ts`
 - `app/api/cron-auth.ts`
 - `app/supper-club/actions.ts`
 - `app/account/card/actions.ts`
+- `app/account/weeks/actions.ts`
 - `app/services.ts`
-- `src/adapters/postgres-repository.ts`, when the diff touches `enrolWeek`, `confirmSignupRows`, `markChargeSent` or `abandonCharge`
+- `src/adapters/postgres-repository.ts`, when the diff touches `enrolWeek`, `confirmSignupRows`, `markChargeSent`, `abandonCharge` or `switchPicks`
+- `src/adapters/in-memory-repository.ts`, when the diff touches `enrolWeek`, `confirmSignupRows`, `markChargeSent`, `abandonCharge` or `switchPicks`
 
-Task 1.4 (the signup charge) added `src/signup.ts` and `src/pickup-week.ts`. Task 2.2 (the charge run) added `src/charge-run.ts` and `src/ledger-charge.ts`. The Phase 1 retro's review (issue 301) added the nine after `src/ledger-charge.ts`: the card update's charge, the price a signup charges, the Square customer's email, the cron entry and its bearer check, the two actions that start a charge, the choice between Square and the fake, and the four ledger writes. The repository row is those four only, because the whole file changes in most data tasks. Issue 316 (the employee discount) added `src/employee-discount.ts`: every charge and every price takes its amount from it.
+Task 1.4 (the signup charge) added `src/signup.ts` and `src/pickup-week.ts`. Task 2.2 (the charge run) added `src/charge-run.ts` and `src/ledger-charge.ts`. The Phase 1 retro's review (issue 301) added the nine after `src/ledger-charge.ts`: the card update's charge, the price a signup charges, the Square customer's email, the cron entry and its bearer check, the two actions that start a charge, the choice between Square and the fake, and the four ledger writes. The repository row is those four only, because the whole file changes in most data tasks. Issue 316 (the employee discount) added `src/employee-discount.ts`: every charge and every price takes its amount from it. Issue 359 (Phase 2 retro) added the by-hand charge run, the meal switch and its `switchPicks`, and the fake repository's ledger writes, the test substrate the money tests run on.
 
 ## Never silently
 
@@ -162,7 +165,7 @@ merged migration is fixed by the next file.
 - **Time** — cutoffs and pickup windows are computed in America/New_York
 - **Ports** — every outside service sits behind a port with a permanent fake adapter; the fake is the test substrate
 - **Audit** — every table not on `AUDIT_EXEMPT` in `db/schema-check.ts` carries the audit trigger; a test enforces it (DEC-019)
-- **UI components** — every look a screen uses is one component in `components/ui/` (`ls components/ui/*.tsx`); a button's kind is a TypeScript prop, not a class; lint fails a raw `<a>`, `<button>`, `<input>`, `<label>`, `<h1>`–`<h6>` or `<main>`, and a component's class in a class string, outside that folder (DEC-024; DEC-050 for `<a>`)
+- **UI components** — every look a screen uses is one component in `components/ui/` (`ls components/ui/*.tsx`); a button's kind is a TypeScript prop, not a class; lint fails a raw `<a>`, `<button>`, `<input>` (a hidden one is exempt), `<label>`, `<h1>`–`<h6>`, `<main>` or `<img>`, and a component's class in a class string, outside that folder (DEC-024; DEC-050 for `<a>`, DEC-068 for `<img>`)
 - **UI classes** — token utilities only, from `app/globals.css`; lint fails a raw value, a `style` prop, a low-contrast text colour and a gold fill outside `btn-primary` (DEC-020)
 - **UI strings** — in `src/messages/`, rendered with `t()` from `getTranslator()` in `app/language.ts`; a bare string in a `.tsx` component fails lint (DEC-015)
 - **User-facing text** — src/messages/en.ts
