@@ -37,10 +37,7 @@ export default async function AdminMenus({ searchParams }: { searchParams: Promi
       {await SiteHeader({ account: "none", current: "admin-menus" })}
       <Shell>
         <div className="flex w-full max-w-page flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <Heading>{t("admin.menus.title")}</Heading>
-            <Hint>{t("admin.menus.hint")}</Hint>
-          </div>
+          <Heading>{t("admin.menus.title")}</Heading>
           <div className="flex">
             <Button kind="primary" href={ADMIN_MENU_NEW_PATH}>
               {t("admin.menus.new")}
