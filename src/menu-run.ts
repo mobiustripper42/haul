@@ -150,7 +150,7 @@ async function sendMenuEmail(deps: MenuRunDeps, product: ProductWithOptions, rep
     if (!member.menuEmails) continue;
     try {
       const message = renderMenuEmail(deps, product, week, menu, member, boxes);
-      await deps.email.send({ to: member.email, subject: message.subject, text: message.text });
+      await deps.email.send({ to: member.email, memberId: member.id, ...message });
       report.sent++;
     } catch (error) {
       logFailure("member email", error);
@@ -171,7 +171,7 @@ function renderMenuEmail(
   menu: Menu,
   member: Member,
   boxes: WeekMade[],
-): { subject: string; text: string } {
+): { template: "menuEmail"; subject: string; text: string } {
   const language: Language = member.language;
   const t = createTranslator(language);
   return renderEmail(
@@ -239,7 +239,7 @@ async function remindAdmins<N extends "missingMenu" | "missingNote">(
       const t = createTranslator(language);
       const titles = weeks.map((week) => weekTitle(t, week, language)).join(SEPARATOR);
       const message = renderEmail(template, language, values(t, language, titles), deps.siteUrl);
-      await deps.email.send({ to: admin.email, subject: message.subject, text: message.text });
+      await deps.email.send({ to: admin.email, memberId: admin.id, ...message });
       sent++;
       await recordEventAs(repo, MENU_RUN_ACTOR, { kind, memberId: admin.id, detail: { weeks: weeks.map((week) => week.weekOf), date: today } });
     } catch (error) {

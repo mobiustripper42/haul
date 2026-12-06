@@ -9,6 +9,7 @@ import { menuEmailWeekday } from "@core/menu-run.js";
 import type { EmailPort } from "@core/ports/email.js";
 import type { PaymentsPort } from "@core/ports/payments.js";
 import type { Repository } from "@core/ports/repository.js";
+import { recordingEmail } from "@core/record-event.js";
 import { sessionSecret } from "@core/sign-in/session.js";
 import { siteUrlProblem } from "@core/site-url.js";
 
@@ -47,16 +48,20 @@ export function devEmail(): FakeEmail {
   return kept.__haulDevEmail;
 }
 
-/** Resend when it is configured; otherwise, outside production, a fake that prints each message to the server console. */
+/**
+ * Resend when it is configured; otherwise, outside production, a fake that prints each message to the server console.
+ * Either way wrapped by `recordingEmail` (issue 341, DEC-072): each send writes its `email_sent` row, the repository
+ * reached only at send.
+ */
 export function getEmail(): EmailPort {
   if (!email) {
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.EMAIL_FROM;
     if (apiKey && from) {
       const replyTo = process.env.EMAIL_REPLY_TO || undefined;
-      email = new ResendEmail({ apiKey, from, ...(replyTo === undefined ? {} : { replyTo }) });
+      email = recordingEmail(new ResendEmail({ apiKey, from, ...(replyTo === undefined ? {} : { replyTo }) }), getRepository);
     } else if (!isProduction()) {
-      email = devEmail();
+      email = recordingEmail(devEmail(), getRepository);
     } else {
       throw new Error("RESEND_API_KEY and EMAIL_FROM must both be set in production");
     }

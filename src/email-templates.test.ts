@@ -27,6 +27,7 @@ describe("AC5 (issue 9) — renderEmail", () => {
 
   it("AC5: signInCode in the stand-in Spanish catalog returns only catalog values — nothing the template wrote itself", () => {
     expect(renderEmail("signInCode", "es", { code: "042517", minutes: 10 }, SITE_URL)).toEqual({
+      template: "signInCode",
       subject: "«email.signInCode.subject»",
       text: `«email.signInCode.body»\n\n«email.signOff»\n\n${STAND_IN_FOOTER}`,
     });
@@ -47,6 +48,7 @@ describe("AC15 (issue 22) — renderEmail signInLink", () => {
 
   it("AC15: signInLink in the stand-in Spanish catalog returns only catalog values — nothing the template wrote itself", () => {
     expect(renderEmail("signInLink", "es", { link: LINK, minutes: 10 }, SITE_URL)).toEqual({
+      template: "signInLink",
       subject: "«email.signInLink.subject»",
       text: `«email.signInLink.body»\n\n«email.signOff»\n\n${STAND_IN_FOOTER}`,
     });
@@ -122,6 +124,7 @@ describe("AC6 (issue 151) — renderEmail weekClosedCredit and weekClosedNoCharg
     "AC6: %s in the stand-in Spanish catalog is only catalog values: the shared subject key, its body, the signup confirmation's questions line, the sign-off and the footer",
     (name, body) => {
       expect(renderEmail(name, "es", { week: WEEK, note: "" }, SITE_URL)).toEqual({
+        template: name,
         subject: "«email.weekClosed.subject»",
         text: `«${body}»\n\n«email.signupConfirmation.questions»\n\n«email.signOff»\n\n${STAND_IN_FOOTER}`,
       });
@@ -159,6 +162,7 @@ describe("AC3 (issue 150) — renderEmail weekCreditReceipt", () => {
 
   it("AC3: weekCreditReceipt in the stand-in Spanish catalog is only catalog values: the receipt's subject key, its own body, the questions line, the sign-off and the footer", () => {
     expect(renderEmail("weekCreditReceipt", "es", { week: WEEK }, SITE_URL)).toEqual({
+      template: "weekCreditReceipt",
       subject: "«email.receipt.subject»",
       text: `«email.weekCreditReceipt.body»\n\n«email.signupConfirmation.questions»\n\n«email.signOff»\n\n${STAND_IN_FOOTER}`,
     });
@@ -170,6 +174,7 @@ describe("AC3 (issue 150) — renderEmail weekCreditReceipt", () => {
 describe("AC3 (issue 135) — renderEmail cardDeclined", () => {
   it("AC3: cardDeclined in the stand-in Spanish catalog is only catalog values: its own subject and body, the signup confirmation's questions line, the sign-off and the footer", () => {
     expect(renderEmail("cardDeclined", "es", { week: "February 14 and 15", amount: "$50", link: "https://members.example.test/account" }, SITE_URL)).toEqual({
+      template: "cardDeclined",
       subject: "«email.cardDeclined.subject»",
       text: `«email.cardDeclined.body»\n\n«email.signupConfirmation.questions»\n\n«email.signOff»\n\n${STAND_IN_FOOTER}`,
     });
@@ -181,6 +186,7 @@ describe("AC3 (issue 135) — renderEmail cardDeclined", () => {
 describe("AC3 (issue 196) — renderEmail cardLocked", () => {
   it("AC3: cardLocked in the stand-in Spanish catalog is only catalog values: its own subject and body, the signup confirmation's questions line, the sign-off and the footer", () => {
     expect(renderEmail("cardLocked", "es", { week: "February 14 and 15", link: "https://members.example.test/account" }, SITE_URL)).toEqual({
+      template: "cardLocked",
       subject: "«email.cardLocked.subject»",
       text: `«email.cardLocked.body»\n\n«email.signupConfirmation.questions»\n\n«email.signOff»\n\n${STAND_IN_FOOTER}`,
     });

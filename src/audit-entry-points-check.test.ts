@@ -236,6 +236,23 @@ describe("AC10 — a kind no entry claims", () => {
   });
 });
 
+// Issue 341: email_sent is recorded at the email port, not by an entry point, so no entry claims it.
+describe("AC8 (issue 341) — a kind recorded at a port needs no entry to claim it", () => {
+  it("AC8 (issue 341): email_sent in the list, claimed by no entry, gives no unclaimed-kind", () => {
+    const input = repoWith((i) => {
+      i.kinds = ["lock", "email_sent"];
+    });
+    expect(check(input)).toEqual([]);
+  });
+
+  it("AC8 (issue 341): beside email_sent, any other kind no entry claims is still unclaimed-kind", () => {
+    const input = repoWith((i) => {
+      i.kinds = ["lock", "email_sent", "sign_in_by_link"];
+    });
+    expect(check(input)).toEqual([{ kind: "unclaimed-kind", name: "sign_in_by_link" }]);
+  });
+});
+
 describe("AC11 — a claimed kind whose sibling test file does not call .events() and name it", () => {
   it("AC11: a test file that names the kind but never calls .events() gives untested-kind, named path#export:kind", () => {
     const input = repoWith((i) => {

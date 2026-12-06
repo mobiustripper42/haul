@@ -263,7 +263,7 @@ describe("AC5 — an email no member has", () => {
     await runScheduled();
     expect(email.sent).toHaveLength(1);
     const code = codeIn(email.last()?.text);
-    expect(email.last()).toEqual({ to: ADA, ...renderEmail("signInCode", "es", { code, minutes: 10 }, services.siteUrl) });
+    expect(email.last()).toEqual({ to: ADA, memberId: (await repo.findMemberByEmail(ADA))?.id ?? "no member saved", ...renderEmail("signInCode", "es", { code, minutes: 10 }, services.siteUrl) });
   });
 
   it("AC5: a store failure after the response is logged with a null member id, its stage and the error's name, never the email, and nothing is sent", async () => {
@@ -354,7 +354,7 @@ describe("AC7 — an email whose member is confirmed", () => {
     await runScheduled();
     const code = codeIn(email.last()?.text);
     expect(email.sent).toHaveLength(1);
-    expect(email.last()).toEqual({ to: ADA, ...renderEmail("signInCode", "en", { code, minutes: 10 }, services.siteUrl) });
+    expect(email.last()).toEqual({ to: ADA, memberId: (await repo.findMemberByEmail(ADA))?.id ?? "no member saved", ...renderEmail("signInCode", "en", { code, minutes: 10 }, services.siteUrl) });
   });
 
   it("AC7: the same code step as AC5", async () => {

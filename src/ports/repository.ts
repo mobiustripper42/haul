@@ -35,6 +35,8 @@ export const AUDIT_EVENT_KINDS = [
   "charge_run",
   "menu_run",
   "export",
+  // Issue 341 (DEC-072): an email Haul sent a member; recorded at the email port, so no entry point claims it.
+  "email_sent",
 ] as const;
 export type AuditEventKind = (typeof AUDIT_EVENT_KINDS)[number];
 
@@ -59,6 +61,9 @@ export type AuditEventDetail = {
   // Issue 141: the weeks a missing-menu email named, ascending, and the run's Cleveland date it went out on.
   weeks?: string[];
   date?: string;
+  // Issue 341: on `email_sent`, the template sent and the provider's message id, when it gave one.
+  template?: string;
+  messageId?: string;
   // Issue 340: an `export` event's file name and the rows handed to the CSV builder, header and totals row not counted.
   file?: string;
   rows?: number;

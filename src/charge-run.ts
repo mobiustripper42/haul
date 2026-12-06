@@ -1,4 +1,4 @@
-import { renderEmail } from "./email-templates.js";
+import { renderEmail, type EmailTemplateName } from "./email-templates.js";
 import { employeeDiscountPercent, memberSignupConfirmation } from "./employee-discount.js";
 import {
   chargeLine,
@@ -226,7 +226,7 @@ async function recordUnknown(repo: Repository, row: PendingCharge, report: Charg
 const sendMemberEmail = (
   deps: ChargeRunDeps,
   memberId: string,
-  render: (member: Member) => Promise<{ subject: string; text: string } | null>,
+  render: (member: Member) => Promise<{ template: EmailTemplateName; subject: string; text: string } | null>,
 ): Promise<void> => sendEmailTo(deps, "charge run", memberId, render);
 
 /**

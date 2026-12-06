@@ -21,7 +21,7 @@ import { mealTitle, menuOptions, type DishKind, type Menu } from "./menus.js";
 import { addDays, formatPickupDate, pickupWeek, pickupWhereLine, weekdayName, weekTitle, type PickupWeek } from "./pickup-week.js";
 import { EmailSendError, type EmailMessage } from "./ports/email.js";
 import { priceOfChoices, type ProductWithOptions } from "./products.js";
-import { errorFields } from "./record-event.js";
+import { errorFields, recordingEmail } from "./record-event.js";
 
 const FIRST = "2027-01-03";
 const WEEK = "2027-01-17";
@@ -187,6 +187,7 @@ function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: stri
   const t = createTranslator(who.language);
   return {
     to: who.email,
+    memberId: who.id,
     ...renderEmail(
       "menuEmail",
       who.language,
@@ -209,6 +210,7 @@ function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: stri
 function missingNoteFor(who: Member, weeks: PickupWeek[]): EmailMessage {
   return {
     to: who.email,
+    memberId: who.id,
     ...renderEmail("missingNote", who.language, { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), link: ADMIN_WEEKS_URL }, SITE_URL),
   };
 }
@@ -240,6 +242,7 @@ const noteOn = (weekOf: string, note: string) => repo.savePickupWeek(product.id,
 function missingMenuFor(who: Member, weeks: PickupWeek[], weekdayOn: string): EmailMessage {
   return {
     to: who.email,
+    memberId: who.id,
     ...renderEmail(
       "missingMenu",
       who.language,
@@ -944,6 +947,49 @@ describe("AC6–AC8, AC10 (issue 309) — the menu email's week is the one just 
 
 // Issue 186, AC2: the run's inputs carry no menuUrl. A type assertion, so it bites under `npm run typecheck`
 // (tsconfig.core.json includes src), not under `vitest run`, where expectTypeOf does nothing.
+// Issue 341: each email the run sends names its recipient's member row and its template; an admin's reminders name the
+// admin. Through the recording email getEmail() returns, the reminders' own events and their once-a-day guard stand.
+describe("AC2, AC3 (issue 341) — the run's emails name their member and template", () => {
+  /** Whom a message is for and which email it is. */
+  const tagOf = ({ memberId, template }: EmailMessage) => ({ memberId, template });
+
+  it("AC2 (issue 341): a member's menu email carries the member's id and menuEmail", async () => {
+    await assign(WEEK);
+    const ada = await withRow("paid");
+    await run();
+    expect(sentTo(ada.member).map(tagOf)).toEqual([{ memberId: ada.member.id, template: "menuEmail" }]);
+  });
+
+  it("AC2 (issue 341): an admin's missing-menu email carries the admin's member id and missingMenu", async () => {
+    await assign(WEEK);
+    const lenny = await admin();
+    await run();
+    expect(menuRemindersTo(lenny).map(tagOf)).toEqual([{ memberId: lenny.id, template: "missingMenu" }]);
+  });
+
+  it("AC2 (issue 341): an admin's missing-note email carries the admin's member id and missingNote", async () => {
+    const lenny = await admin();
+    await run();
+    expect(noteRemindersTo(lenny).map(tagOf)).toEqual([{ memberId: lenny.id, template: "missingNote" }]);
+  });
+
+  it("AC3 (issue 341): through the recording email, each reminder still records its own event for the admin, and a second firing that Cleveland day sends neither again", async () => {
+    await assign(WEEK);
+    const lenny = await admin();
+    const recording = recordingEmail(email, () => repo);
+
+    const first = await run({ email: recording });
+    expect([first.reminder.sent, first.noteReminder.sent]).toEqual([1, 1]);
+    expect(reminders()).toEqual([expect.objectContaining({ kind: "menu_reminder_sent", memberId: lenny.id, detail: { weeks: [NEXT], date: "2027-01-14" } })]);
+    expect(noteReminders()).toEqual([expect.objectContaining({ kind: "note_reminder_sent", memberId: lenny.id, detail: { weeks: [WEEK], date: "2027-01-14" } })]);
+
+    const second = await run({ email: recording, ...at("2027-01-15T04:30:00.000Z") });
+    expect([second.reminder.sent, second.noteReminder.sent]).toEqual([0, 0]);
+    expect(reminders()).toHaveLength(1);
+    expect(noteReminders()).toHaveLength(1);
+  });
+});
+
 describe("Issue 186, AC2 — MenuRunDeps", () => {
   it("AC2 (issue 186): MenuRunDeps has no menuUrl field, so a caller passing one fails typecheck", () => {
     expectTypeOf<MenuRunDeps>().not.toHaveProperty("menuUrl");
