@@ -209,6 +209,30 @@ npm run -s db:comp -- <email> "$OWNER_URL" --production
 It refuses a member already holding an active Supper Club subscription. `COMPS_COUNT_TOWARD_CAP=true`
 makes comps count toward the cap; unset, they do not.
 
+## Backups and restore
+
+Crunchy Bridge backs the cluster up itself. A restore is a **fork**: a new cluster made from a
+backup, beside production, which is left as it is. Haul's own independent dump is not built yet
+(issue 353).
+
+1. **Fork.** In Crunchy, open the production cluster, then Actions (top right) › Fork. The restore
+   point defaults to the latest backup and can be set to an earlier time. Create. It was ready in
+   about five minutes.
+2. **Connect.** The fork carries production's roles and passwords: the `haul_app` URL is the one
+   from the password manager with the fork's host in place of production's.
+3. **Run the app on it,** for a real restore: set Vercel's `DATABASE_URL` to that URL and redeploy.
+   From then on everything members do is written to the fork, and nothing reaches the old cluster.
+   Pointing back loses whatever was written to the fork in between, so in a drill keep the window
+   short and check the fork's `members` for anyone who signed up before deleting it.
+4. **Delete the fork** when done with it: it is billed while it runs.
+
+### Restore drill, 2026-12-06
+
+Run and witnessed by Eric. Forked production at its latest backup, ready in about five minutes.
+Pointed production's `DATABASE_URL` at the fork's `haul_app` URL and redeployed: the app ran on it.
+Created an account through the app; it was in the fork's `members` and not in production's. Pointed
+`DATABASE_URL` back after about five minutes. Nobody else signed up in that window.
+
 ## The January cutover
 
 When Phase 2 promotes `main` to `production` with `/promote-production`:
