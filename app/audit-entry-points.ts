@@ -26,6 +26,7 @@ export const AUDIT_ENTRY_POINTS: AuditEntryPoints = {
   "app/supper-club/continue/route.ts#GET": { none: "session only" },
   "app/api/charge-run/route.ts#GET": { records: ["card_declined", "card_not_saved", "charge_outcome_unknown", "charge_run"] },
   "app/api/menu-run/route.ts#GET": { records: ["menu_reminder_sent", "note_reminder_sent", "menu_run"] },
+  "app/api/up/route.ts#GET": { none: "reads only" },
   "app/menu-emails/off/route.ts#GET": { none: "audited by trigger" },
   "app/menu-emails/actions.ts#turnMenuEmailsOn": { none: "audited by trigger" },
   "app/menu-emails/actions.ts#turnMenuEmailsOff": { none: "audited by trigger" },

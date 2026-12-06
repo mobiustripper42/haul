@@ -70,14 +70,14 @@ describe("AC12 — the check on the real repo", () => {
 
 const ISSUE_56_ENTRIES = ["app/supper-club/actions.ts#joinSupperClub"];
 
-describe("AC13 — the list is exactly these forty entries, and issue 56's one", () => {
+describe("AC13 — the list is exactly these forty-one entries, and issue 56's one", () => {
   /** The entries with each `records` sorted, so the order a kind is listed in does not matter. */
   const normalized = (entries: AuditEntryPoints): AuditEntryPoints =>
     Object.fromEntries(
       Object.entries(entries).map(([key, entry]) => [key, "records" in entry ? { records: [...entry.records].sort() } : entry]),
     );
 
-  it("AC13: AUDIT_ENTRY_POINTS holds exactly the three sign-in actions, the three Create Account actions and the five pane actions (issue 77) with their kinds, the members spreadsheet's GET (issue 59) with its export, and signOut, the dev outbox's GET and the Supper Club continue route's GET with their reasons", () => {
+  it("AC13: AUDIT_ENTRY_POINTS holds exactly the three sign-in actions, the three Create Account actions and the five pane actions (issue 77) with their kinds, the members spreadsheet's GET (issue 59) with its export, and signOut, the dev outbox's GET, the Supper Club continue route's GET and the uptime ping's GET (issue 143) with their reasons", () => {
     const entries = Object.fromEntries(Object.entries(AUDIT_ENTRY_POINTS).filter(([key]) => !ISSUE_56_ENTRIES.includes(key)));
     expect(normalized(entries)).toEqual(
       normalized({
@@ -138,6 +138,8 @@ describe("AC13 — the list is exactly these forty entries, and issue 56's one",
         "app/menu-emails/off/route.ts#GET": { none: "audited by trigger" },
         "app/menu-emails/actions.ts#turnMenuEmailsOn": { none: "audited by trigger" },
         "app/menu-emails/actions.ts#turnMenuEmailsOff": { none: "audited by trigger" },
+        // Issue 143: sheepdog's minute ping touches nothing and records nothing.
+        "app/api/up/route.ts#GET": { none: "reads only" },
       }),
     );
   });
