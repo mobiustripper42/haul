@@ -4,6 +4,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPool } from "../../src/adapters/pg-connect.js";
 import { migrateTestDatabase, requireTestDatabase, TEST_DATABASE_URL } from "../../src/adapters/test-database.js";
+import { upcomingWeeks } from "../../src/pickup-week.js";
+import { SUPPER_CLUB_PRODUCT_NAME } from "../../src/products.js";
+import { MENU_LIBRARY } from "../menu-library.js";
 import { runSeed } from "../seed.js";
 
 const up = await requireTestDatabase(TEST_DATABASE_URL, { ci: Boolean(process.env.CI) });
@@ -57,5 +60,73 @@ describe.skipIf(!up)(`AC6 (issue 325) — the menus seed against <test db>_menus
     const swapMeals = (await pool.query<{ option_id: string }>("select distinct option_id::text from menu_swaps")).rows.map((row) => row.option_id);
     expect(swapMeals, "the seed swaps at least one dish").not.toEqual([]);
     expect(swapMeals.filter((meal) => meal !== meals[1])).toEqual([]);
+  });
+});
+
+// Issue 323, AC5: the menus seed loads `MENU_LIBRARY` in place of Lenny's four samples. Its dishes and swaps are
+// `loadMenuLibrary`'s, which db/menu-library.test.ts's AC1 checks; here only the names and the two weeks.
+describe.skipIf(!up)(`AC5 (issue 323) — the menus seed holds MENU_LIBRARY, against <test db>_menus_seed${skipped}`, () => {
+  let url: string;
+  let pool: ReturnType<typeof createPool>;
+
+  beforeAll(async () => {
+    url = await migrateTestDatabase(TEST_DATABASE_URL, "menus_seed");
+    pool = createPool(url);
+  });
+
+  afterAll(async () => {
+    await pool?.end();
+  });
+
+  beforeEach(async () => {
+    const { rows } = await pool.query<{ tablename: string }>(
+      "select tablename from pg_tables where schemaname = 'public' and tablename <> '_migrations'",
+    );
+    await pool.query(`truncate ${rows.map((r) => `"${r.tablename}"`).join(", ")} restart identity cascade`);
+  });
+
+  it("AC5: from an emptied database, menus holds exactly the names in MENU_LIBRARY", async () => {
+    await runSeed("menus", url);
+
+    const names = (await pool.query<{ name: string }>("select name from menus order by name")).rows.map((r) => r.name);
+    expect(names).toHaveLength(10);
+    expect(names).toEqual(MENU_LIBRARY.map((menu) => menu.name).sort());
+  });
+
+  it("AC5: the first two of MENU_LIBRARY sit on the calendar's first two weeks, and no other menu is on a week", async () => {
+    await runSeed("menus", url);
+
+    const product = (
+      await pool.query<{ id: string; first_pickup: string; cutoff_weekday: number; cutoff_time: string }>(
+        `select id, to_char(first_pickup_date, 'YYYY-MM-DD') as first_pickup, cutoff_weekday, cutoff_time::text as cutoff_time
+           from products where name = $1`,
+        [SUPPER_CLUB_PRODUCT_NAME],
+      )
+    ).rows[0];
+    expect(product, "the Supper Club product").toBeDefined();
+    if (product === undefined) return;
+    const weeks = upcomingWeeks(
+      {
+        id: product.id,
+        name: SUPPER_CLUB_PRODUCT_NAME,
+        cap: 0,
+        firstPickupDate: product.first_pickup,
+        cutoffWeekday: product.cutoff_weekday,
+        cutoffTime: product.cutoff_time,
+        optionTypes: [],
+      },
+      new Date(),
+      [],
+    );
+
+    const assigned = (
+      await pool.query<{ week_of: string; name: string }>(
+        `select to_char(w.week_of, 'YYYY-MM-DD') as week_of, m.name
+           from week_menus w join menus m on m.id = w.menu_id
+          order by w.week_of`,
+      )
+    ).rows;
+    expect(assigned).toEqual(MENU_LIBRARY.slice(0, 2).map((menu, i) => ({ week_of: weeks[i]?.weekOf, name: menu.name })));
+    expect(assigned).toHaveLength(2);
   });
 });
