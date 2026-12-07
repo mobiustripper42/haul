@@ -3,7 +3,7 @@ import { resolveChoices } from "@core/choices.js";
 import type { Translator } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
 import { clevelandDate, firstPickup, pickupWeek } from "@core/pickup-week.js";
-import { isSoldOut, requireSupperClub, type ProductWithOptions } from "@core/products.js";
+import { isSoldOut, pricesOf, requireSupperClub, type ProductWithOptions } from "@core/products.js";
 import { isChargeOut } from "@core/signup.js";
 import type { PendingSignup } from "@core/ports/repository.js";
 import { Card } from "../../components/ui/card";
@@ -14,26 +14,16 @@ import { getLanguage, getTranslator } from "../language";
 import { getFarmContactEmail, getRepository } from "../services";
 import { getSignedInMember } from "../session";
 import { signedInText } from "../signed-in-line";
+import { PaymentSection } from "../payment-section";
 import { JoinPage } from "./join-page";
 import { paymentWording } from "./payment-wording";
-import { PaymentSection } from "./payment-section";
+import { joinSupperClub } from "./actions";
 import { picksOf } from "./picks";
-import { PAY_ERROR_SOLD_OUT, SUPPER_CLUB_ALREADY_PATH, SUPPER_CLUB_PATH } from "./paths";
+import { PAY_ERROR_SOLD_OUT, PAY_ERRORS, SUPPER_CLUB_ALREADY_PATH, SUPPER_CLUB_PATH } from "./paths";
 import { SoldOutCard } from "./sold-out-card";
 import { titled } from "../page-title";
 
-const PAY_ERRORS = ["consent", "declined", "error"] as const;
-
 export const generateMetadata = titled("supperClub.joinTitle");
-
-/** Every price the picks can come to: the sum of one option from each type. */
-function pricesOf(product: ProductWithOptions): number[] {
-  let sums = new Set([0]);
-  for (const type of product.optionTypes) {
-    sums = new Set([...sums].flatMap((sum) => type.options.map((option) => sum + option.priceCents)));
-  }
-  return [...sums];
-}
 
 /** The names of the options a pending row holds, in the product's order. */
 function boxOf(product: ProductWithOptions, row: PendingSignup): string {
@@ -92,6 +82,7 @@ async function paymentSection({
         pricesOf(product).map((priceCents) => [String(priceCents), paymentWording(t, { priceCents, firstPickup: pickupDay, language })]),
       )}
       payError={payError}
+      action={joinSupperClub}
       text={{
         // Over a charge that is out there are no pickers above, so the steps start at 1.
         legend: t("supperClub.paymentLegend", { n: (out ? 0 : product.optionTypes.length) + 2 }),

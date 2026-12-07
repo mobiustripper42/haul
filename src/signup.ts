@@ -4,11 +4,12 @@ import type { Member } from "./members.js";
 import { clevelandDate, firstPickup } from "./pickup-week.js";
 import { PaymentsError, requireCardToken, type ChargeLine, type PaymentsPort } from "./ports/payments.js";
 import { SignupRefusedError, type Actor, type AuditEventDetail, type PendingSignup, type Repository } from "./ports/repository.js";
-import { isSoldOut, priceOfChoices, requireSupperClub, type ProductWithOptions } from "./products.js";
+import { isSoldOut, priceOfChoices, type ProductWithOptions } from "./products.js";
 import { errorFields, recordEventAs } from "./record-event.js";
+import { onSale } from "./season.js";
 
 /**
- * The Supper Club signup: a member's first week paid and a card saved (issue 56; DEC-003, DEC-004, DEC-053).
+ * The signup for one product, the Supper Club's weeks or a season's share: a member's first week paid and a card saved (issue 56; DEC-003, DEC-004, DEC-053).
  * The ledger row is committed before any charge and its id, with the attempt, is the charge's
  * idempotency key, so a second submit can never charge twice. The row holds the moment its charge was sent while the charge
  * is out, the card token is charged buyer-started and kept nowhere, and the card is saved from the payment. A submit over
@@ -27,11 +28,12 @@ export type SignupDeps = { repo: Repository; payments: PaymentsPort; now: Date; 
  * `unknown`: the charge may or may not have happened, and the pending row stays out for the member's next submit.
  * `sold_out`: the product's cap is reached, at the check before Square or at the charge's start; nothing was charged.
  * `error`: something failed before anything was charged, or Square refused the charge outright and the member enters the card again.
+ * `not_open`, `closed`: the product is not on sale (`onSale`, issue 286), checked before anything is written or sent.
  * `confirmedNow`, on a paid result: true only when this request flipped the rows, so it is the whole guard
  * against a second confirmation email; a signup another tab confirmed first gives false.
  */
 export type SignupResult = {
-  outcome: "paid" | "declined" | "unknown" | "already_subscribed" | "sold_out" | "error";
+  outcome: "paid" | "declined" | "unknown" | "already_subscribed" | "sold_out" | "not_open" | "closed" | "error";
   subscriptionId?: string;
   confirmedNow?: boolean;
 };
@@ -59,7 +61,7 @@ function logFailure(step: string, error: unknown): void {
  */
 export async function signUp(
   deps: SignupDeps,
-  input: { memberId: string; choices: Record<string, string>; sourceId: string; consentText: string },
+  input: { productId: string; memberId: string; choices: Record<string, string>; sourceId: string; consentText: string },
 ): Promise<SignupResult> {
   let next: SignupResult | Charge;
   try {
@@ -73,11 +75,16 @@ export async function signUp(
 
 async function prepare(
   deps: SignupDeps,
-  input: { memberId: string; choices: Record<string, string>; sourceId: string; consentText: string },
+  input: { productId: string; memberId: string; choices: Record<string, string>; sourceId: string; consentText: string },
 ): Promise<SignupResult | Charge> {
   const { repo, now } = deps;
   const actor: Actor = { member: input.memberId };
-  const product = await requireSupperClub(repo);
+  const product = (await repo.listProducts()).find((each) => each.id === input.productId);
+  if (!product) throw new Error("signUp: the product is not in the database");
+  // The sales window and the after-last-pickup guard come before anything is read for the member, written or sent.
+  const changed = await repo.listChangedWeeks(product.id, clevelandDate(now));
+  const sales = onSale(product, now, changed);
+  if (sales !== "open") return { outcome: sales };
 
   if (await repo.findActiveSubscription(input.memberId, product.id)) return alreadySubscribed(repo, input.memberId);
   const member = await requireMember(repo, input.memberId);
@@ -97,7 +104,6 @@ async function prepare(
   const customerId = member.squareCustomerId ?? (await linkCustomer(deps, member));
 
   const priceCents = priceOfChoices(product, input.choices);
-  const changed = await repo.listChangedWeeks(product.id, clevelandDate(now));
   let row: PendingSignup;
   try {
     row = await repo.withActor(actor, (scoped) =>
@@ -127,7 +133,7 @@ async function prepare(
   // The line names the picks this tab saved; the amount is the row's (`bound`), whatever another tab has rewritten since.
   return {
     row: { ...row, chargeSentAt: sentAt, amountCents: bound.amountCents, attempt: bound.attempt },
-    line: chargeLine(product.name, row),
+    line: chargeLine(product, row),
     productId: product.id,
     sourceId: input.sourceId,
     customerId,
@@ -138,7 +144,7 @@ async function prepare(
 /** A pending row whose charge is out: this submit's card is charged over it, under the member's customer. */
 function charging(customerId: string | null, product: ProductWithOptions, row: PendingSignup & { chargeSentAt: Date }, sourceId: string): Charge {
   if (customerId === null) throw new Error("A charge is out on a signup whose member has no Square customer");
-  return { row, line: chargeLine(product.name, row), productId: product.id, sourceId, customerId, first: false };
+  return { row, line: chargeLine(product, row), productId: product.id, sourceId, customerId, first: false };
 }
 
 /**

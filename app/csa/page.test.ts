@@ -7,6 +7,12 @@
 // through the Supper Club page (app/supper-club/page.test.ts), the price line's key in app/meal-pickers.test.ts, the
 // sold-out card's own lines in app/supper-club/sold-out-card.test.ts, Photo in components/ui/photo.test.ts.
 //
+// Issue 286 adds what the page decides for a signed-in member: the payment step and what it is given (AC1–AC5, AC13), the
+// sold-out notice after a refused pay (AC6), the redirect of a member who holds a share (AC7, AC18), and the card that
+// stands in the buy card's place when the season is not on sale (AC8–AC10). The words are shareWording's
+// (app/csa/payment-wording.test.ts), the section's own behaviour app/payment-section.test.ts's, and onSale's edges
+// src/season.test.ts's.
+//
 // The screen's translator is faked to write each line as its key and values, «key»{values}: no test here reads the
 // catalog's words (W1–W24 are checked at the hand-back), the bold lead is read by which catalog line it is (a choice
 // between two), and the dates and the year are read as values inside a line.
@@ -15,10 +21,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { formatUsdWhole } from "@core/money.js";
-import { monthDay, weekdayName } from "@core/pickup-week.js";
+import { firstPickup, monthDay, weekdayName } from "@core/pickup-week.js";
 import type { ProductInput, ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
-import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Hint } from "../../components/ui/hint";
 import { OptionPicker } from "../../components/ui/option-picker";
@@ -26,12 +31,14 @@ import { Panel } from "../../components/ui/panel";
 import { Photo } from "../../components/ui/photo";
 import { Shell } from "../../components/ui/shell";
 import { emptyRequest } from "../next-headers-fake";
-import { findAll, textsOf } from "../screen-test-helpers";
-import { PaymentSection } from "../supper-club/payment-section";
+import { PaymentSection } from "../payment-section";
+import { findAll, redirectOf, textsOf } from "../screen-test-helpers";
 import { SoldOutCard } from "../supper-club/sold-out-card";
 import farmPhoto from "../../public/photos/csa-farm.avif";
 import sharesPhoto from "../../public/photos/csa-shares.avif";
+import { buyShare } from "./actions";
 import Csa from "./page";
+import { shareWording } from "./payment-wording";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
 const services = vi.hoisted(() => ({
@@ -271,7 +278,7 @@ describe("AC7 — coming back, the size is still picked", () => {
   });
 });
 
-describe("AC8 — signed in, the account step names the member and there is nothing to pay with", () => {
+describe("AC8 — signed in, the picker stays in its GET form to /csa", () => {
   beforeEach(async () => {
     await signIn();
   });
@@ -280,14 +287,6 @@ describe("AC8 — signed in, the account step names the member and there is noth
     const element = await render();
     expect(formsOf(element).map((form) => [form.props.method, form.props.action])).toEqual([["get", "/csa"]]);
     expect(findAll(formsOf(element)[0], OptionPicker)).toHaveLength(1);
-  });
-
-  it("AC8: the card shows the signed-in line, and no button named next, no form to /csa/continue and no PaymentSection", async () => {
-    const element = await render();
-    expect(findAll(element, "p").map((p) => p.props.children)).toContain(line("supperClub.signedInAs", { email: ADA }));
-    expect(findAll(findAll(element, Shell), Button).filter((button) => button.props.name === "next")).toEqual([]);
-    expect(formsOf(element).filter((form) => form.props.action === "/csa/continue")).toEqual([]);
-    expect(findAll(element, PaymentSection)).toEqual([]);
   });
 });
 
@@ -354,10 +353,7 @@ describe("AC10 — what /csa gives the sold-out card", () => {
     await holdAShare();
   });
 
-  it.each([
-    ["with no payError", {}],
-    ["with payError=soldout", { payError: "soldout" }],
-  ])("AC10: it gives no notice %s: the prop is absent, never an empty string", async (_what, query) => {
+  it.each([["with no payError", {}]])("AC10: it gives no notice %s: the prop is absent, never an empty string", async (_what, query) => {
     const props = soldOutCardOf(await render(query));
     expect(props).toBeDefined();
     expect(props?.notice).toBeUndefined();
@@ -388,5 +384,153 @@ describe("AC11 — the left column's two photos", () => {
     const photos = photosOf(await render());
     expect(photos).toHaveLength(2);
     expect(photos.filter((photo) => typeof photo.alt !== "string" || photo.alt.trim() === "")).toEqual([]);
+  });
+});
+
+// Issue 286. The payment step's props, read off the right column's PaymentSection.
+type PaymentProps = ComponentProps<typeof PaymentSection>;
+const paymentsOf = (element: ReactNode) => findAll(columnsOf(element).right, PaymentSection).map((section) => section.props as unknown as PaymentProps);
+
+/** A member's share, paid: an active subscription to the season. */
+const holdOwnShare = async (memberId: string) => {
+  const row = await services.repo.savePendingSignup({
+    memberId,
+    productId: season.id,
+    choices: { [typeId()]: optionId(0) },
+    firstChargeCents: 79500,
+    weeklyCents: 79500,
+    pickupDate: "2027-05-30",
+    consentText: "I agree.",
+    consentAt: TODAY,
+  });
+  await services.repo.confirmSignupRows(row.ledgerId, "PAYMENT_SHARE", row.amountCents, TODAY);
+};
+
+describe("AC1 (issue 286) — signed in with no share, the buy card holds the payment step", () => {
+  beforeEach(async () => {
+    await signIn();
+  });
+
+  it("AC1: the buy card holds the signed-in line and one PaymentSection", async () => {
+    const element = await render();
+    expect(findAll(element, "p").map((p) => p.props.children)).toContain(line("supperClub.signedInAs", { email: ADA }));
+    expect(paymentsOf(element)).toHaveLength(1);
+  });
+
+  it("AC1: it is given each size's wording, made by shareWording for that size's price and name with the season's first pickup", async () => {
+    const first = firstPickup(season, TODAY, []);
+    expect(paymentsOf(await render())[0]?.wordings).toEqual({
+      "79500": shareWording(line, { priceCents: 79500, sizeName: "Full share", firstPickup: first, language: "en" }),
+      "39500": shareWording(line, { priceCents: 39500, sizeName: "Half share", firstPickup: first, language: "en" }),
+    });
+  });
+
+  it("AC1: with a size picked, it is given that pick and each size's price by option id", async () => {
+    const props = paymentsOf(await render({ [typeId()]: optionId(1) }))[0];
+    expect(props?.choices).toEqual({ [typeId()]: optionId(1) });
+    expect(props?.prices).toEqual([
+      {
+        typeId: typeId(),
+        options: [
+          { id: optionId(0), priceCents: 79500 },
+          { id: optionId(1), priceCents: 39500 },
+        ],
+      },
+    ]);
+  });
+
+  it("AC1: its text has no weekly label at all, never an empty one", async () => {
+    const props = paymentsOf(await render())[0];
+    expect(props).toBeDefined();
+    expect(props?.text).not.toHaveProperty("weeklyLabel");
+  });
+
+  it("AC2: its pay action is buyShare", async () => {
+    expect(paymentsOf(await render())[0]?.action).toBe(buyShare);
+  });
+
+  it.each(["consent", "declined", "error"] as const)("AC3, AC5: payError=%s from a refused pay is handed to it", async (payError) => {
+    expect(paymentsOf(await render({ payError, [typeId()]: optionId(1) }))[0]?.payError).toBe(payError);
+  });
+
+  it("AC1: a visitor gets no PaymentSection", async () => {
+    request.current = emptyRequest();
+    expect(findAll(await render(), PaymentSection)).toEqual([]);
+  });
+});
+
+describe("AC13 (issue 286) — the payment step's first pickup is the season's own", () => {
+  it("AC13: with the first week closed, the wordings are made with the next open week, as firstPickup gives it over the changed weeks", async () => {
+    const closed = { weekOf: "2027-05-30", closedAt: new Date("2026-11-01T12:00:00.000Z"), note: "Farm closed", firstDay: null, lastDay: null };
+    await services.repo.savePickupWeek(season.id, closed);
+    await signIn();
+    const next = firstPickup(season, TODAY, [closed]);
+    expect(next.weekOf).toBe("2027-06-06");
+    expect(paymentsOf(await render())[0]?.wordings["79500"]).toEqual(
+      shareWording(line, { priceCents: 79500, sizeName: "Full share", firstPickup: next, language: "en" }),
+    );
+  });
+});
+
+describe("AC6 (issue 286) — the last share went while they paid", () => {
+  it("AC6: at the cap, payError=soldout gives the sold-out card its notice, the CSA's own line", async () => {
+    stock({ cap: 1 });
+    await holdAShare();
+    await signIn();
+    expect(soldOutCardOf(await render({ payError: "soldout" }))?.notice).toBe(line("csa.soldOut.notice"));
+  });
+});
+
+describe("AC7, AC18 (issue 286) — a member who holds a share", () => {
+  it("AC7: a member with an active share is sent to /csa/already", async () => {
+    await holdOwnShare((await signIn()).id);
+    expect(await redirectOf(render())).toBe("/csa/already");
+  });
+
+  it("AC18: a member whose only subscription is the Supper Club's sees the payment step", async () => {
+    const member = await signIn();
+    const club = await services.repo.findProductByName("Supper Club");
+    const [size] = club?.optionTypes ?? [];
+    const row = await services.repo.savePendingSignup({
+      memberId: member.id,
+      productId: club?.id ?? "no Supper Club",
+      choices: { [size?.id ?? "no size type"]: size?.options[0]?.id ?? "no size" },
+      firstChargeCents: 5000,
+      weeklyCents: 5000,
+      pickupDate: "2027-01-03",
+      consentText: "I agree.",
+      consentAt: TODAY,
+    });
+    await services.repo.confirmSignupRows(row.ledgerId, "PAYMENT_CLUB", row.amountCents, TODAY);
+    expect(paymentsOf(await render())).toHaveLength(1);
+  });
+});
+
+// The card that stands in the buy card's place when the season is not on sale: the sold-out card, given other lines (a choice
+// between lines, so each is read by its catalog key) and the date as a value inside its body.
+describe("AC8–AC10 (issue 286) — not on sale, the sold-out card with the window's lines", () => {
+  const expectCard = async (title: string, body: string) => {
+    await signIn();
+    const element = await render({ [typeId()]: optionId(1) });
+    expect(soldOutCardOf(element)).toMatchObject({ title, body });
+    expect(findAll(element, PaymentSection)).toEqual([]);
+  };
+
+  it("AC8: before sales open, the card gives the opening date as Cleveland's month and day", async () => {
+    // 03:00 UTC on March 2 is the evening of March 1 in Cleveland.
+    stock({ salesOpen: new Date("2027-03-02T03:00:00.000Z") });
+    await expectCard(line("csa.notOpen.title"), line("csa.notOpen.body", { date: monthDay("2027-03-01", "en") }));
+  });
+
+  it("AC9: after sales close, the card gives the closing date as Cleveland's month and day", async () => {
+    // 03:30 UTC on December 1 is the evening of November 30 in Cleveland.
+    stock({ salesClose: new Date("2026-12-01T03:30:00.000Z") });
+    await expectCard(line("csa.closed.title"), line("csa.closed.body", { date: monthDay("2026-11-30", "en") }));
+  });
+
+  it("AC10: with no sales close and the first pickup past the season's last week, the card is closed with the body that names no date", async () => {
+    // October 19 2027: past the cutoff of the last week (October 24's, picked up Tuesday October 26).
+    vi.setSystemTime(new Date("2027-10-19T16:00:00.000Z"));
+    await expectCard(line("csa.closed.title"), line("csa.closed.bodyNoDate"));
   });
 });

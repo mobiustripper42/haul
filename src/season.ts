@@ -1,5 +1,5 @@
-import { addDays, firstWeek, pickupWeek, ordinaryOffsets } from "./pickup-week.js";
-import { isPrepaid, type ProductWithOptions } from "./products.js";
+import { addDays, firstPickup, firstWeek, pickupWeek, ordinaryOffsets, type ChangedWeek } from "./pickup-week.js";
+import { isPrepaid, salesState, type ProductWithOptions } from "./products.js";
 
 /**
  * The season `/csa` shows (issue 285; DEC-064): the prepaid product, found by `billing` and never by name, whose last pickup
@@ -17,11 +17,31 @@ export function currentSeason(products: ProductWithOptions[], today: string): Pr
  * the latest week whose last pickup day is on or before `lastPickupDate`. Null with no `lastPickupDate`.
  */
 export function seasonPickupDays(product: ProductWithOptions): { first: string; firstWeekLast: string; last: string } | null {
+  const sunday = seasonLastWeek(product);
+  if (sunday === null) return null;
+  const opening = pickupWeek(product, firstWeek(product), null);
+  return { first: opening.firstDay, firstWeekLast: opening.lastDay, last: pickupWeek(product, sunday, null).lastDay };
+}
+
+/**
+ * The Sunday of the season's last week (issue 286): the latest week whose last pickup day is on or before `lastPickupDate`, so
+ * the Sunday on or before `lastPickupDate` less the product's last offset. Null with no `lastPickupDate`. The one home of that
+ * arithmetic, read by `seasonPickupDays` and `onSale`.
+ */
+export function seasonLastWeek(product: ProductWithOptions): string | null {
   const lastDate = product.lastPickupDate;
   if (lastDate == null) return null;
-  const opening = pickupWeek(product, firstWeek(product), null);
-  // The latest Sunday whose last pickup day is on or before `lastDate`: the Sunday on or before `lastDate` less the offset.
   const target = addDays(lastDate, -ordinaryOffsets(product).last);
-  const sunday = addDays(target, -new Date(`${target}T00:00:00Z`).getUTCDay());
-  return { first: opening.firstDay, firstWeekLast: opening.lastDay, last: pickupWeek(product, sunday, null).lastDay };
+  return addDays(target, -new Date(`${target}T00:00:00Z`).getUTCDay());
+}
+
+/**
+ * Whether the product is on sale at `now` (issue 286; DEC-064): its sales window (`salesState`), and then `closed` when the
+ * first pickup a buyer would get falls after the season's last week. A product with no last pickup date is never closed by the guard.
+ */
+export function onSale(product: ProductWithOptions, now: Date, changed: ChangedWeek[]): "not_open" | "open" | "closed" {
+  const state = salesState(product, now);
+  if (state !== "open") return state;
+  const last = seasonLastWeek(product);
+  return last !== null && firstPickup(product, now, changed).weekOf > last ? "closed" : "open";
 }

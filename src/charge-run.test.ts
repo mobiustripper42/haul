@@ -200,7 +200,7 @@ function pendingAtEachCharge(): PendingCharge[][] {
 
 /** Issue 297: what a row's charge carries besides the payment: the line chargeLine gives the row, and the key orderKey gives for it. */
 const sentFor = (row: PendingCharge | PendingSignup) => {
-  const line = chargeLine(product.name, row);
+  const line = chargeLine(product, row);
   return { line, orderKey: orderKey(row, line) };
 };
 
@@ -1497,7 +1497,7 @@ describe("AC3 (issue 297) — the run's charge names what it pays for", () => {
         { typeName: "Which menu?", optionName: "Vegan" },
       ],
     };
-    const line = chargeLine("Supper Club", row);
+    const line = chargeLine(product, row);
     expect(payments.charges).toMatchObject([{ amountCents: 8500, line, orderKey: orderKey(row, line) }]);
   });
 });
@@ -1544,7 +1544,7 @@ describe("issue 282 — a lost charge on another product", () => {
       consentAt: SIGNED_UP_AT,
     });
     expect(await repo.startSignupCharge(signup.subscriptionId, SIGNED_UP_AT)).toEqual({ amountCents: SHARE_CENTS, attempt: 1 });
-    const line = chargeLine(on.name, signup);
+    const line = chargeLine(on, signup);
     const taken = await payments.charge({
       customerId,
       sourceId: `cnon:card-${n}`,

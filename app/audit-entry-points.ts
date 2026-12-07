@@ -23,6 +23,7 @@ export const AUDIT_ENTRY_POINTS: AuditEntryPoints = {
   },
   "app/supper-club/continue/route.ts#GET": { none: "sets a cookie only" },
   "app/csa/continue/route.ts#GET": { none: "sets a cookie only" },
+  "app/csa/actions.ts#buyShare": { none: "records no event of its own: the shared signup writes the same events as joinSupperClub, claimed there and tested in src/signup.test.ts" },
   "app/api/charge-run/route.ts#GET": { records: ["card_declined", "card_not_saved", "charge_outcome_unknown"] },
   "app/api/menu-run/route.ts#GET": { records: ["menu_reminder_sent", "note_reminder_sent"] },
   "app/menu-emails/off/route.ts#GET": { none: "writes members; audited by trigger" },

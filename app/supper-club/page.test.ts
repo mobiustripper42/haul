@@ -22,10 +22,10 @@ import { Notice } from "../../components/ui/notice";
 import { OptionPicker } from "../../components/ui/option-picker";
 import { Shell } from "../../components/ui/shell";
 import { emptyRequest } from "../next-headers-fake";
+import { PaymentSection } from "../payment-section";
 import { alertTexts, attributesOf, findAll, redirectOf } from "../screen-test-helpers";
 import SupperClub from "./page";
 import { paymentWording } from "./payment-wording";
-import { PaymentSection } from "./payment-section";
 import { SoldOutCard } from "./sold-out-card";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
