@@ -22,7 +22,7 @@ import { PaymentsError } from "./ports/payments.js";
 import type { Actor, PendingCharge, PendingSignup } from "./ports/repository.js";
 import { priceOfChoices, type Billing, type ProductWithOptions } from "./products.js";
 import { errorFields } from "./record-event.js";
-import { deliverSignupConfirmation } from "./signup-email.js";
+import { deliverShareConfirmation, deliverSignupConfirmation } from "./signup-email.js";
 
 // The Supper Club's weeks: January 3 is the first. January 10's cutoff is the end of Monday the 4th in Cleveland,
 // 2027-01-05T05:00Z; January 17's is 2027-01-12T05:00Z.
@@ -1503,7 +1503,8 @@ describe("AC3 (issue 297) — the run's charge names what it pays for", () => {
 });
 
 // Issue 282: the run resolves a lost charge for every product, not the Supper Club's alone (AC7), and the Supper Club's
-// emails go to a weekly product's row only, by its charge type (AC8). Which rows are listed is the repository's
+// emails go to a weekly product's row only, by its charge type (AC8); issue 287 (AC5) sends a prepaid product's stranded row the
+// share's own confirmation. Which rows are listed is the repository's
 // (src/adapters/charge-run-contract.ts); here a second product's lost charge is taken through the run.
 describe("issue 282 — a lost charge on another product", () => {
   const SHARE_FIRST = "2027-06-06";
@@ -1571,11 +1572,17 @@ describe("issue 282 — a lost charge on another product", () => {
     expect(await repo.findActiveSubscription(member.id, share.id)).toEqual({ id: signup.subscriptionId });
   });
 
-  it("AC8: a prepaid product's row the run confirms gets no email: no signup confirmation and no receipt to its member", async () => {
-    const { member, signup } = await lostCharge(secondProduct("prepaid"));
+  it("AC5 (issue 287): a prepaid product's stranded row the run confirms gets one email, built by deliverShareConfirmation with the run's account and site links, and no signup confirmation or receipt", async () => {
+    const share = secondProduct("prepaid");
+    const { member, signup } = await lostCharge(share);
     expect(await run()).toEqual(report({ paid: 1 }));
     expect((await repo.listMemberWeeks(signup.subscriptionId)).paid.map((row) => row.weekOf)).toEqual([SHARE_FIRST]);
-    expect(email.sent.filter((message) => message.to === member.email)).toEqual([]);
+    expect(email.sent.map((message) => message.to)).toEqual([member.email]);
+    const confirmation = await repo.findSignupConfirmation(member.id, share.id);
+    expect(confirmation).not.toBeNull();
+    const expected = new FakeEmail();
+    if (confirmation) await deliverShareConfirmation(expected, member, confirmation, share, ACCOUNT_URL, SITE_URL);
+    expect(email.sent).toEqual(expected.sent);
   });
 
   it("AC8: a weekly product's stranded row the run confirms gets the signup confirmation, built from findSignupConfirmation for that product with the caller's links", async () => {

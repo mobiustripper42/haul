@@ -1,4 +1,5 @@
 import { LANGUAGES, type Language, type Translator } from "./i18n.js";
+import type { SignupConfirmation } from "./ports/repository.js";
 import type { ProductWithOptions } from "./products.js";
 
 /**
@@ -152,6 +153,26 @@ export function pickupWhereLine(t: Translator, week: PickupWeek, language: Langu
       : t("supperClub.box.pickupWhereMoved", { first: weekdayName(week.firstDay, language), last: weekdayName(week.lastDay, language) });
   // Spanish weekday names come lowercase, and the line starts with one.
   return line.charAt(0).toLocaleUpperCase(LANGUAGES[language].locale) + line.slice(1);
+}
+
+/**
+ * Issue 287: the share's first pickup line, its "where" line and its season line, the one home for `ShareBox` and the share
+ * email so the page and the email can't disagree. The pickup day is the paid week's own (`confirmation.firstDay`); `lastDay`
+ * is the season's last pickup day.
+ */
+export function sharePickupLines(
+  t: Translator,
+  confirmation: SignupConfirmation,
+  lastDay: string,
+  language: Language,
+): { firstPickup: string; where: string; season: string } {
+  const week = { weekOf: confirmation.pickupDate, firstDay: confirmation.firstDay, lastDay: confirmation.lastDay, moved: confirmation.moved };
+  const day = weekdayName(confirmation.firstDay, language);
+  return {
+    firstPickup: firstPickupLine(t, week, language),
+    where: t("csa.done.pickupWhere", { day }),
+    season: t("csa.done.next.pickup", { day, first: monthDay(confirmation.firstDay, language), last: monthDay(lastDay, language) }),
+  };
 }
 
 /** "First pickup: {date}", with the week's first day: the one home for the done box and the email. */

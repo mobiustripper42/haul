@@ -18,7 +18,7 @@ import type { EmailPort } from "./ports/email.js";
 import { PaymentsError, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, AuditEventDetail, PendingCharge, Repository } from "./ports/repository.js";
 import { isPrepaid, requireSupperClub, type ProductWithOptions } from "./products.js";
-import { deliverSignupConfirmation } from "./signup-email.js";
+import { deliverShareConfirmation, deliverSignupConfirmation } from "./signup-email.js";
 
 /**
  * The charge run (issue 134; DEC-003, DEC-004, DEC-034, DEC-035). Each firing writes a ledger row for every subscription
@@ -237,13 +237,20 @@ const sendMemberEmail = (
 
 /**
  * The email for a row this run flipped to paid: the signup confirmation for a stranded signup, the member never having
- * had one, and the receipt for any other. Issue 282: a prepaid product's row gets neither, both naming the Supper Club; its
- * confirmation is task 3.6's.
+ * had one, and the receipt for any other. Issue 282: a prepaid product's row gets neither, both naming the Supper Club.
+ * Issue 287: a prepaid product's stranded row gets the share's confirmation instead; one that is not stranded gets nothing.
  */
 function sendEmail(deps: ChargeRunDeps, product: ProductWithOptions, row: PendingCharge, stranded: boolean, paidAt: Date): Promise<void> {
   const { repo, email, siteUrl, accountUrl } = deps;
   const productId = product.id;
-  if (isPrepaid(product)) return Promise.resolve();
+  if (isPrepaid(product)) {
+    if (!stranded) return Promise.resolve();
+    return sendMemberEmail(deps, row.memberId, async (member) => {
+      const confirmation = await repo.findSignupConfirmation(row.memberId, productId);
+      if (confirmation) await deliverShareConfirmation(email, member, confirmation, product, accountUrl, siteUrl);
+      return null;
+    });
+  }
   return sendMemberEmail(deps, row.memberId, async (member) => {
     if (stranded) {
       const confirmation = await repo.findSignupConfirmation(row.memberId, productId);

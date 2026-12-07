@@ -45,7 +45,9 @@ export default async function CsaDone() {
               </svg>
               <Heading>{t("csa.done.title")}</Heading>
               <p className="text-ink-muted">
-                {member.firstName === null ? t("csa.done.thanksNoName") : t("csa.done.thanks", { firstName: member.firstName })}
+                {member.firstName === null
+                  ? t("csa.done.thanksNoName", { email: member.email })
+                  : t("csa.done.thanks", { firstName: member.firstName, email: member.email })}
               </p>
             </div>
             <ShareBox t={t} language={language} confirmation={confirmation} lastDay={days.last} />

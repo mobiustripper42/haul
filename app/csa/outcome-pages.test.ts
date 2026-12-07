@@ -1,7 +1,7 @@
 // Issue 286, AC7, AC13 and AC14: /csa/done and /csa/already, each `await Page()` rendered through react-dom/server with
 // `next/headers` faked and the composition root handing out an InMemoryRepository, as app/supper-club/outcome-pages.test.ts
 // holds the Supper Club's. These hold who reaches the done page and the values each page shows: the size, the amount, the
-// dates and the weekday. The look at each width is the hand-back's (AC17).
+// dates, the weekday and (issue 287) the member's email address. The look at each width is the hand-back's (AC17).
 //
 // The screen's translator is faked, as in app/csa/page.test.ts, to write each line as its key and values, «key»{values}: no
 // test here reads the catalog's words. A value inside a line is read on its own, and a line shown in some states and not in
@@ -198,6 +198,23 @@ describe("AC13 — the share's own pickup day on /csa/done", () => {
   it("AC13: no line is the Supper Club's pickup line", async () => {
     await buyShare(await signIn());
     expect(shownWith(await doneTexts(), "«supperClub.box.pickupWhere")).toEqual([]);
+  });
+});
+
+// Issue 287, AC6: the thank-you line names the address the confirmation went to.
+describe("AC6 (issue 287) — the thank-you line on /csa/done", () => {
+  it("AC6: a member with a first name is thanked by name, with their email address", async () => {
+    await buyShare(await signIn());
+    expect(shownWith(await doneTexts(), line("csa.done.thanks", { firstName: "Ada", email: ADA }))).not.toEqual([]);
+  });
+
+  it("AC6: a member with no first name is thanked without one, with their email address", async () => {
+    const member = await services.repo.createMember({ email: ADA });
+    await services.repo.confirmMemberEmail(member.id, TODAY);
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    request.current.cookies = { ocf_session: signSession({ subjectId: member.id, expiresAt }, services.secret) };
+    await buyShare(member);
+    expect(shownWith(await doneTexts(), line("csa.done.thanksNoName", { email: ADA }))).not.toEqual([]);
   });
 });
 
