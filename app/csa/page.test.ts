@@ -21,7 +21,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { formatUsdWhole } from "@core/money.js";
-import { firstPickup, monthDay, weekdayName } from "@core/pickup-week.js";
+import { firstPickup, monthDay, pickupWeek, weekdayName } from "@core/pickup-week.js";
 import type { ProductInput, ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Card } from "../../components/ui/card";
@@ -32,7 +32,7 @@ import { Photo } from "../../components/ui/photo";
 import { Shell } from "../../components/ui/shell";
 import { emptyRequest } from "../next-headers-fake";
 import { PaymentSection } from "../payment-section";
-import { findAll, redirectOf, textsOf } from "../screen-test-helpers";
+import { alertTexts, findAll, redirectOf, textsOf } from "../screen-test-helpers";
 import { SoldOutCard } from "../supper-club/sold-out-card";
 import farmPhoto from "../../public/photos/csa-farm.avif";
 import sharesPhoto from "../../public/photos/csa-shares.avif";
@@ -532,5 +532,119 @@ describe("AC8–AC10 (issue 286) — not on sale, the sold-out card with the win
     // October 19 2027: past the cutoff of the last week (October 24's, picked up Tuesday October 26).
     vi.setSystemTime(new Date("2027-10-19T16:00:00.000Z"));
     await expectCard(line("csa.closed.title"), line("csa.closed.bodyNoDate"));
+  });
+});
+
+// Issue 286, AC19: a share payment whose answer was lost. The member's own pending row, its charge out: the row decides what
+// the card shows, never the URL, as on the Supper Club page (app/supper-club/page.test.ts, AC25 and AC26).
+/** The signed-in member's own share row, a Half share for the week of May 30, with its charge out and no answer. */
+const strandShare = async (memberId: string) => {
+  const row = await services.repo.savePendingSignup({
+    memberId,
+    productId: season.id,
+    choices: { [typeId()]: optionId(1) },
+    firstChargeCents: 39500,
+    weeklyCents: 39500,
+    pickupDate: "2027-05-30",
+    consentText: "I agree.",
+    consentAt: TODAY,
+  });
+  await services.repo.startSignupCharge(row.subscriptionId, TODAY);
+};
+
+/** The page, rendered, and its runs of text in document order. */
+const rendered = async (query: Record<string, string | string[] | undefined> = {}) => {
+  const element = await render(query);
+  const html = renderToStaticMarkup(element);
+  return { element, html, texts: textsOf(html) };
+};
+
+/** Where the retry notice and the payment step's legend fall in the page's text, so one can be read as above the other. */
+const retryThenLegend = (texts: string[]) => ({
+  retry: texts.indexOf(line("supperClub.retryNotice")),
+  legend: texts.findIndex((text) => text.startsWith("«supperClub.paymentLegend»")),
+});
+
+describe("AC19 (issue 286) — a share payment whose answer was lost", () => {
+  it("AC19: the card has no size picker; it shows the signed-in line, then the retry notice, then the payment step", async () => {
+    await strandShare((await signIn()).id);
+    const { element, texts } = await rendered();
+    expect(pickersOf(element)).toEqual([]);
+    expect(findAll(element, "p").map((p) => p.props.children)).toContain(line("supperClub.signedInAs", { email: ADA }));
+    expect(paymentsOf(element)).toHaveLength(1);
+    const { retry, legend } = retryThenLegend(texts);
+    expect(retry).toBeGreaterThanOrEqual(0);
+    expect(legend).toBeGreaterThan(retry);
+  });
+
+  it("AC19: the payment step is for the row's own size and price, with its own week's first pickup, whatever the query picks", async () => {
+    // May 26 2027: past the cutoff of the row's week (May 30), so the first week still open is June 6's.
+    const now = new Date("2027-05-26T16:00:00.000Z");
+    vi.setSystemTime(now);
+    await strandShare((await signIn()).id);
+    expect(firstPickup(season, now, []).weekOf).toBe("2027-06-06");
+    const props = paymentsOf(await render({ [typeId()]: optionId(0) }))[0];
+    expect(props?.choices).toEqual({ [typeId()]: optionId(1) });
+    expect(props?.wordings["39500"]).toEqual(
+      shareWording(line, { priceCents: 39500, sizeName: "Half share", firstPickup: pickupWeek(season, "2027-05-30", null), language: "en" }),
+    );
+  });
+
+  it("AC19: at the cap, held by the row itself, the member sees the payment step and no sold-out card", async () => {
+    stock({ cap: 1 });
+    await strandShare((await signIn()).id);
+    const element = await render({ payError: "soldout" });
+    expect(soldOutCardOf(element)).toBeUndefined();
+    expect(paymentsOf(element)).toHaveLength(1);
+  });
+
+  it("AC19: payError=error is not shown over it: the only alert is the retry notice", async () => {
+    await strandShare((await signIn()).id);
+    const { html } = await rendered({ payError: "error" });
+    expect(alertTexts(html)).toEqual([line("supperClub.retryNotice")]);
+  });
+
+  it("AC19: with no row out, payError=unknown shows the retry notice above the payment step, under the size picker", async () => {
+    await signIn();
+    const { element, html, texts } = await rendered({ payError: "unknown", [typeId()]: optionId(1) });
+    expect(pickersOf(element)).toHaveLength(1);
+    expect(alertTexts(html)).toEqual([line("supperClub.retryNotice")]);
+    const { retry, legend } = retryThenLegend(texts);
+    expect(retry).toBeGreaterThanOrEqual(0);
+    expect(legend).toBeGreaterThan(retry);
+  });
+});
+
+// Issue 286, AC20: a refused pay lands on /csa#buy (app/csa/actions.test.ts), so the card it lands on carries id="buy".
+/** The runs of text inside the one element whose id is `buy`, read from the markup; null when no element, or more than one, has it. */
+const textsUnderBuy = (html: string): string[] | null => {
+  const opens = [...html.matchAll(/<(\w+)\b[^>]*\bid="buy"[^>]*>/g)];
+  const [open] = opens;
+  if (opens.length !== 1 || open === undefined) return null;
+  const tag = open[1] ?? "";
+  const start = (open.index ?? 0) + open[0].length;
+  const tags = new RegExp(`<(/?)${tag}\\b[^>]*>`, "g");
+  tags.lastIndex = start;
+  let depth = 1;
+  for (let match = tags.exec(html); match !== null; match = tags.exec(html)) {
+    depth += match[1] === "/" ? -1 : 1;
+    if (depth === 0) return textsOf(html.slice(start, match.index));
+  }
+  return null;
+};
+
+describe("AC20 (issue 286) — the card a refused pay lands on carries id=\"buy\"", () => {
+  it("AC20: signed in, after a decline, the one element with id=\"buy\" holds the buy card's title and the decline notice", async () => {
+    await signIn();
+    const { html } = await rendered({ payError: "declined", [typeId()]: optionId(1) });
+    expect(textsUnderBuy(html)).toEqual(expect.arrayContaining([line("csa.buyTitle"), line("supperClub.payDeclined")]));
+  });
+
+  it("AC20: at the cap, after the last share went, the one element with id=\"buy\" holds the sold-out card's title and its notice", async () => {
+    stock({ cap: 1 });
+    await holdAShare();
+    await signIn();
+    const { html } = await rendered({ payError: "soldout" });
+    expect(textsUnderBuy(html)).toEqual(expect.arrayContaining([line("csa.soldOut.title"), line("csa.soldOut.notice")]));
   });
 });

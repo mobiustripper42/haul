@@ -12,6 +12,7 @@ import { chargeLine } from "@core/ledger-charge.js";
 import type { Member } from "@core/members.js";
 import { firstPickup } from "@core/pickup-week.js";
 import type { ProductInput, ProductWithOptions } from "@core/products.js";
+import { PaymentsError } from "@core/ports/payments.js";
 import { signSession } from "@core/sign-in/session.js";
 import { signUp } from "@core/signup.js";
 import { emptyRequest } from "../next-headers-fake";
@@ -336,5 +337,50 @@ describe("AC18 — a Supper Club member buys a share", () => {
     expect(await buy(pay())).toBe("/csa/done");
     expect(await activeShare()).not.toBeNull();
     expect(await clubState()).toEqual(before);
+  });
+});
+
+// Issue 286, AC19 and AC20: a pay with no answer, and where every refused pay lands. Square's answer lost on the way back.
+const noAnswer = () => new DOMException("The operation timed out.", "TimeoutError");
+
+describe("AC19 — a pay whose answer was lost", () => {
+  it("AC19: a charge with no answer lands on /csa with payError=unknown and the size kept", async () => {
+    signIn();
+    vi.spyOn(services.payments, "charge").mockRejectedValue(noAnswer());
+    expect(landed(await buy(pay()))).toEqual({ path: "/csa", query: { payError: "unknown", ...sizeKept() } });
+  });
+});
+
+describe("AC20 — a refused pay lands on the buy card", () => {
+  /** Another member's share with its charge out: the one spot at a cap of 1 is held. */
+  const holdTheLastShare = async () => {
+    await stock({ cap: 1 });
+    const other = await repo.createMember({ email: "grace@example.com" });
+    const held = await repo.savePendingSignup({
+      memberId: other.id,
+      productId: season.id,
+      choices: sizeKept(),
+      firstChargeCents: FULL,
+      weeklyCents: FULL,
+      pickupDate: "2027-05-30",
+      consentText: "I agree.",
+      consentAt: T0,
+    });
+    await repo.startSignupCharge(held.subscriptionId, T0);
+  };
+  const outage = () => new PaymentsError({ status: 503, category: "API_ERROR", code: "SERVICE_UNAVAILABLE", detail: "Try later." });
+
+  it.each<[string, () => unknown, () => FormData]>([
+    ["consent", () => undefined, unticked],
+    ["declined", () => services.payments.declineCard(SOURCE, "GENERIC_DECLINE"), pay],
+    ["unknown", () => vi.spyOn(services.payments, "charge").mockRejectedValue(noAnswer()), pay],
+    ["error", () => vi.spyOn(services.payments, "findCustomersByEmail").mockRejectedValueOnce(outage()), pay],
+    ["soldout", holdTheLastShare, pay],
+  ])("AC20: a pay refused with payError=%s lands on /csa, ending in #buy", async (payError, arrange, fields) => {
+    await arrange();
+    signIn();
+    const to = await buy(fields());
+    expect(landed(to)).toMatchObject({ path: "/csa", query: { payError } });
+    expect(new URL(to, services.siteUrl).hash).toBe("#buy");
   });
 });
