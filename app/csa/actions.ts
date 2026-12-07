@@ -1,16 +1,20 @@
 "use server";
 
 // Pay on /csa (issue 286): the share's one charge for the season, through the shared signup. Each landing is a path fixed in
-// paths.ts, never a form value; a share sends no email here (task 3.6 adds its own).
+// paths.ts, never a form value; the share's confirmation email goes after the response (issue 287).
 import { redirect } from "next/navigation";
 import { resolveChoices } from "@core/choices.js";
+import { siteLink } from "@core/email-templates.js";
 import { clevelandDate, firstPickup } from "@core/pickup-week.js";
-import { priceOfChoices } from "@core/products.js";
+import type { Repository } from "@core/ports/repository.js";
+import { priceOfChoices, type ProductWithOptions } from "@core/products.js";
 import { signUp, type SignupResult } from "@core/signup.js";
+import { deliverShareConfirmation } from "@core/signup-email.js";
 import { getLanguage, getTranslator } from "../language";
-import { getPayments, getRepository } from "../services";
+import { ACCOUNT_PATH } from "../paths";
+import { getEmail, getPayments, getRepository, getSiteUrl } from "../services";
 import { getSignedInMember } from "../session";
-import { textField } from "../sign-in/shared";
+import { sendAfterResponse, textField } from "../sign-in/shared";
 import { PAY_ERROR_SOLD_OUT } from "../supper-club/paths";
 import { BUY_ANCHOR, CSA_ALREADY_FROM_PAY_PATH, CSA_DONE_PATH, CSA_PATH } from "./paths";
 import { shareWording, sizeNameOf } from "./payment-wording";
@@ -54,6 +58,30 @@ function landing(result: SignupResult, choices: Record<string, string>): string 
 }
 
 /**
+ * The share's confirmation email, after the response, and only for the request that flipped the row to confirmed
+ * (`confirmedNow`), so no path can send it twice. Every read runs in the store step and the site address in the send step,
+ * so a failure is logged and never reaches a share that is already paid. Mirrors the Supper Club's.
+ */
+function sendShareConfirmationAfterResponse(repo: Repository, memberId: string, season: ProductWithOptions, result: SignupResult): void {
+  if (result.outcome !== "paid" || !result.confirmedNow) return;
+  sendAfterResponse(
+    memberId,
+    async () => {
+      const member = await repo.findMemberById(memberId);
+      if (!member) throw new Error("The member is gone");
+      const confirmation = await repo.findSignupConfirmation(memberId, season.id);
+      if (!confirmation) throw new Error("The share has no confirmation");
+      return { member, confirmation };
+    },
+    async ({ member, confirmation }) => {
+      const siteUrl = getSiteUrl();
+      await deliverShareConfirmation(getEmail(), member, confirmation, season, siteLink(siteUrl, ACCOUNT_PATH), siteUrl);
+    },
+    "share email not delivered",
+  );
+}
+
+/**
  * Pay for a share. A visitor goes back to the page, and an unticked box back to it with the size kept; otherwise the season,
  * the price, the first pickup and the consent wording are all worked out here, from the option ids and the clock. Nothing of the
  * sort is read from the form but the pick, the card token and the tick.
@@ -81,5 +109,6 @@ export async function buyShare(formData: FormData): Promise<void> {
     { repo, payments: getPayments(), now, clock: () => new Date() },
     { productId: season.id, memberId: member.id, choices, sourceId: textField(formData, "sourceId"), consentText: wording.consentText },
   );
+  sendShareConfirmationAfterResponse(repo, member.id, season, result);
   redirect(landing(result, choices));
 }

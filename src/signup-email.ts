@@ -1,10 +1,59 @@
 import { legalFooter, withSignOff } from "./email-templates.js";
-import { createTranslator } from "./i18n.js";
+import { createTranslator, type Translator } from "./i18n.js";
 import type { Member } from "./members.js";
 import { formatUsdWhole } from "./money.js";
-import { firstPickupLine, formatPickupDate, pickupWhereLine } from "./pickup-week.js";
+import { firstPickupLine, formatPickupDate, pickupWhereLine, sharePickupLines } from "./pickup-week.js";
 import type { EmailPort, EmailReceipt } from "./ports/email.js";
 import type { SignupConfirmation } from "./ports/repository.js";
+import type { ProductWithOptions } from "./products.js";
+import { seasonPickupDays } from "./season.js";
+
+/** What ends both confirmation emails: the sign-off, the address, why the member is getting it, and the legal footer. */
+function withEmailEnding(t: Translator, blocks: string[], footerReason: string, siteUrl: string): string {
+  const footer = [t("brand.address"), footerReason].join("\n");
+  return `${withSignOff(t, blocks.join("\n\n"))}\n${footer}\n\n${legalFooter(t, siteUrl)}`;
+}
+
+/**
+ * Issue 287: the confirmation email for a paid share, in the member's language, which doubles as its receipt. It reads the
+ * pickup lines from `sharePickupLines`, as `/csa/done` does, so the two can't disagree, and names the season's last pickup day,
+ * so it rejects when the season has none. It names no weekly charge and no weekly menu: the share is paid for the season.
+ */
+export async function deliverShareConfirmation(
+  email: EmailPort,
+  member: Member,
+  confirmation: SignupConfirmation,
+  season: ProductWithOptions,
+  accountUrl: string,
+  siteUrl: string,
+): Promise<EmailReceipt> {
+  const days = seasonPickupDays(season);
+  if (!days) throw new Error("The season has no pickup days");
+  const t = createTranslator(member.language);
+  const lines = sharePickupLines(t, confirmation, days.last, member.language);
+  const subject = t("email.shareConfirmation.subject");
+  const heading = member.firstName === null ? t("csa.done.title") : t("email.shareConfirmation.heading", { firstName: member.firstName });
+
+  const blocks = [
+    heading,
+    t("email.shareConfirmation.thanks"),
+    [
+      ...confirmation.options.map((option) => `${option.typeName}: ${option.optionName}`),
+      t("email.shareConfirmation.charged", {
+        date: formatPickupDate(confirmation.chargedDate, member.language),
+        amount: formatUsdWhole(confirmation.firstChargeCents),
+      }),
+      lines.firstPickup,
+    ].join("\n"),
+    [t("email.signupConfirmation.pickup"), lines.where, lines.season, t("csa.donated")].join("\n"),
+    t("csa.done.next.paid"),
+    `${t("supperClub.done.account")}: ${accountUrl}`,
+    t("email.signupConfirmation.signIn"),
+    t("email.signupConfirmation.questions"),
+  ];
+  const text = withEmailEnding(t, blocks, t("email.shareConfirmation.footerReason"), siteUrl);
+  return email.send({ to: member.email, subject, text });
+}
 
 /**
  * The confirmation email, in the member's language, through the email port. It builds its own text:
@@ -48,7 +97,6 @@ export function deliverSignupConfirmation(
     t("email.signupConfirmation.signIn"),
     t("email.signupConfirmation.questions"),
   ];
-  const footer = [t("brand.address"), t("email.signupConfirmation.footerReason")].join("\n");
-  const text = `${withSignOff(t, blocks.join("\n\n"))}\n${footer}\n\n${legalFooter(t, siteUrl)}`;
+  const text = withEmailEnding(t, blocks, t("email.signupConfirmation.footerReason"), siteUrl);
   return email.send({ to: member.email, subject, text });
 }

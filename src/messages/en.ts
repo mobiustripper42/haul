@@ -559,13 +559,19 @@ export const en = {
   "csa.closed.bodyNoDate": "Sales for this season have closed.",
   "csa.already.title": "You already have a summer share",
   "csa.done.title": "You have a summer share",
-  "csa.done.thanks": "Thank you, {firstName}.",
-  "csa.done.thanksNoName": "Thank you.",
+  "csa.done.thanks": "Thank you, {firstName}. We emailed a confirmation to {email}.",
+  "csa.done.thanksNoName": "Thank you. We emailed a confirmation to {email}.",
   "csa.done.boxTitle": "Your share",
   "csa.done.paid": "{price} for the whole season",
   "csa.done.pickupWhere": "{day}s at the farm store, 2304 Bridge Ave. Give your name at the counter.",
   "csa.done.next.paid": "Your share is paid in full. Nothing more is charged.",
   "csa.done.next.pickup": "Pick up every {day} from {first} to {last}.",
+  // Issue 287: the share's confirmation email, which reads the csa.done.* and csa.donated keys beside these.
+  "email.shareConfirmation.subject": "Receipt: you have a summer share",
+  "email.shareConfirmation.heading": "You have a summer share, {firstName}",
+  "email.shareConfirmation.thanks": "Thank you for buying a share. Here is what you bought.",
+  "email.shareConfirmation.charged": "Charged {date}: {amount}, for the whole season",
+  "email.shareConfirmation.footerReason": "You are getting this email because you bought a summer share.",
   // Issue 297: the note on a charge's Square line, read by the farm in Square, so English only.
   "square.line.week": "Week of {date}",
   // Issue 286: a share's note, naming its first pickup day.

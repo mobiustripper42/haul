@@ -44,8 +44,10 @@ export default async function CsaDone() {
                 <path d="M15 24.5l6 6 12-13" className="stroke-success" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               <Heading>{t("csa.done.title")}</Heading>
-              <p className="text-ink-muted">
-                {member.firstName === null ? t("csa.done.thanksNoName") : t("csa.done.thanks", { firstName: member.firstName })}
+              <p className="text-ink-muted wrap-anywhere">
+                {member.firstName === null
+                  ? t("csa.done.thanksNoName", { email: member.email })
+                  : t("csa.done.thanks", { firstName: member.firstName, email: member.email })}
               </p>
             </div>
             <ShareBox t={t} language={language} confirmation={confirmation} lastDay={days.last} />

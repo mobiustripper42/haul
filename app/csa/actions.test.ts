@@ -2,11 +2,14 @@
 // app/supper-club/actions.test.ts holds joinSupperClub: `next/headers` is faked, `redirect` throws as the real one does,
 // and `after` collects its callback for the test to run. What signUp does with a product, its sales check and its cap is
 // src/signup.test.ts's; this holds the door: what the action hands signUp, where each outcome lands, and what a paid share
-// leaves behind (the row, the card, the consent, the order line, no email, a Supper Club subscription untouched).
+// leaves behind (the row, the card, the consent, the order line, a Supper Club subscription untouched). Issue 287: the share's
+// confirmation email, sent after the response only by the request that confirmed the row; its words and values are
+// src/share-email.test.ts's.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeEmail } from "@core/adapters/fake-email.js";
 import { FakePayments } from "@core/adapters/fake-payments.js";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
+import { siteLink } from "@core/email-templates.js";
 import { createTranslator } from "@core/i18n.js";
 import { chargeLine } from "@core/ledger-charge.js";
 import type { Member } from "@core/members.js";
@@ -14,8 +17,10 @@ import { firstPickup } from "@core/pickup-week.js";
 import type { ProductInput, ProductWithOptions } from "@core/products.js";
 import { PaymentsError } from "@core/ports/payments.js";
 import { signSession } from "@core/sign-in/session.js";
+import { deliverShareConfirmation } from "@core/signup-email.js";
 import { signUp } from "@core/signup.js";
 import { emptyRequest } from "../next-headers-fake";
+import { ACCOUNT_PATH } from "../paths";
 import { redirectOf } from "../screen-test-helpers";
 import { SUPPER_CLUB_FROM_PAY } from "../supper-club/paths";
 import { shareWording } from "./payment-wording";
@@ -307,10 +312,66 @@ describe("AC15 — the card is saved", () => {
   });
 });
 
-describe("AC16 — no email in this task", () => {
-  it("AC16: a paid share lands on /csa/done and sends no email, then or after the response", async () => {
+// Issue 287, AC1 and AC4: whether the share's confirmation goes, and to whom. Its words and values are src/share-email.test.ts's.
+describe("AC1 (issue 287) — paying for a share sends one email", () => {
+  it("AC1: a share this request confirms lands on /csa/done and, after the response, sends the member one email, built by deliverShareConfirmation from findSignupConfirmation", async () => {
     signIn();
     expect(await buy(pay())).toBe("/csa/done");
+    await runScheduled();
+    expect(services.email.sent.map((message) => message.to)).toEqual([ADA]);
+    const saved = await repo.findMemberById(member.id);
+    const confirmation = await repo.findSignupConfirmation(member.id, season.id);
+    expect(confirmation).not.toBeNull();
+    const expected = new FakeEmail();
+    if (saved && confirmation) await deliverShareConfirmation(expected, saved, confirmation, season, siteLink(services.siteUrl, ACCOUNT_PATH), services.siteUrl);
+    expect(services.email.sent).toEqual(expected.sent);
+  });
+});
+
+describe("AC4 (issue 287) — no second email", () => {
+  /** Another tab's confirm lands while this request waits on Square's reply: this request's result is paid, not confirmed by it. */
+  const otherTabConfirmsDuringCharge = () => {
+    const real = services.payments.charge.bind(services.payments);
+    vi.spyOn(services.payments, "charge").mockImplementationOnce(async (input) => {
+      const result = await real(input);
+      if (result.outcome === "paid") await repo.confirmSignupRows(input.referenceId ?? "no reference", result.paymentId, input.amountCents, T0);
+      return result;
+    });
+  };
+
+  it("AC4: a paid share whose row another tab confirmed while it paid lands on /csa/done and sends no email, then or after the response", async () => {
+    signIn();
+    otherTabConfirmsDuringCharge();
+    expect(await buy(pay())).toBe("/csa/done");
+    await runScheduled();
+    expect(services.email.sent).toEqual([]);
+  });
+
+  it.each<[string, () => unknown]>([
+    ["declined", () => services.payments.declineCard(SOURCE, "GENERIC_DECLINE")],
+    ["unknown", () => vi.spyOn(services.payments, "charge").mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"))],
+  ])("AC4: a pay that is %s sends no email, then or after the response", async (_outcome, arrange) => {
+    arrange();
+    signIn();
+    expect(landed(await buy(pay())).path).toBe("/csa");
+    await runScheduled();
+    expect(services.email.sent).toEqual([]);
+  });
+
+  it("AC4: a pay by a member whose share is already active lands on /csa/already and sends no email, then or after the response", async () => {
+    const row = await repo.savePendingSignup({
+      memberId: member.id,
+      productId: season.id,
+      choices: sizeKept(),
+      firstChargeCents: FULL,
+      weeklyCents: FULL,
+      pickupDate: "2027-05-30",
+      consentText: "I agree.",
+      consentAt: T0,
+    });
+    await repo.confirmSignupRows(row.ledgerId, "PAYMENT_EARLIER", row.amountCents, T0);
+    signIn();
+    expect(landed(await buy(pay())).path).toBe("/csa/already");
     await runScheduled();
     expect(services.email.sent).toEqual([]);
   });
