@@ -371,7 +371,7 @@ describe("AC10 — what /csa gives the sold-out card", () => {
 describe("AC11 — the left column's two photos", () => {
   const photosOf = (element: ReactNode) => findAll(columnsOf(element).left, Photo).map((photo) => photo.props as unknown as ComponentProps<typeof Photo>);
 
-  it("AC11: the left column holds exactly two Photos: the farm's file, then the shares' file, each as imported", async () => {
+  it("AC11: the left column holds exactly two Photos: the harvest's file, then the shares' file, each as imported", async () => {
     expect(photosOf(await render()).map((photo) => photo.file)).toEqual([harvestPhoto, sharesPhoto]);
   });
 
