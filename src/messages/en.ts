@@ -543,8 +543,33 @@ export const en = {
   "csa.accountPrompt": "Sign in or create an account to buy.",
   "csa.soldOut.title": "Summer shares are sold out",
   "csa.soldOut.body": "All the shares for this season are taken.",
+  // Issue 286: the share's payment step, its refusals and its two pages.
+  "csa.pay.cardHint": "Secure card entry by Square. Your card is charged once, today.",
+  "csa.pay.todayLabel": "Today, for the whole season",
+  "csa.pay.pickupLine": "First pickup: {date}. Nothing more is charged after today.",
+  "csa.pay.consent": "I agree to pay {price} today for a {size}, and to the {terms} and {privacy}. A share can't be cancelled or refunded.",
+  "csa.pay.consentError": "Check the box to agree to the payment.",
+  "csa.pay.button": "Buy and pay {price}",
+  "csa.pay.capHint": "Limited supply of shares. No sales tax.",
+  "csa.soldOut.notice": "Summer shares sold out before your payment went through. Nothing was charged.",
+  "csa.notOpen.title": "Summer shares are not on sale yet",
+  "csa.notOpen.body": "Sales open {date}. Come back then to choose a size and buy.",
+  "csa.closed.title": "Summer share sales have closed",
+  "csa.closed.body": "Sales for this season closed {date}.",
+  "csa.closed.bodyNoDate": "Sales for this season have closed.",
+  "csa.already.title": "You already have a summer share",
+  "csa.done.title": "You have a summer share",
+  "csa.done.thanks": "Thank you, {firstName}.",
+  "csa.done.thanksNoName": "Thank you.",
+  "csa.done.boxTitle": "Your share",
+  "csa.done.paid": "{price} for the whole season",
+  "csa.done.pickupWhere": "{day}s at the farm store, 2304 Bridge Ave. Give your name at the counter.",
+  "csa.done.next.paid": "Your share is paid in full. Nothing more is charged.",
+  "csa.done.next.pickup": "Pick up every {day} from {first} to {last}.",
   // Issue 297: the note on a charge's Square line, read by the farm in Square, so English only.
   "square.line.week": "Week of {date}",
+  // Issue 286: a share's note, naming its first pickup day.
+  "square.line.season": "Whole season, first pickup {date}",
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

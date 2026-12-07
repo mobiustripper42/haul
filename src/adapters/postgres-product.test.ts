@@ -353,9 +353,9 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
     });
 
     it("AC11: a double submit gives one subscription, one ledger row and one charge", async () => {
-      const { member, choices } = await fixture();
+      const { product, member, choices } = await fixture();
       const payments = new FakePayments();
-      const submit = () => signUp(deps(payments), { memberId: member.id, choices, sourceId: "cnon:card-nonce-ok", consentText: CONSENT });
+      const submit = () => signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: "cnon:card-nonce-ok", consentText: CONSENT });
       const results = await Promise.all([submit(), submit()]);
       expect(results.map((result) => result.outcome)).toContain("paid");
       expect(payments.charges).toHaveLength(1);
@@ -364,9 +364,9 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
     });
 
     it("AC8: everything a paid signUp writes names the member as its actor, and it records no event", async () => {
-      const { member, choices } = await fixture();
+      const { product, member, choices } = await fixture();
       const m = await mark();
-      const result = await signUp(deps(new FakePayments()), { memberId: member.id, choices, sourceId: "cnon:card-nonce-ok", consentText: CONSENT });
+      const result = await signUp(deps(new FakePayments()), { productId: product.id, memberId: member.id, choices, sourceId: "cnon:card-nonce-ok", consentText: CONSENT });
       expect(result.outcome).toBe("paid");
       const rows = await auditSince(m);
       expect(new Set(rows.map((row) => row.table_name))).toEqual(new Set(["members", "subscriptions", "subscription_options", "ledger"]));
@@ -375,11 +375,11 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
     });
 
     it("AC9: everything a declined signUp writes or records names the member as its actor", async () => {
-      const { member, choices } = await fixture();
+      const { product, member, choices } = await fixture();
       const payments = new FakePayments();
       payments.declineCard("cnon:card-nonce-ok", "GENERIC_DECLINE");
       const m = await mark();
-      const result = await signUp(deps(payments), { memberId: member.id, choices, sourceId: "cnon:card-nonce-ok", consentText: CONSENT });
+      const result = await signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: "cnon:card-nonce-ok", consentText: CONSENT });
       expect(result.outcome).toBe("declined");
       const rows = await auditSince(m);
       expect(rows.filter((row) => row.event === "card_declined")).toHaveLength(1);
@@ -474,13 +474,13 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       });
 
       it("AC23 (issue 254): two submits of two cards at once over a charge that got no answer: one payment, and the row ends paid once", async () => {
-        const { member, choices } = await fixture();
+        const { product, member, choices } = await fixture();
         const payments = new FakePayments();
         const charge = payments.charge.bind(payments);
         payments.charge = async () => {
           throw new DOMException("The operation timed out.", "TimeoutError");
         };
-        const submit = (sourceId: string) => signUp(deps(payments), { memberId: member.id, choices, sourceId, consentText: CONSENT });
+        const submit = (sourceId: string) => signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId, consentText: CONSENT });
         expect((await submit("cnon:first")).outcome).toBe("unknown");
         payments.charge = charge;
         const results = await Promise.all([submit("cnon:second"), submit("cnon:third")]);
@@ -517,9 +517,9 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       };
 
       it("AC11: a tab whose save lands after the first confirms gets already_subscribed, with no second row or charge", async () => {
-        const { member, choices } = await fixture();
+        const { product, member, choices } = await fixture();
         const payments = await withCustomer(member.id);
-        const submit = (sourceId: string) => signUp(deps(payments), { memberId: member.id, choices, sourceId, consentText: CONSENT });
+        const submit = (sourceId: string) => signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId, consentText: CONSENT });
         const read = repo.findPendingSignup;
         vi.spyOn(repo, "findPendingSignup").mockImplementationOnce(async function (this: Repository, memberId, productId) {
           const found = await read.call(this, memberId, productId);
@@ -613,7 +613,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
           }
         });
 
-        const submit = (at: number, sourceId: string) => signUp(deps(payments), { memberId: member.id, choices: box(at), sourceId, consentText: CONSENT });
+        const submit = (at: number, sourceId: string) => signUp(deps(payments), { productId: product.id, memberId: member.id, choices: box(at), sourceId, consentText: CONSENT });
         const cheap = submit(0, FIRST_TAB).finally(cheapDone.open);
         await cheapAtBind.opened;
         const results = await Promise.all([cheap, submit(1, SECOND_TAB).finally(dearDone.open)]);
@@ -654,14 +654,14 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       });
 
       it("AC11: a charge that no longer matches the ledger leaves both rows pending, and the event holds both amounts", async () => {
-        const { member, choices } = await fixture();
+        const { product, member, choices } = await fixture();
         const payments = new FakePayments();
         const charge = payments.charge.bind(payments);
         payments.charge = async (request) => {
           await pool.query("update ledger set amount_cents = 9000");
           return charge(request);
         };
-        const result = await signUp(deps(payments), { memberId: member.id, choices, sourceId: FIRST_TAB, consentText: CONSENT });
+        const result = await signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: FIRST_TAB, consentText: CONSENT });
         expect(result.outcome).toBe("unknown");
         expect(payments.charges.map((request) => request.amountCents)).toEqual([8000]);
         expect((await pool.query("select status from subscriptions")).rows).toEqual([{ status: "pending" }]);
@@ -731,13 +731,13 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       });
 
       it("AC6, AC10 (issue 57): a refusal at the check writes no signup rows, and one sold_out event under the member, keyed on them", async () => {
-        const { input, member, choices } = await cappedAt(1);
+        const { product, input, member, choices } = await cappedAt(1);
         const held = await repo.savePendingSignup({ ...input, memberId: await rival() });
         await repo.startSignupCharge(held.subscriptionId, SENT_AT);
         const payments = new FakePayments();
         const m = await mark();
 
-        const result = await signUp(deps(payments), { memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT });
+        const result = await signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT });
 
         expect(result.outcome).toBe("sold_out");
         expect(await auditSince(m)).toEqual([{ table_name: "members", operation: "event", event: "sold_out", actor: `member:${member.id}` }]);
@@ -747,7 +747,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       });
 
       it("AC7, AC10 (issue 57): the last spot going after the check leaves the row with no charge out, charges nothing, and records sold_out under the member", async () => {
-        const { input, member, choices } = await cappedAt(1);
+        const { product, input, member, choices } = await cappedAt(1);
         const grace = await rival();
         const payments = new FakePayments();
         stopBeforeBind([member.id], async () => {
@@ -756,7 +756,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
         });
         const m = await mark();
 
-        const result = await signUp(deps(payments), { memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT });
+        const result = await signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT });
 
         expect(result.outcome).toBe("sold_out");
         expect(payments.charges).toEqual([]);
@@ -767,14 +767,14 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       });
 
       it("AC8 (issue 57): two signups binding for the last spot at once: exactly one pays, the other is sold_out, and one charge is made", async () => {
-        const { member, choices } = await cappedAt(1);
+        const { product, member, choices } = await cappedAt(1);
         const grace = await rival();
         const payments = new FakePayments();
         meetBeforeBind([member.id, grace]);
 
         const results = await Promise.all([
-          signUp(deps(payments), { memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT }),
-          signUp(deps(payments), { memberId: grace, choices, sourceId: OTHER_SOURCE, consentText: CONSENT }),
+          signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT }),
+          signUp(deps(payments), { productId: product.id, memberId: grace, choices, sourceId: OTHER_SOURCE, consentText: CONSENT }),
         ]);
 
         expect(results.map((result) => result.outcome).sort()).toEqual(["paid", "sold_out"]);
@@ -806,7 +806,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
       });
 
       it("AC11 (issue 57): a decline at the charge writes the ledger row and its event, nothing else, and another member can then take the spot", async () => {
-        const { member, choices } = await cappedAt(1);
+        const { product, member, choices } = await cappedAt(1);
         const payments = new FakePayments();
         payments.declineCard(SOURCE, "GENERIC_DECLINE");
         const charge = payments.charge.bind(payments);
@@ -815,7 +815,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
           m = await mark();
           return charge(request);
         };
-        const result = await signUp(deps(payments), { memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT });
+        const result = await signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT });
 
         expect(result.outcome).toBe("declined");
         expect((await auditSince(m)).map((row) => [row.table_name, row.operation, row.event])).toEqual([
@@ -823,7 +823,7 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
           ["members", "event", "card_declined"],
         ]);
 
-        const next = await signUp(deps(payments), { memberId: await rival(), choices, sourceId: OTHER_SOURCE, consentText: CONSENT });
+        const next = await signUp(deps(payments), { productId: product.id, memberId: await rival(), choices, sourceId: OTHER_SOURCE, consentText: CONSENT });
         expect(next.outcome).toBe("paid");
       });
 
@@ -875,13 +875,13 @@ describe.skipIf(!up)(`AC1 — findProductByName in <test db>_product${skipped}`,
         payments.charge = async () => {
           throw new DOMException("The operation timed out.", "TimeoutError");
         };
-        expect((await signUp(deps(payments), { memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT })).outcome).toBe("unknown");
+        expect((await signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: SOURCE, consentText: CONSENT })).outcome).toBe("unknown");
         const other = await repo.savePendingSignup({ ...input, memberId: await rival() });
         await repo.confirmSignupRows(other.ledgerId, "PAYMENT_OTHER", other.amountCents, PAID_AT);
         await pool.query("update products set cap = 1");
         payments.charge = charge;
 
-        expect((await signUp(deps(payments), { memberId: member.id, choices, sourceId: OTHER_SOURCE, consentText: CONSENT })).outcome).toBe("paid");
+        expect((await signUp(deps(payments), { productId: product.id, memberId: member.id, choices, sourceId: OTHER_SOURCE, consentText: CONSENT })).outcome).toBe("paid");
         expect(await repo.findActiveSubscription(member.id, product.id)).not.toBeNull();
         expect(await repo.countHeldSpots(product.id)).toBe(2);
       });

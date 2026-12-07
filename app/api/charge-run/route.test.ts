@@ -129,7 +129,7 @@ describe("AC1 — the secret fires the run", () => {
     await services.repo.claimCardUpdate(subscriptionId, RUN_AT);
     const row = await services.repo.findPendingCharge(subscriptionId);
     if (!row) throw new Error("the claimed row is gone");
-    const line = chargeLine(product.name, row);
+    const line = chargeLine(product, row);
     await services.payments.charge({
       customerId,
       sourceId: "cnon:card-update",

@@ -13,7 +13,8 @@ import { chargeLine, orderKey } from "./ledger-charge.js";
 import type { Member } from "./members.js";
 import { IDEMPOTENCY_KEY_MAX, IdempotencyKeyReusedError, PaymentsError } from "./ports/payments.js";
 import { AUDIT_EVENT_KINDS, SignupRefusedError, type PendingSignup, type PendingSignupInput, type Repository } from "./ports/repository.js";
-import type { ProductWithOptions } from "./products.js";
+import { firstPickup } from "./pickup-week.js";
+import type { ProductInput, ProductWithOptions } from "./products.js";
 import { signUp } from "./signup.js";
 
 const NOW = new Date("2026-11-06T15:00:00.000Z");
@@ -80,7 +81,7 @@ const deps = (now: Date, clock: () => Date = () => now) => ({ repo, payments, no
 type Submit = { choices: Record<string, string>; sourceId: string; consentText: string; now: Date };
 
 const submit = ({ now = NOW, ...over }: Partial<Submit> = {}) =>
-  signUp(deps(now), { memberId: member.id, choices: picks(), sourceId: SOURCE, consentText: CONSENT, ...over });
+  signUp(deps(now), { productId: product.id, memberId: member.id, choices: picks(), sourceId: SOURCE, consentText: CONSENT, ...over });
 
 /** The member submits again, with the new card a second card entry gives, twenty minutes on unless told. */
 const again = (over: Partial<Submit> = {}) => submit({ now: LATER, sourceId: OTHER_SOURCE, ...over });
@@ -165,7 +166,7 @@ const otherTabBinds = async () => {
 
 /** Issue 297: what a row's charge carries besides the payment: the line chargeLine gives the row, and the key orderKey gives for it. */
 const sentFor = (row: PendingSignup) => {
-  const line = chargeLine(product.name, row);
+  const line = chargeLine(product, row);
   return { line, orderKey: orderKey(row, line) };
 };
 
@@ -497,7 +498,7 @@ describe("AC1, AC2 (issue 102) — paid_at is when the paid answer came back", (
     const save = vi.spyOn(repo, "savePendingSignup");
     const confirm = vi.spyOn(repo, "confirmSignupRows");
 
-    const result = await signUp(deps(NOW, clock), { memberId: member.id, choices: picks(), sourceId: SOURCE, consentText: CONSENT });
+    const result = await signUp(deps(NOW, clock), { productId: product.id, memberId: member.id, choices: picks(), sourceId: SOURCE, consentText: CONSENT });
 
     expect(result.outcome).toBe("paid");
     expect(confirm.mock.calls.map((call) => call[3])).toEqual([answered]);
@@ -519,7 +520,7 @@ describe("AC1, AC2 (issue 102) — paid_at is when the paid answer came back", (
     });
     const confirm = vi.spyOn(repo, "confirmSignupRows");
 
-    expect((await signUp(deps(LATER, clock), { memberId: member.id, choices: picks(), sourceId: OTHER_SOURCE, consentText: CONSENT })).outcome).toBe("paid");
+    expect((await signUp(deps(LATER, clock), { productId: product.id, memberId: member.id, choices: picks(), sourceId: OTHER_SOURCE, consentText: CONSENT })).outcome).toBe("paid");
 
     expect(charge).not.toHaveBeenCalled();
     expect(confirm.mock.calls.map((call) => call[3])).toEqual([found]);
@@ -847,7 +848,7 @@ describe("AC11 — a double submit or a second tab", () => {
   it("AC11: a member's rows are their own: another member pays beside them", async () => {
     const grace = await repo.saveAccount({ email: "grace@example.com", firstName: "Grace", lastName: "Hopper", phone: "216-555-0101", language: "en" });
     await submit();
-    const result = await signUp(deps(NOW), { memberId: grace.id, choices: picks(), sourceId: OTHER_SOURCE, consentText: CONSENT });
+    const result = await signUp(deps(NOW), { productId: product.id, memberId: grace.id, choices: picks(), sourceId: OTHER_SOURCE, consentText: CONSENT });
     expect(result.outcome).toBe("paid");
     expect(payments.charges).toHaveLength(2);
     expect(await repo.findActiveSubscription(grace.id, product.id)).not.toBeNull();
@@ -1037,7 +1038,7 @@ describe("issue 57 — the cap", () => {
   };
 
   /** Another member's whole signup, through the front door. */
-  const anotherSignsUp = async (now = NOW) => signUp(deps(now), { memberId: (await another()).id, choices: picks(), sourceId: `cnon:other-${++others}`, consentText: CONSENT });
+  const anotherSignsUp = async (now = NOW) => signUp(deps(now), { productId: product.id, memberId: (await another()).id, choices: picks(), sourceId: `cnon:other-${++others}`, consentText: CONSENT });
 
   const held = () => repo.countHeldSpots(product.id);
 
@@ -1433,7 +1434,7 @@ describe("issue 254 — charge the token, then save the card", () => {
   it("AC2 (issue 254): the moment is the clock's as the charge goes out, not the request's start", async () => {
     chargeGetsNoAnswer(2);
     const sentAt = new Date(NOW.getTime() + 2000);
-    await signUp(deps(NOW, () => sentAt), { memberId: member.id, choices: picks(), sourceId: SOURCE, consentText: CONSENT });
+    await signUp(deps(NOW, () => sentAt), { productId: product.id, memberId: member.id, choices: picks(), sourceId: SOURCE, consentText: CONSENT });
     expect(await pending()).toMatchObject({ ledgerStatus: "pending", chargeSentAt: sentAt });
   });
 
@@ -1769,7 +1770,7 @@ describe("AC3 (issue 297) — the signup's charge names what it pays for", () =>
     expect((await submit({ choices: picks(1, 1) })).outcome).toBe("paid");
     const [charge] = payments.charges;
     const row = rowOf(charge?.referenceId ?? "no charge");
-    const line = chargeLine("Supper Club", row);
+    const line = chargeLine(product, row);
     expect(payments.charges).toMatchObject([{ line, orderKey: orderKey(row, line) }]);
   });
 
@@ -1779,7 +1780,116 @@ describe("AC3 (issue 297) — the signup's charge names what it pays for", () =>
     expect((await again()).outcome).toBe("paid");
     const [charge] = payments.charges;
     const row = rowOf(charge?.referenceId ?? "no charge");
-    const line = chargeLine("Supper Club", row);
+    const line = chargeLine(product, row);
     expect(payments.charges).toMatchObject([{ sourceId: OTHER_SOURCE, line, orderKey: orderKey(row, line) }]);
+  });
+});
+
+// Issue 286: the shared signup takes the product it signs up for, and checks it is on sale before anything else. The sales
+// check's edges are onSale's (src/season.test.ts); here one not_open and one closed case of each kind show signUp uses it,
+// and refuses before writing anything or asking Square anything. What the share's pages do with each answer is
+// app/csa/actions.test.ts's.
+describe("issue 286 — signUp for the product it is given", () => {
+  const SEASON: ProductInput = {
+    name: "Summer CSA 2027",
+    cap: 300,
+    billing: "prepaid",
+    firstPickupDate: "2027-06-01",
+    lastPickupDate: "2027-10-31",
+    cutoffWeekday: 1,
+    cutoffTime: "24:00:00",
+    pickupFirstOffset: 2,
+    pickupLastOffset: 2,
+    optionTypes: [
+      {
+        name: "Share size",
+        position: 1,
+        options: [
+          { name: "Full share", priceCents: 79500, position: 1 },
+          { name: "Half share", priceCents: 39500, position: 2 },
+        ],
+      },
+    ],
+  };
+  const FULL = 79500;
+
+  /** The season beside the Supper Club, with `over` on its row. */
+  const season = (over: Partial<ProductInput> = {}) => repo.addProduct({ ...SEASON, ...over });
+  /** The pick of the season's first size. */
+  const fullShare = (on: ProductWithOptions): Record<string, string> => {
+    const [size] = on.optionTypes;
+    return { [size?.id ?? "no size type"]: size?.options[0]?.id ?? "no such size" };
+  };
+  const buy = (on: ProductWithOptions, productId = on.id) =>
+    signUp(deps(NOW), { productId, memberId: member.id, choices: fullShare(on), sourceId: SOURCE, consentText: "I agree to pay once." });
+
+  /** Nothing was written for the member and nothing was asked of Square. */
+  const expectNothingDone = async (on: ProductWithOptions, search: { mock: { calls: unknown[] } }) => {
+    expect(await repo.findPendingSignup(member.id, on.id)).toBeNull();
+    expect(await repo.findActiveSubscription(member.id, on.id)).toBeNull();
+    expect(search.mock.calls).toEqual([]);
+    expect(payments.customers).toEqual([]);
+    expect(payments.charges).toEqual([]);
+    expect((await stored())?.squareCustomerId).toBeNull();
+  };
+
+  describe("AC2 — one charge for the season", () => {
+    it("AC2: given the season's id, the member pays the size's price once, the season's subscription is active, and the Supper Club's is not", async () => {
+      const share = season();
+      expect((await buy(share)).outcome).toBe("paid");
+      expect(payments.charges.map((charge) => charge.amountCents)).toEqual([FULL]);
+      expect(await repo.findActiveSubscription(member.id, share.id)).not.toBeNull();
+      expect(await active()).toBeNull();
+    });
+
+    it("AC2: its one ledger row is the first pickup week's, at the full price, and paid", async () => {
+      const share = season();
+      await buy(share);
+      const subscription = await repo.findActiveSubscription(member.id, share.id);
+      const weeks = await repo.listMemberWeeks(subscription?.id ?? "no subscription");
+      expect(weeks.paid.map(({ weekOf, amountCents }) => ({ weekOf, amountCents }))).toEqual([{ weekOf: firstPickup(share, NOW, []).weekOf, amountCents: FULL }]);
+      expect(weeks.declined).toEqual([]);
+      expect(weeks.locked).toEqual([]);
+    });
+
+    it("AC2: a product id the repository does not hold is error, and nothing is written or charged", async () => {
+      const share = season();
+      const search = vi.spyOn(payments, "findCustomersByEmail");
+      expect((await buy(share, "4f7c1f3e-0000-4000-8000-000000000000")).outcome).toBe("error");
+      await expectNothingDone(share, search);
+    });
+  });
+
+  describe("AC8–AC11 — the sales check comes first", () => {
+    it("AC8: a season whose sales open after now is not_open, and nothing is written or charged", async () => {
+      const share = season({ salesOpen: new Date("2027-03-01T14:00:00.000Z") });
+      const search = vi.spyOn(payments, "findCustomersByEmail");
+      expect((await buy(share)).outcome).toBe("not_open");
+      await expectNothingDone(share, search);
+    });
+
+    it("AC9: a season whose sales closed before now is closed, and nothing is written or charged", async () => {
+      const share = season({ salesClose: new Date("2026-11-01T12:00:00.000Z") });
+      const search = vi.spyOn(payments, "findCustomersByEmail");
+      expect((await buy(share)).outcome).toBe("closed");
+      await expectNothingDone(share, search);
+    });
+
+    it("AC10: a season with no sales close whose first pickup would fall after its last pickup is closed, and nothing is written or charged", async () => {
+      const share = season({ firstPickupDate: "2026-06-02", lastPickupDate: "2026-10-31" });
+      const search = vi.spyOn(payments, "findCustomersByEmail");
+      expect((await buy(share)).outcome).toBe("closed");
+      await expectNothingDone(share, search);
+    });
+
+    it("AC11: the Supper Club with its sales closed before now is closed, and nothing is written or charged", async () => {
+      repo = new InMemoryRepository();
+      product = repo.addProduct({ ...product, salesClose: new Date("2026-11-01T12:00:00.000Z") });
+      member = await repo.saveAccount({ email: EMAIL, firstName: "Ada", lastName: "Lovelace", phone: "216-555-0100", language: "en" });
+      await repo.confirmMemberEmail(member.id, NOW);
+      const search = vi.spyOn(payments, "findCustomersByEmail");
+      expect((await submit()).outcome).toBe("closed");
+      await expectNothingDone(product, search);
+    });
   });
 });

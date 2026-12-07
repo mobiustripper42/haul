@@ -60,6 +60,10 @@ function landing(result: SignupResult, choices: Record<string, string> | null): 
       return SUPPER_CLUB_ALREADY_FROM_PAY_PATH;
     case "sold_out":
       return backToPage(PAY_ERROR_SOLD_OUT, choices);
+    // The Supper Club page does not show its sales window yet (issue 363): a refusal is the page's error.
+    case "not_open":
+    case "closed":
+      return backToPage("error", choices);
     default:
       return backToPage(result.outcome, choices);
   }
@@ -118,11 +122,11 @@ export async function joinSupperClub(formData: FormData): Promise<void> {
   const held = await repo.findPendingSignup(member.id, product.id);
   const result = await signUp(
     { repo, payments: getPayments(), now, clock: () => new Date() },
-    { memberId: member.id, choices, sourceId: textField(formData, "sourceId"), consentText: wording.consentText },
+    { productId: product.id, memberId: member.id, choices, sourceId: textField(formData, "sourceId"), consentText: wording.consentText },
   );
   sendConfirmationAfterResponse(repo, member.id, result);
   // A landing that sends the member back to the form shows what the row holds, once a charge was out over it.
   const backToForm = result.outcome === "declined" || result.outcome === "error" || result.outcome === "unknown";
-  const kept = backToForm && held !== null && isChargeOut(held) ? ((await picksOf(repo, member.id)) ?? choices) : choices;
+  const kept = backToForm && held !== null && isChargeOut(held) ? ((await picksOf(repo, member.id, product)) ?? choices) : choices;
   redirect(landing(result, kept));
 }

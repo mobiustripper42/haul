@@ -111,7 +111,7 @@ const ADA_PICKS = [
 /** Issue 297: what Ada's row's charge carries besides the payment: the line chargeLine gives the row, and the key orderKey gives for it. */
 const sentFor = (row: { ledgerId: string; amountCents: number; pickupDate: string }) => {
   const named = { ...row, options: ADA_PICKS };
-  const line = chargeLine(product.name, named);
+  const line = chargeLine(product, named);
   return { line, orderKey: orderKey(named, line) };
 };
 
@@ -876,7 +876,7 @@ describe("AC3 (issue 297) — the card update's charge names what it pays for", 
     const jan17 = await declined(JAN_17, 8000);
     expect(await update()).toEqual({ outcome: "paid", ledgerId: jan17 });
     const row = { ledgerId: jan17, amountCents: 8000, pickupDate: JAN_17, options: ADA_PICKS };
-    const line = chargeLine("Supper Club", row);
+    const line = chargeLine(product, row);
     expect(payments.charges).toMatchObject([{ line, orderKey: orderKey(row, line) }]);
   });
 });

@@ -83,6 +83,15 @@ export function salesState(product: Pick<ProductWithOptions, "salesOpen" | "sale
   return "open";
 }
 
+/** Every price the picks can come to: the sum of one option from each type. */
+export function pricesOf(product: ProductWithOptions): number[] {
+  let sums = new Set([0]);
+  for (const type of product.optionTypes) {
+    sums = new Set([...sums].flatMap((sum) => type.options.map((option) => sum + option.priceCents)));
+  }
+  return [...sums];
+}
+
 /** Whether the product is charged once up front (issue 282; DEC-064): the one test of the charge type, absent reading as weekly. */
 export function isPrepaid(product: Pick<ProductWithOptions, "billing">): boolean {
   return product.billing === "prepaid";

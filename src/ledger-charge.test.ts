@@ -14,7 +14,7 @@ import { sha256Key } from "./customer-match.js";
 import { createTranslator } from "./i18n.js";
 import { chargeLine, orderKey, sendCharge, settlePaid, takeCharge, weekNamed } from "./ledger-charge.js";
 import { mealLabel } from "./member-list.js";
-import { monthDay, pickupWeek, weekTitle } from "./pickup-week.js";
+import { formatShortDate, monthDay, pickupWeek, weekTitle } from "./pickup-week.js";
 import { IDEMPOTENCY_KEY_MAX, IdempotencyKeyReusedError, OrderAlreadyPaidError, PaymentsError, type Card, type ChargeLine } from "./ports/payments.js";
 import type { Actor, PendingSignup, PendingSignupInput, Repository } from "./ports/repository.js";
 
@@ -124,14 +124,58 @@ describe("chargeLine (issue 297)", () => {
     { typeName: "Which menu?", optionName: "Standard" },
   ];
 
+  /** Issue 286: the Supper Club as the repository holds it: weekly, picked up Sunday and Monday. */
+  const supperClub = () =>
+    repo.addProduct({ name: "Supper Club", cap: 50, firstPickupDate: "2027-01-03", cutoffWeekday: 1, cutoffTime: "24:00:00", optionTypes: [] });
+
   it("AC2: the line's name is the product's, its variation the picks as mealLabel joins them, and its note the week line for the row's own week, in English", () => {
-    const line = chargeLine("Supper Club", { options: OPTIONS, pickupDate: "2027-01-17" });
+    const line = chargeLine(supperClub(), { options: OPTIONS, pickupDate: "2027-01-17" });
     expect(line).toEqual({
       name: "Supper Club",
       variation: mealLabel(OPTIONS),
       note: createTranslator("en")("square.line.week", { date: monthDay("2027-01-17", "en") }),
     });
     expect(line.note).toContain(monthDay("2027-01-17", "en"));
+  });
+});
+
+// Issue 286, AC12: the note is chosen by billing. A prepaid product's names the season and its first pickup day, the row's
+// week plus the product's ordinary first offset; a weekly product's stays the week line, byte for byte, whatever its pickup
+// days (the Supper Club's own case is issue 297's AC2 above).
+describe("AC12 (issue 286) — chargeLine for a share", () => {
+  const SIZE = [{ typeName: "Share size", optionName: "Full share" }];
+  const t = createTranslator("en");
+  const product = (billing: "weekly" | "prepaid", pickupFirstOffset: number, pickupLastOffset: number) =>
+    repo.addProduct({
+      name: "Summer CSA 2027",
+      cap: 300,
+      billing,
+      firstPickupDate: "2027-06-01",
+      lastPickupDate: "2027-10-31",
+      cutoffWeekday: 1,
+      cutoffTime: "24:00:00",
+      pickupFirstOffset,
+      pickupLastOffset,
+      optionTypes: [],
+    });
+
+  it.each([
+    ["day 2, Tuesday June 1", 2, 2, "2027-06-01"],
+    ["days 5 to 7, from Friday June 4", 5, 7, "2027-06-04"],
+  ])("AC12: a prepaid product picked up on %s: its name, the size, and the season line with the first pickup day as a short date", (_days, first, last, firstDay) => {
+    expect(chargeLine(product("prepaid", first, last), { options: SIZE, pickupDate: "2027-05-30" })).toEqual({
+      name: "Summer CSA 2027",
+      variation: "Full share",
+      note: t("square.line.season", { date: formatShortDate(firstDay, "en") }),
+    });
+  });
+
+  it("AC12: a weekly product picked up on day 2 keeps the week line for the row's own week: billing chooses the note", () => {
+    expect(chargeLine(product("weekly", 2, 2), { options: SIZE, pickupDate: "2027-05-30" })).toEqual({
+      name: "Summer CSA 2027",
+      variation: "Full share",
+      note: t("square.line.week", { date: monthDay("2027-05-30", "en") }),
+    });
   });
 });
 

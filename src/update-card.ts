@@ -101,7 +101,7 @@ async function settle(deps: UpdateCardDeps, memberId: string, product: ProductWi
 
   const finish = async (): Promise<UpdateCardResult | { unknown: unknown }> => {
     if (!isChargeOut(row)) throw new Error("The row to charge has no charge out");
-    const taken = await takeCharge(repo, payments, actor, { row, line: chargeLine(product.name, row), first, sourceId, customerId: row.customerId, clock });
+    const taken = await takeCharge(repo, payments, actor, { row, line: chargeLine(product, row), first, sourceId, customerId: row.customerId, clock });
     if (taken.outcome === "refused") return { outcome: "error" };
     if (taken.outcome === "unknown") return { unknown: taken.error };
     if (taken.outcome === "declined") {

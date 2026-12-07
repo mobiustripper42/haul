@@ -3,18 +3,18 @@
 // the price following the pick and where each failed-pay message sits; that the page gives it the right
 // props, and keeps it out of the pickers' GET form, is app/supper-club/page.test.ts's. `paymentWording` is
 // real here, so a wording is what the page would hand over. Pay itself (the token, the action) is a browser's.
-// The section is a client component, so it is read through its markup.
+// The section is a client component, so it is read through its markup. Issue 286 moved it here, shared by the Supper
+// Club and /csa: the pay action is a prop (app/csa/page.test.ts holds which one /csa gives it), and a page with no
+// weekly price gives no weekly label, so the price panel has one row.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createTranslator } from "@core/i18n.js";
 import { en } from "@core/messages/en.js";
 import { formatUsdWhole } from "@core/money.js";
-import { alertTexts, attributesOf, screenMarkup, textsOf } from "../screen-test-helpers";
-import { paymentWording } from "./payment-wording";
 import { PaymentSection, type PaymentText } from "./payment-section";
-
-vi.mock("./actions", () => ({ joinSupperClub: async () => {} }));
+import { alertTexts, attributesOf, screenMarkup, textsOf } from "./screen-test-helpers";
+import { paymentWording } from "./supper-club/payment-wording";
 
 const t = createTranslator("en");
 const wordingFor = (priceCents: number) => paymentWording(t, { priceCents, firstPickup: "2027-01-03", language: "en" });
@@ -48,6 +48,7 @@ const render = (over: Partial<Parameters<typeof PaymentSection>[0]> = {}) =>
       choices: { size: "two", menu: "standard" },
       wordings: { "5000": wordingFor(5000), "8000": wordingFor(8000) },
       payError: undefined,
+      action: async () => {},
       text: TEXT,
       card: { testMode: false, applicationId: undefined, locationId: undefined, billing: { email: "ada@example.com" } },
       ...over,
@@ -165,5 +166,15 @@ describe("AC4, AC9, AC10a — what a failed pay shows", () => {
     const html = render();
     expect(alertTexts(html)).toEqual([]);
     expect(screenMarkup(html)).not.toContain(CONSENT_ERROR);
+  });
+});
+
+describe("AC1 (issue 286) — a price paid once", () => {
+  it("AC1: with no weekly label the price panel holds one row, the price, and the button carries the same amount", () => {
+    const once: PaymentText = { ...TEXT };
+    delete once.weeklyLabel;
+    const html = render({ text: once });
+    expect(panelAmounts(html)).toEqual([formatUsdWhole(5000)]);
+    expect(payButton(html)).toContain(formatUsdWhole(5000));
   });
 });

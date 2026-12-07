@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../components/ui/button";
-import { CardEntry, type CardEntryHandle } from "../../components/ui/card-entry";
-import { Checkbox } from "../../components/ui/checkbox";
-import { FieldError } from "../../components/ui/field-error";
-import { Hint } from "../../components/ui/hint";
-import { Notice } from "../../components/ui/notice";
-import { PricePanel } from "../../components/ui/price-panel";
-import { TextLink } from "../../components/ui/text-link";
-import { joinSupperClub } from "./actions";
-import type { PaymentWording } from "./payment-wording";
+import { Button } from "../components/ui/button";
+import { CardEntry, type CardEntryHandle } from "../components/ui/card-entry";
+import { Checkbox } from "../components/ui/checkbox";
+import { FieldError } from "../components/ui/field-error";
+import { Hint } from "../components/ui/hint";
+import { Notice } from "../components/ui/notice";
+import { PricePanel } from "../components/ui/price-panel";
+import { TextLink } from "../components/ui/text-link";
+import type { PaymentWording } from "./supper-club/payment-wording";
 
 /** The words the page has translated for this section, which a client component cannot get for itself. */
 export type PaymentText = {
@@ -22,7 +21,8 @@ export type PaymentText = {
   cardRefused: string;
   cardLoading: string;
   todayLabel: string;
-  weeklyLabel: string;
+  /** The weekly price row's label; a page with no weekly price gives none, so the price panel holds one row. */
+  weeklyLabel?: string;
   consentError: string;
   declined: string;
   error: string;
@@ -32,12 +32,13 @@ export type PaymentText = {
 const CONSENT_ERROR_ID = "consent-error";
 
 /**
- * Section 4, the pay form: its own POST form after the pickers' GET form, so Enter on a radio can never
+ * The pay form of the Supper Club's Join card (section 4) and of /csa's buy card, which differ in their words and in the
+ * server action Pay calls (`action`, issue 286): its own POST form after the pickers' GET form, so Enter on a radio can never
  * submit a payment. It copies the picks into hidden fields named by option type id, and follows the
  * radios as they change: `wordings` holds the words for every price a pick can come to (made on the
  * server, so the words shown and the words stored are one), and the price panel, the checkbox sentence
  * and the button follow the sum; given a `summary` (the picks of a row whose charge is out) the panel opens with it. Pay is the form's action: it asks `CardEntry` for a token, adds it to what
- * the form holds, and only then calls `joinSupperClub`; it does not go on without the tick.
+ * the form holds, and only then calls `action`; it does not go on without the tick.
  */
 export function PaymentSection({
   summary,
@@ -45,6 +46,7 @@ export function PaymentSection({
   choices: firstChoices,
   wordings,
   payError,
+  action,
   text,
   card,
 }: {
@@ -56,6 +58,8 @@ export function PaymentSection({
   /** The words for each price a pick can come to, by cents. */
   wordings: Record<string, PaymentWording>;
   payError: "consent" | "declined" | "error" | undefined;
+  /** The server action Pay calls once the card is tokenized. */
+  action: (formData: FormData) => Promise<void>;
   text: PaymentText;
   card: {
     testMode: boolean;
@@ -103,7 +107,7 @@ export function PaymentSection({
       return;
     }
     form.set("sourceId", token);
-    await joinSupperClub(form);
+    await action(form);
   }
 
   const consentShown = refused || (payError === "consent" && !ticked);
@@ -132,7 +136,7 @@ export function PaymentSection({
         summary={summary}
         rows={[
           { label: text.todayLabel, value: words.price },
-          { label: text.weeklyLabel, value: words.price },
+          ...(text.weeklyLabel === undefined ? [] : [{ label: text.weeklyLabel, value: words.price }]),
         ]}
         note={words.pickupLine}
       />

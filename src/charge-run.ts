@@ -164,7 +164,7 @@ async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: Pen
       await declineAndEmail(deps, product, row, "NO_CARD", report);
       return;
     } else {
-      const result = await sendCharge(payments, { row, line: chargeLine(product.name, row), sourceId: row.cardId, customerId: row.customerId, customerInitiated: false });
+      const result = await sendCharge(payments, { row, line: chargeLine(product, row), sourceId: row.cardId, customerId: row.customerId, customerInitiated: false });
       if (result.outcome === "declined") {
         await declineAndEmail(deps, product, row, result.code, report);
         return;
