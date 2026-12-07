@@ -17,9 +17,9 @@ function withEmailEnding(t: Translator, blocks: string[], footerReason: string, 
 /**
  * Issue 287: the confirmation email for a paid share, in the member's language, which doubles as its receipt. It reads the
  * pickup lines from `sharePickupLines`, as `/csa/done` does, so the two can't disagree, and names the season's last pickup day,
- * so it throws when the season has none. It names no weekly charge and no weekly menu: the share is paid for the season.
+ * so it rejects when the season has none. It names no weekly charge and no weekly menu: the share is paid for the season.
  */
-export function deliverShareConfirmation(
+export async function deliverShareConfirmation(
   email: EmailPort,
   member: Member,
   confirmation: SignupConfirmation,
