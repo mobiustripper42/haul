@@ -6,7 +6,6 @@ import { formatUsdWhole } from "@core/money.js";
 import { listedWeekTitle, pickupWhereLine, weekTitle } from "@core/pickup-week.js";
 import { CODE_TTL_MS } from "@core/sign-in/code.js";
 import { switchWeek } from "@core/switch-meal.js";
-import { Badge } from "../../components/ui/badge";
 import { BoldValue } from "../../components/ui/bold-value";
 import { Button } from "../../components/ui/button";
 import { ButtonRow } from "../../components/ui/button-row";
@@ -16,6 +15,7 @@ import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Notice } from "../../components/ui/notice";
 import { Shell } from "../../components/ui/shell";
+import { SizeRow } from "../../components/ui/size-row";
 import { TwoColumns } from "../../components/ui/two-columns";
 import { AccountFields, readDraft } from "../account-fields";
 import { getLanguage, getTranslator } from "../language";
@@ -33,6 +33,7 @@ import { CutoffNotice } from "./cutoff-notice";
 import { declinedNotice } from "./declined-notice";
 import { confirmEmailChange, keepOldEmail, resendEmailChange, saveDetails } from "./details-actions";
 import { noSupperClubNotice } from "./no-supper-club-notice";
+import { loadShare, ShareCard } from "./share-card";
 import { requireAccount, type Subscribed } from "./subscriber";
 import { switchMeal } from "./weeks/actions";
 import { loadNextPickup, loadUpcomingRows } from "./weeks/rows";
@@ -70,7 +71,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
   const cancelled = confirmation?.status === "cancelled";
   const repo = getRepository();
   const now = new Date();
-  const [t, language, query, cookieStore, pendingChange, upcoming] = await Promise.all([
+  const [t, language, query, cookieStore, pendingChange, upcoming, share] = await Promise.all([
     getTranslator(),
     getLanguage(),
     searchParams,
@@ -78,11 +79,14 @@ export default async function Account({ searchParams }: { searchParams?: Promise
     repo.findEmailChange(member.id),
     // A cancelled subscription has no switch week and no pending line, so its weeks are not read, nor are a member's who never joined.
     subscribed === null || cancelled ? [] : loadUpcomingRows(subscribed, now),
+    loadShare(member.id),
   ]);
+  // Issue 288: a share holder with no Supper Club subscription sees neither the never-joined Notice nor the menu-email checkbox (menu emails go only to a Supper Club box).
+  const shareOnly = share !== null && confirmation === null;
   const { switch: switchQuery, switchError, error, sent, limited } = query ?? {};
   const minutes = limitedMinutes(limited);
   const codeStep = pendingChange !== null && pendingChange.expiresAt.getTime() > Date.now();
-  const noSupperClub = await noSupperClubNotice(account, t, language, now);
+  const noSupperClub = shareOnly ? null : await noSupperClubNotice(account, t, language, now);
 
   return (
     <>
@@ -98,6 +102,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
               <>
                 {noSupperClub}
                 {subscribed && (await supperClubCard(subscribed))}
+                {share && ShareCard({ t, language, share })}
               </>
             ),
             right: (
@@ -129,9 +134,14 @@ export default async function Account({ searchParams }: { searchParams?: Promise
                     <Heading level={2}>{t("account.details")}</Heading>
                     <form key={detailsFormKey()} action={saveDetails} noValidate className="flex flex-col gap-6">
                       {await AccountFields({ values: detailsValues(), failing: failingFields(), emailHelp: "details.emailHelp" })}
-                      <Checkbox name="menuEmails" defaultChecked={member.menuEmails} hint={t("details.menuEmailsHint")}>
-                        {t("details.menuEmails")}
-                      </Checkbox>
+                      {shareOnly ? (
+                        // The box is hidden, so the stored value rides along: an absent field reads as off (details-actions.ts).
+                        member.menuEmails && <input type="hidden" name="menuEmails" value="on" />
+                      ) : (
+                        <Checkbox name="menuEmails" defaultChecked={member.menuEmails} hint={t("details.menuEmailsHint")}>
+                          {t("details.menuEmails")}
+                        </Checkbox>
+                      )}
                       {/* Issue 235: a refilled form holds what was not saved, so its Save is on from the start. */}
                       {failingFields().size > 0 ? (
                         <Button kind="primary" full type="submit">
@@ -179,10 +189,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
       <>
         {notice}
         <Card width="fill">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-semibold">{meal}</p>
-            <Badge kind={badge.kind}>{t(badge.key)}</Badge>
-          </div>
+          {SizeRow({ label: meal, kind: badge.kind, children: t(badge.key) })}
           {next && (
             <>
               <p>{t("account.nextPickup", { week: weekTitle(t, next, language) })}</p>
