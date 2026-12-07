@@ -58,7 +58,9 @@ type Query = { switch?: string; switchError?: string; saved?: string; error?: st
  * above its card, in the left column, with the last pickup and a Join again button (issue 238, now `noSupperClubNotice`'s), and a Cancelled badge, and
  * no next pickup, no where line, no charge line and no buttons in the card: no pickup or charge is coming from it, unless
  * a paid week is still to come, which the Notice names. An active one holding a declined row is locked (issue 196): its next pickup stands while the
- * declined week's is still to come, then one line says none is coming until the card is updated. Everything is in the
+ * declined week's is still to come, then one line says none is coming until the card is updated. A member with a paid
+ * share in the current season (issue 288) gets the share card after the Supper Club card; with no Supper Club subscription
+ * as well, no never-joined Notice and no menu-email checkbox, the stored value riding in a hidden field. Everything is in the
  * page's language (`getTranslator()`), never the member's email language.
  */
 export default async function Account(): Promise<ReactElement>;
