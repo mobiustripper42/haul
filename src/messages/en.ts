@@ -519,7 +519,7 @@ export const en = {
   // Issue 285: the CSA sales page, English only.
   "csa.eyebrow": "SUMMER CSA · JUNE TO OCTOBER 2027",
   "csa.title": "A weekly share of the farm's harvest",
-  "csa.photo.farmAlt": "The farm with the skyline behind it",
+  "csa.photo.harvestAlt": "A summer share's vegetables and fruit, laid out together.",
   "csa.intro":
     "Buy a share before the season starts, then pick up vegetables, fruit and herbs every week. Almost all of it is grown here at the farm in Ohio City.",
   "csa.resource": "Your share pays for farm jobs for former refugees and newcomers to Cleveland, through Re:Source Cleveland.",
