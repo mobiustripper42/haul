@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { resolveChoices } from "@core/choices.js";
 import type { Translator } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
-import { clevelandDate, firstPickup, pickupWeek } from "@core/pickup-week.js";
 import { isSoldOut, pricesOf, requireSupperClub, type ProductWithOptions } from "@core/products.js";
 import { isChargeOut } from "@core/signup.js";
 import type { PendingSignup } from "@core/ports/repository.js";
@@ -18,33 +17,12 @@ import { PaymentSection } from "../payment-section";
 import { JoinPage } from "./join-page";
 import { paymentWording } from "./payment-wording";
 import { joinSupperClub } from "./actions";
-import { picksOf } from "./picks";
+import { boxOf, pickupWeekOf, picksOf } from "./picks";
 import { PAY_ERROR_SOLD_OUT, PAY_ERRORS, SUPPER_CLUB_ALREADY_PATH, SUPPER_CLUB_PATH } from "./paths";
 import { SoldOutCard } from "./sold-out-card";
 import { titled } from "../page-title";
 
 export const generateMetadata = titled("supperClub.joinTitle");
-
-/** The names of the options a pending row holds, in the product's order. */
-function boxOf(product: ProductWithOptions, row: PendingSignup): string {
-  return product.optionTypes
-    .flatMap((type) => type.options.filter((option) => row.optionIds.includes(option.id)).map((option) => option.name))
-    .join(" · ");
-}
-
-/**
- * The first day of the pickup week a payment is for: the first week still open, or, over a charge that is out, the row's own
- * week, though its cutoff has passed, by the days it has now (a moved week is named by its moved days).
- */
-async function pickupDayOf(product: ProductWithOptions, out: PendingSignup | null): Promise<string> {
-  const repo = getRepository();
-  if (out) {
-    const changed = (await repo.listChangedWeeks(product.id, out.pickupDate)).find((week) => week.weekOf === out.pickupDate) ?? null;
-    return pickupWeek(product, out.pickupDate, changed).firstDay;
-  }
-  const now = new Date();
-  return firstPickup(product, now, await repo.listChangedWeeks(product.id, clevelandDate(now))).firstDay;
-}
 
 /**
  * Section 4: the words for every price the picks can come to, made here so what is shown is what is stored. Over a charge
@@ -69,7 +47,7 @@ async function paymentSection({
   const language = await getLanguage();
   const found = PAY_ERRORS.find((known) => known === query.payError);
   const payError = out && found === "error" ? undefined : found;
-  const pickupDay = await pickupDayOf(product, out);
+  const pickupDay = (await pickupWeekOf(getRepository(), product, out)).firstDay;
   return (
     <PaymentSection
       summary={out ? boxOf(product, out) : undefined}
@@ -156,7 +134,7 @@ export default async function SupperClub({
             {accountLegend(t, 1)}
             <p>{signedInText(t, member)}</p>
             <Notice icon="alert">{t("supperClub.retryNotice")}</Notice>
-            {await paymentSection({ t, product, member, choices: (await picksOf(repo, member.id)) ?? choices, query, out: stranded })}
+            {await paymentSection({ t, product, member, choices: (await picksOf(repo, member.id, product)) ?? choices, query, out: stranded })}
           </>
         ) : (
           <>

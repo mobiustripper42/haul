@@ -127,6 +127,6 @@ export async function joinSupperClub(formData: FormData): Promise<void> {
   sendConfirmationAfterResponse(repo, member.id, result);
   // A landing that sends the member back to the form shows what the row holds, once a charge was out over it.
   const backToForm = result.outcome === "declined" || result.outcome === "error" || result.outcome === "unknown";
-  const kept = backToForm && held !== null && isChargeOut(held) ? ((await picksOf(repo, member.id)) ?? choices) : choices;
+  const kept = backToForm && held !== null && isChargeOut(held) ? ((await picksOf(repo, member.id, product)) ?? choices) : choices;
   redirect(landing(result, kept));
 }

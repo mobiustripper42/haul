@@ -30,9 +30,13 @@ export function shareWording(
 }
 
 /**
- * The name of the size priced at `priceCents`: the option of the season's size type (its first) with that price. The page
- * words each price a pick can come to and the action the price it charges, both through this, so the words shown are the words stored.
+ * The name of the size picked: the option of the season's size type (its first) that `choices` names. A pick that is not an
+ * option of it is a bug, not a blank in the consent text, so it throws. The page and the action both word the size through
+ * this, so the words shown are the words stored.
  */
-export function sizeNameAt(season: ProductWithOptions, priceCents: number): string {
-  return season.optionTypes[0]?.options.find((option) => option.priceCents === priceCents)?.name ?? "";
+export function sizeNameOf(season: ProductWithOptions, choices: Record<string, string>): string {
+  const type = season.optionTypes[0];
+  const name = type?.options.find((option) => option.id === choices[type.id])?.name;
+  if (name === undefined) throw new Error(`The season "${season.name}" has no size option picked in ${JSON.stringify(choices)}`);
+  return name;
 }

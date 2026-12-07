@@ -1,6 +1,10 @@
 // The CSA sales page's paths: a plain file, as app/supper-club/paths.ts is.
 import { SUPPER_CLUB_FROM_PAY } from "../supper-club/paths";
 
+/** The buy card's anchor: the id of the buy card and of the sold-out card, and the end of every landing back on the page (issue 286). */
+export const BUY_ID = "buy";
+export const BUY_ANCHOR = `#${BUY_ID}`;
+
 /** The CSA sales page. */
 export const CSA_PATH = "/csa";
 
