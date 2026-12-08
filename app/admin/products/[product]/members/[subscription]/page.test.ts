@@ -22,6 +22,7 @@ import { SUBSCRIPTION_BADGES, SubscriptionStatus } from "../../../../../subscrip
 import { emptyRequest } from "../../../../../next-headers-fake";
 import { attributesOf, findAll, redirectOf, sentencesOf, textsOf } from "../../../../../screen-test-helpers";
 import { SiteHeader } from "../../../../../site-header";
+import { holdShare } from "../../../../share-holders-fixture";
 import { addSupperClub, pendingSignup } from "../../../../subscribers-fixture";
 import AdminMember from "./page";
 
@@ -335,10 +336,10 @@ describe("issue 291 — the member page under its product", () => {
     expect(linksOf(html).map((link) => link.to)).toContain(adminProductPath(product.id, "members"));
   });
 
-  it("AC7: under a season's id, the page answers 404: a season has no Members until issue 292", async () => {
+  it("AC1: under a season's id, a share holder's page opens", async () => {
     await signInAs("admin");
-    const subscriptionId = await rosa();
     const season = services.repo.addProduct(SEASON);
-    await expect(notFoundOf(pageOf(subscriptionId, {}, season.id))).resolves.toBe(true);
+    const { subscriptionId } = await holdShare(services.repo, season, { email: "shari@example.com", firstName: "Shari", lastName: "Holder" });
+    await expect(notFoundOf(pageOf(subscriptionId, {}, season.id))).resolves.toBe(false);
   });
 });

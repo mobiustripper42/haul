@@ -1,7 +1,8 @@
 // Issue 291: the admin's first page, the product list: the products that have not ended, then the ended ones folded under Past,
 // each row opening its product's Members. The rules (which is current, their order, the badge) are `productList`'s.
 import { clevelandDate, firstWeek, type ChangedWeek } from "@core/pickup-week.js";
-import { hasEnded, productList, type ListedProduct } from "@core/products.js";
+import { hasEnded } from "@core/products.js";
+import { productList, type ListedProduct } from "@core/season.js";
 import { Card } from "../../components/ui/card";
 import { Disclosure } from "../../components/ui/disclosure";
 import { Heading } from "../../components/ui/heading";

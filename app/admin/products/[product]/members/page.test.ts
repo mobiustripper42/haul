@@ -383,10 +383,10 @@ describe("issue 59 — /admin, signed in as an admin", () => {
       expect(hrefs.filter((href) => href?.startsWith("/admin/members/"))).toEqual([]);
     });
 
-    it("AC7: a season's id answers 404: a prepaid product has no Members page until issue 292", async () => {
+    it("AC1: a season's id opens its Members page", async () => {
       addSupperClub(services.repo);
       const season = services.repo.addProduct(SEASON);
-      await expect(notFoundOf(pageFor(season.id))).resolves.toBe(true);
+      await expect(notFoundOf(pageFor(season.id))).resolves.toBe(false);
     });
   });
 });

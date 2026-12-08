@@ -11,10 +11,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPool } from "../../src/adapters/pg-connect.js";
 import { PostgresRepository } from "../../src/adapters/postgres-repository.js";
 import { migrateTestDatabase, requireTestDatabase, TEST_DATABASE_URL } from "../../src/adapters/test-database.js";
+import { firstWeek } from "../../src/pickup-week.js";
 import { runSeed } from "../seed.js";
 import { SUMMER_CSA_2027_PRODUCT_NAME } from "./summer-2027.js";
 
 const up = await requireTestDatabase(TEST_DATABASE_URL, { ci: Boolean(process.env.CI) });
+/** Issue 292: the holder's subscription, by the fixed id the seed writes it under. */
+const HOLDER_SUBSCRIPTION_ID = "5eed2000-0000-4000-8000-000000000001";
 const skipped = up ? "" : " — skipped: no Postgres at TEST_DATABASE_URL, run `npm run db:up`";
 
 describe.skipIf(!up)(`issue 285 — the summer-2027-share-holder seed against <test db>_summer_2027_share_holder${skipped}`, () => {
@@ -67,5 +70,22 @@ describe.skipIf(!up)(`issue 285 — the summer-2027-share-holder seed against <t
     await runSeed("summer-2027-share-holder", url);
 
     expect((await repo.findProductByName(SUMMER_CSA_2027_PRODUCT_NAME))?.cap).toBe(cap);
+  });
+
+  // Issue 292, AC10: the holder is one the app counts as a share holder: a paid ledger row for the season's first week and a
+  // Full share pick, so listSubscribers returns them with that size. A second run changing nothing is db/seed.test.ts's.
+  it("AC10 (issue 292): the holder has a paid ledger row for the season's first week, and listSubscribers returns them, active, with a Full share", async () => {
+    await runSeed("summer-2027-share-holder", url);
+
+    const season = await repo.findProductByName(SUMMER_CSA_2027_PRODUCT_NAME);
+    if (!season) throw new Error("the seed left no season");
+    const ledger = await pool.query<{ week: string; status: string }>(
+      "select to_char(pickup_date, 'YYYY-MM-DD') as week, status from ledger where subscription_id = $1",
+      [HOLDER_SUBSCRIPTION_ID],
+    );
+    const holder = (await repo.listSubscribers(season.id)).find((row) => row.subscriptionId === HOLDER_SUBSCRIPTION_ID);
+
+    expect(ledger.rows).toEqual([{ week: firstWeek(season), status: "paid" }]);
+    expect(holder && { status: holder.status, options: holder.options }).toEqual({ status: "active", options: [{ typeName: "Share size", optionName: "Full share" }] });
   });
 });

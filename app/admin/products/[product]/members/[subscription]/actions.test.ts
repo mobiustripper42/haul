@@ -12,6 +12,7 @@ import { signSession } from "@core/sign-in/session.js";
 import { SEASON } from "../../../../../account/share-fixture";
 import { emptyRequest } from "../../../../../next-headers-fake";
 import { redirectOf } from "../../../../../screen-test-helpers";
+import { holdShare } from "../../../../share-holders-fixture";
 import { addSupperClub, pendingSignup } from "../../../../subscribers-fixture";
 import { cancelForMember } from "./actions";
 
@@ -151,11 +152,25 @@ describe("issue 291 — the cancel under its product", () => {
     await expect(redirectOf(cancelForMember(lunch.id, form(signup.subscriptionId)))).resolves.toBe(adminMemberPath(lunch.id, signup.subscriptionId));
   });
 
-  it("AC7: bound to a season's id, it answers 404 and nothing is cancelled", async () => {
+  it("AC8: bound to a season's id, it answers 404 and nothing is cancelled", async () => {
     await signInAs("admin");
     const season = services.repo.addProduct(SEASON);
     const { memberId, subscriptionId } = await rosa();
     await expect(notFoundOf(cancelForMember(season.id, form(subscriptionId)))).resolves.toBe(true);
     expect(await services.repo.findActiveSubscription(memberId, product.id)).not.toBeNull();
+  });
+
+  // Issue 292: a season's Members pages open, so the action refuses a season itself, before it reads the form.
+  it("AC8: bound to a season's id and posted a holder's share, it answers 404 before the form is read, and the share stays active", async () => {
+    await signInAs("admin");
+    const season = services.repo.addProduct(SEASON);
+    const holder = await holdShare(services.repo, season, { email: "shari@example.com", firstName: "Shari", lastName: "Holder" });
+    const posted = form(holder.subscriptionId);
+    const read = vi.spyOn(posted, "get");
+
+    await expect(notFoundOf(cancelForMember(season.id, posted))).resolves.toBe(true);
+
+    expect(read).not.toHaveBeenCalled();
+    expect((await services.repo.findMemberSubscription(holder.memberId, season.id))?.status).toBe("active");
   });
 });

@@ -15,7 +15,8 @@ import type { Client } from "../../src/adapters/pg-connect.js";
 
 export const SUMMER_CSA_2027_PRODUCT_NAME = "Summer CSA 2027";
 
-const PRODUCT = {
+/** Issue 292: exported for the `season-now` seed, which copies these settings but for the name and the two dates. */
+export const PRODUCT = {
   name: SUMMER_CSA_2027_PRODUCT_NAME,
   cap: 300,
   billing: "prepaid",
@@ -30,7 +31,7 @@ const PRODUCT = {
   salesClose: null,
 };
 
-const OPTION_TYPE = {
+export const OPTION_TYPE = {
   name: "Share size",
   position: 1,
   menuTexts: false,
@@ -41,6 +42,14 @@ const OPTION_TYPE = {
 };
 
 export async function seed(db: Client): Promise<void> {
+  await writeSeason(db, PRODUCT);
+}
+
+/**
+ * Issue 292: the season's product (upserted on its name) with `OPTION_TYPE` and its options, and its id. The `summer-2027` seed
+ * writes `PRODUCT`; the `season-now` seed writes it with a name and two dates of its own.
+ */
+export async function writeSeason(db: Client, season: typeof PRODUCT): Promise<string> {
   const product = await db.query<{ id: string }>(
     `insert into products (name, cap, billing, first_pickup_date, last_pickup_date, cutoff_weekday, cutoff_time,
                            pickup_first_offset, pickup_last_offset, sales_open, sales_close)
@@ -58,17 +67,17 @@ export async function seed(db: Client): Promise<void> {
            sales_close = excluded.sales_close
      returning id`,
     [
-      PRODUCT.name,
-      PRODUCT.cap,
-      PRODUCT.billing,
-      PRODUCT.firstPickupDate,
-      PRODUCT.lastPickupDate,
-      PRODUCT.cutoffWeekday,
-      PRODUCT.cutoffTime,
-      PRODUCT.pickupFirstOffset,
-      PRODUCT.pickupLastOffset,
-      PRODUCT.salesOpen,
-      PRODUCT.salesClose,
+      season.name,
+      season.cap,
+      season.billing,
+      season.firstPickupDate,
+      season.lastPickupDate,
+      season.cutoffWeekday,
+      season.cutoffTime,
+      season.pickupFirstOffset,
+      season.pickupLastOffset,
+      season.salesOpen,
+      season.salesClose,
     ],
   );
   const productId = product.rows[0]?.id;
@@ -93,4 +102,5 @@ export async function seed(db: Client): Promise<void> {
       [typeId, option.name, option.priceCents, option.position],
     );
   }
+  return productId;
 }

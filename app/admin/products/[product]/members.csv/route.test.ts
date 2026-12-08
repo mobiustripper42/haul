@@ -11,6 +11,7 @@ import { signSession } from "@core/sign-in/session.js";
 import { SEASON } from "../../../../account/share-fixture";
 import { emptyRequest } from "../../../../next-headers-fake";
 import { redirectOf } from "../../../../screen-test-helpers";
+import { cancelledShare, holdShare, pendingShare } from "../../../share-holders-fixture";
 import { activeSubscriber, addSupperClub, MENUS, pendingSignup, SIZES } from "../../../subscribers-fixture";
 import { GET } from "./route";
 
@@ -196,11 +197,63 @@ describe("issue 291 — the spreadsheet under its product", () => {
     expect(rows.map((row) => row[2])).toEqual(["tam@example.com"]);
   });
 
-  it("AC7: a season's id answers 404, before a row is read", async () => {
+  it("AC1: a season's id answers 200 with its spreadsheet", async () => {
     addSupperClub(services.repo);
     const season = services.repo.addProduct(SEASON);
-    const list = vi.spyOn(services.repo, "listSubscribers");
-    await expect(notFoundOf(getFor(season.id))).resolves.toBe(true);
-    expect(list).not.toHaveBeenCalled();
+    await expect(notFoundOf(getFor(season.id))).resolves.toBe(false);
+    expect((await getFor(season.id)).status).toBe(200);
+  });
+});
+
+// Issue 292: a season's spreadsheet. The header and filename rules are subscribersCsv's and membersCsvFilename's
+// (src/member-export.test.ts), who holds a share activeSubscribers' (src/member-list.test.ts); here the route gives them the
+// season, one case each.
+describe("issue 292 — a season's spreadsheet", () => {
+  const ROSA = { email: "rosa@example.com", firstName: "Rosa", lastName: "Bennett", phone: "216-555-0187" };
+  const CHIDI = { email: "chidi@example.com", firstName: "Chidi", lastName: "Abara", phone: "216-555-0142" };
+  const MARCO = { email: "marco@example.com", firstName: "Marco", lastName: "Castillo" };
+  const WAIT = { email: "wait@example.com", firstName: "Wait", lastName: "Aaron" };
+
+  /** The season's spreadsheet; a 404 fails the test as an assertion, so it reads as the route refusing the season. */
+  const seasonCsv = async (seasonId: string): Promise<Response> => {
+    try {
+      return await getFor(seasonId);
+    } catch (e) {
+      if ((e as { notFound?: unknown } | null)?.notFound === true) expect.fail("the season's spreadsheet answered 404");
+      throw e;
+    }
+  };
+
+  it("AC1: under a season's id, a signed-in member whose role is not admin goes to /", async () => {
+    await signInAs("member");
+    const season = services.repo.addProduct(SEASON);
+    await expect(redirectOf(getFor(season.id))).resolves.toBe("/");
+  });
+
+  it("AC6: it holds the active holders in name order, a cancelled share and a pending signup left out, with Share size and Bought for the date", async () => {
+    await signInAs("admin");
+    const season = services.repo.addProduct(SEASON);
+    await holdShare(services.repo, season, ROSA, { size: "Half share", paidAt: new Date("2026-11-20T17:00:00.000Z") });
+    await holdShare(services.repo, season, CHIDI, { paidAt: new Date("2026-11-21T17:00:00.000Z") });
+    await cancelledShare(services.repo, season, MARCO);
+    await pendingShare(services.repo, season, WAIT);
+
+    expect(parseCsv(await (await seasonCsv(season.id)).text())).toEqual([
+      ["Last name", "First name", "Email", "Phone", "Share size", "Bought"],
+      ["Abara", "Chidi", "chidi@example.com", "216-555-0142", "Full share", "2026-11-21"],
+      ["Bennett", "Rosa", "rosa@example.com", "216-555-0187", "Half share", "2026-11-20"],
+    ]);
+  });
+
+  it("AC6: its filename comes from the season's name", async () => {
+    await signInAs("admin");
+    const season = services.repo.addProduct({ ...SEASON, name: "Summer CSA 2027" });
+    expect((await seasonCsv(season.id)).headers.get("content-disposition")).toBe('attachment; filename="summer-csa-2027-members.csv"');
+  });
+
+  it("AC6, AC9: the Supper Club's file keeps supper-club-members.csv", async () => {
+    await signInAs("admin");
+    addSupperClub(services.repo);
+    expect((await get()).headers.get("content-disposition")).toBe('attachment; filename="supper-club-members.csv"');
   });
 });
