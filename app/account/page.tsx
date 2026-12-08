@@ -34,8 +34,9 @@ import { CutoffNotice } from "./cutoff-notice";
 import { declinedNotice } from "./declined-notice";
 import { confirmEmailChange, keepOldEmail, resendEmailChange, saveDetails } from "./details-actions";
 import { noSupperClubNotice } from "./no-supper-club-notice";
+import { ProductEyebrow } from "./product-line";
 import { ShareCard } from "./share-card";
-import { isShareOnly, requireAccount, type Subscribed } from "./subscriber";
+import { holdsBoth, isShareOnly, requireAccount, type Subscribed } from "./subscriber";
 import { switchMeal } from "./weeks/actions";
 import { loadNextPickup, loadUpcomingRows } from "./weeks/rows";
 
@@ -192,6 +193,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
       <>
         {notice}
         <Card width="fill">
+          {holdsBoth(confirmation, share) && <ProductEyebrow name={product.name} />}
           {SizeRow({ label: meal, kind: badge.kind, children: t(badge.key) })}
           {next && (
             <>

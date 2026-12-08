@@ -1610,3 +1610,42 @@ describe("AC7 (issue 288) — no share, no card", () => {
     expect((await render()).html).toBe(before);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Issue 290: a member holding both products. Who holds both is holdsBoth's (./subscriber.test.ts, which runs its edges);
+// here one accepted and one rejected case go through the page. The Supper Club card is the left column's Card holding the
+// subscription's meal; its label is the Supper Club product row's name, a value, read uppercased as the criterion asks.
+describe("AC1 (issue 290) — the Supper Club card is labelled when a share card sits beside it", () => {
+  /** The left column's Card holding the Supper Club meal, as markup. */
+  const supperClubCard = (): string => sectionsOf(columnsMarkup().left).find((section) => textsOf(section).includes("2 people · Standard")) ?? "";
+
+  /** The text of the Eyebrow, of either tone, that `markup` opens with, or undefined when it opens with anything else. */
+  const leadingEyebrow = (markup: string): string | undefined => {
+    const start = markup.trimStart();
+    for (const tone of ["teal", "muted"] as const) {
+      const open = renderToStaticMarkup(createElement(Eyebrow, { tone, children: "" })).split("</span>")[0] ?? "";
+      if (start.startsWith(open)) return textsOf(start.slice(open.length, start.indexOf("</span>"))).join(" ");
+    }
+    return undefined;
+  };
+
+  it("AC1: given both, the Supper Club card's first element is an Eyebrow holding the Supper Club product's name, uppercased", async () => {
+    const season = services.repo.addProduct(SEASON);
+    const { member } = await activeAda();
+    await buyShare(member, season);
+    await render();
+    const card = supperClubCard();
+    expect(card).not.toBe("");
+    expect(leadingEyebrow(card)).toBe(product.name.toUpperCase());
+  });
+
+  it("AC1: with a Supper Club subscription and no share, the Supper Club card has no Eyebrow", async () => {
+    services.repo.addProduct(SEASON);
+    await activeAda();
+    await render();
+    const card = supperClubCard();
+    expect(card).not.toBe("");
+    expect(leadingEyebrow(card)).toBeUndefined();
+    expect(eyebrowTexts(card)).toEqual([]);
+  });
+});

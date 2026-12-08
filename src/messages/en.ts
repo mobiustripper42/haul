@@ -84,6 +84,8 @@ export const en = {
   "account.weeks.empty": "No upcoming weeks.",
   "account.weeks.shareEmpty": "Your share has no weeks to show yet.",
   "account.weeks.shareSoon": "Its pickup weeks appear here before the season starts.",
+  "account.weeks.productLine": "{product} · {meal}",
+  "account.weeks.shareJoins": "{product} · {size}: its weeks join this list before the season starts.",
   "account.weeks.menu": "Menu: {name}",
   "account.weeks.menuProposed": "Proposed: this menu may change.",
   "account.history.title": "History",

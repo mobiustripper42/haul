@@ -4,23 +4,28 @@
 // src/account-weeks.test.ts). Here one case of each goes through the page, read by its row whole: the title, the meal
 // and the amount as values, and the status line and badge, which the page picks by the row's line and marker, by
 // their catalog lines (issue 211).
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { createTranslator, type MessageKey } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
+import { mealLabel } from "@core/member-list.js";
 import { formatUsdWhole } from "@core/money.js";
-import { cutoffInstant, pickupWeek, weekTitle } from "@core/pickup-week.js";
-import type { PendingSignup } from "@core/ports/repository.js";
+import { cutoffInstant, firstWeek, monthDay, pickupWeek, weekTitle } from "@core/pickup-week.js";
+import type { PendingSignup, SignupConfirmation } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Badge, type BadgeKind } from "../../../components/ui/badge";
+import { Hint } from "../../../components/ui/hint";
 import { addSupperClub } from "../../admin/subscribers-fixture";
 import { emptyRequest } from "../../next-headers-fake";
-import { textsOf } from "../../screen-test-helpers";
+import { attributesOf, screenMarkup, textsOf } from "../../screen-test-helpers";
 import { SUBSCRIPTION_BADGES } from "../../subscription-badges";
 import { payDeclinedWeek } from "../declined-fixture";
+import { productLine } from "../product-line";
+import { SEASON } from "../share-fixture";
+import { MARKER_BADGES } from "../week-markers";
 import { historyColumn, listItems } from "./columns-fixture";
 import UpcomingWeeks from "./page";
 import { loadLastPickup } from "./rows";
@@ -265,5 +270,126 @@ describe("AC8 (issue 283) — History reads a product's weeks from its first wee
     const subscriptionId = await subscribedAda();
     await services.repo.addLedgerRow(subscriptionId, "2027-01-10", "paid", 4500);
     expect(await loadLastPickup(product, subscriptionId, NOW)).toEqual({ week: expect.objectContaining({ weekOf: "2027-01-10" }), passed: true });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 290, AC4: a member holding both products, a Supper Club subscription and a paid share in the current season. Who
+// holds both is holdsBoth's (../subscriber.test.ts); the rejected case, a Supper Club member with no share, is the tests
+// above, which read each row whole. The share's row is shareHistoryRow's, as 3.8 built it (./page.test.ts, AC4 of issue
+// 289); here where it sits, by the day it was paid, which each test picks by confirming the share then. The product line is
+// productLine's (../product-line.test.ts), so a row's first line is read against what it draws, and the product's name and
+// the meal as values.
+describe("AC4 (issue 290) — History for a member holding both", () => {
+  const JAN_10 = "2027-01-10";
+  const JAN_17 = "2027-01-17";
+  const JAN_24 = "2027-01-24";
+
+  let season: ProductWithOptions;
+
+  beforeEach(() => {
+    season = services.repo.addProduct(SEASON);
+  });
+
+  /** The member's Full share of the season, for its first week, its payment confirmed at `paidAt`; its confirmation. */
+  const buyShareAt = async (member: Member, paidAt: Date): Promise<SignupConfirmation> => {
+    const option = season.optionTypes[0]?.options.find((candidate) => candidate.name === "Full share");
+    const rows = await services.repo.savePendingSignup({
+      memberId: member.id,
+      productId: season.id,
+      choices: Object.fromEntries(season.optionTypes.map((type) => [type.id, option?.id ?? "no such option"])),
+      firstChargeCents: option?.priceCents ?? 0,
+      weeklyCents: option?.priceCents ?? 0,
+      pickupDate: firstWeek(season),
+      consentText: "I agree to one charge for the season.",
+      consentAt: new Date(paidAt.getTime() - 60_000),
+    });
+    await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, paidAt);
+    const confirmation = await services.repo.findSignupConfirmation(member.id, season.id);
+    if (!confirmation) throw new Error("the share was not confirmed");
+    return confirmation;
+  };
+
+  /**
+   * Ada, signed in, subscribed from January 3 (2 people, Standard, paid at signup) with January 10 paid ($50), January 17
+   * closed with no charge and January 24 paid ($45), and holding a Full share paid at `paidAt`; the share's confirmation.
+   */
+  const bothAda = async (paidAt: Date): Promise<SignupConfirmation> => {
+    const member = await ada();
+    const rows = await signup(member, JAN_3);
+    await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, new Date("2026-12-01T17:00:05.000Z"));
+    await services.repo.addLedgerRow(rows.subscriptionId, JAN_10, "paid", 5000);
+    await close(JAN_17);
+    await services.repo.addLedgerRow(rows.subscriptionId, JAN_24, "paid", 4500);
+    const share = await buyShareAt(member, paidAt);
+    signIn(member);
+    return share;
+  };
+
+  /** Noon in Cleveland on `day`. */
+  const noonOn = (day: string): Date => new Date(`${day}T17:00:00.000Z`);
+
+  it.each<[string, string, string[]]>([
+    ["after every listed week", "2027-02-01", ["share", JAN_24, JAN_17, JAN_10, JAN_3]],
+    ["between two weeks, the day after one", "2027-01-18", [JAN_24, "share", JAN_17, JAN_10, JAN_3]],
+    ["on a week's own Sunday, below that week", JAN_17, [JAN_24, JAN_17, "share", JAN_10, JAN_3]],
+    ["before every listed week", "2026-11-20", [JAN_24, JAN_17, JAN_10, JAN_3, "share"]],
+  ])("AC4: a share paid %s: one list, newest first, the share's row placed by the day it was paid", async (_when, paidDay, order) => {
+    const share = await bothAda(noonOn(paidDay));
+    expect(share.chargedDate).toBe(paidDay);
+    const { rows } = await render();
+    expect(rows.map((row) => row[0])).toEqual(order.map((weekOf) => (weekOf === "share" ? season.name : titleOf(weekOf))));
+    expect(rowTitled(rows, season.name)).toEqual([
+      season.name,
+      mealLabel(share.options),
+      t(MARKER_BADGES.paid.key),
+      formatUsdWhole(share.firstChargeCents),
+      t("account.history.sharePaid", { date: monthDay(share.chargedDate, "en") }),
+    ]);
+  });
+
+  it("AC4: one card and one list hold the Supper Club rows and the share's", async () => {
+    await bothAda(noonOn("2027-01-18"));
+    const { html, rows } = await render();
+    expect(attributesOf(html, "section")).toHaveLength(1);
+    expect(attributesOf(html, "ul")).toHaveLength(1);
+    expect(rows).toHaveLength(5);
+  });
+
+  /** The markup inside each Hint in `markup`, in order, as screenMarkup reads it: each span carrying the class a Hint draws, read to its own closing tag. */
+  const hintMarkups = (markup: string): string[] => {
+    const hintClass = attributesOf(renderToStaticMarkup(createElement(Hint, { children: "x" })), "span")[0]?.class;
+    expect(hintClass).toBeDefined();
+    const tags = [...markup.matchAll(/<(\/?)span\b([^>]*)>/g)];
+    return tags.flatMap((tag, at) => {
+      if (tag[1] !== "" || attributesOf(`<span${tag[2] ?? ""}>`, "span")[0]?.class !== hintClass) return [];
+      let depth = 0;
+      for (const next of tags.slice(at)) {
+        depth += next[1] === "" ? 1 : -1;
+        if (depth === 0) return [screenMarkup(markup.slice(tag.index + tag[0].length, next.index))];
+      }
+      return [];
+    });
+  };
+
+  /** The text of a Hint's markup, every run of white space one space. */
+  const textOf = (markup: string): string => textsOf(markup).join(" ").replace(/\s+/g, " ");
+
+  it.each<[string, string, string | undefined, MessageKey]>([
+    ["the first week, paid at signup", JAN_3, MEAL, "account.history.signup"],
+    ["a week paid by the charge run", JAN_10, MEAL, "account.marker.paid"],
+    ["a week closed with no charge", JAN_17, undefined, "account.marker.closed"],
+    ["a later paid week", JAN_24, MEAL, "account.marker.paid"],
+  ])("AC4: %s: its first line is the product line, with the meal only on a paid week, then its status line", async (_what, weekOf, meal, line) => {
+    await bothAda(noonOn("2027-01-18"));
+    const { html } = await render();
+    const row = listItems(html).find((item) => textsOf(item)[0] === titleOf(weekOf));
+    expect(row, "no such row").toBeDefined();
+    const hints = hintMarkups(row ?? "");
+    expect(hints[0]).toBe(screenMarkup(renderToStaticMarkup(createElement(Fragment, null, productLine(t, product.name, meal)))));
+    expect(textOf(hints[0] ?? "")).toContain(product.name);
+    if (meal === undefined) expect(textOf(hints[0] ?? "")).not.toContain(MEAL);
+    else expect(textOf(hints[0] ?? "")).toContain(meal);
+    expect(hints.slice(1).map(textOf)).toEqual([t(line).replace(/\s+/g, " ")]);
   });
 });
