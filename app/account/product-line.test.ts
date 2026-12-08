@@ -37,4 +37,9 @@ describe("AC4 — productLine with no meal", () => {
   it("AC4: with no meal, it is the product's name alone, in bold", () => {
     expect(drawn(productLine(t, PRODUCT))).toBe(`[${PRODUCT}]`);
   });
+
+  it("AC4: a row with no meal reads the product name alone — an empty meal is no meal", () => {
+    expect(drawn(productLine(t, PRODUCT, ""))).toBe(drawn(productLine(t, PRODUCT)));
+    expect(drawn(productLine(t, PRODUCT, ""))).toBe(`[${PRODUCT}]`);
+  });
 });
