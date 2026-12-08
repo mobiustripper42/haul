@@ -93,6 +93,8 @@ export const en = {
   "account.marker.noMeal": "No meal",
   "account.marker.skipped": "Skipped",
   "account.marker.locked": "Locked",
+  "account.share.season": "The season runs {first} to {last}, {year}. Paid in full on {paid}: nothing more is charged.",
+  "account.share.noRefund": "A share can't be cancelled or refunded.",
   "footer.terms": "Terms",
   "footer.privacy": "Privacy",
   "footer.contact": "Contact",

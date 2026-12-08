@@ -76,6 +76,8 @@ export const es = {
   "account.marker.weekCredit": "Crédito de semana",
   "account.marker.noMeal": "Sin comida",
   "account.marker.skipped": "Omitida",
+  "account.share.season": "La temporada va del {first} al {last} de {year}. Pagada por completo el {paid}: no se cobra nada más.",
+  "account.share.noRefund": "Una participación no se puede cancelar ni reembolsar.",
   "footer.terms": "Términos",
   "footer.privacy": "Privacidad",
   "footer.contact": "Contacto",
