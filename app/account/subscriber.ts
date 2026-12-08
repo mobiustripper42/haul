@@ -29,3 +29,8 @@ export async function requireAccount(): Promise<Account> {
 export function isShareOnly(confirmation: MemberSubscription | null, share: Share | null): boolean {
   return share !== null && confirmation === null;
 }
+
+/** Issue 290: a member holding both products: a Supper Club subscription, active or cancelled, and a paid share in the current season. */
+export function holdsBoth(confirmation: MemberSubscription | null, share: Share | null): boolean {
+  return confirmation !== null && share !== null;
+}

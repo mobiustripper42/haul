@@ -46,28 +46,33 @@ export async function loadHistoryRows(product: ProductWithOptions, subscriptionI
   return { rows: historyOf(product, now, changed, ledger, firstWeek), ledger };
 }
 
+/**
+ * Issue 290: the picks in effect for each Upcoming row, keyed by its `week.weekOf`: its paid row's picks in `ledger`, else
+ * those for its `picksWeek` (DEC-033). The one read `loadWeekMenus` and the product line share.
+ */
+export async function loadRowPicks({ confirmation }: Subscribed, rows: UpcomingRow[], ledger: MemberWeeks): Promise<Map<string, { typeName: string; optionName: string }[]>> {
+  const paidPicks = new Map(ledger.paid.map((row) => [row.weekOf, row.options]));
+  const unpaid = new Set(rows.filter((row) => !paidPicks.has(row.week.weekOf)).map((row) => row.picksWeek));
+  const picked = await getRepository().findOptionsForWeeks(confirmation.subscriptionId, [...unpaid]);
+  return new Map(rows.map((row) => [row.week.weekOf, paidPicks.get(row.week.weekOf) ?? picked.get(row.picksWeek) ?? []]));
+}
+
 /** A listed week's menu as its rolldown draws it (issue 243): the menu's name, whether its email has yet to go out, and the member's own dishes. */
 export type WeekMenu = { name: string; proposed: boolean; dishes: string[] };
 
 /**
  * The menus of the Upcoming `rows` that have a rolldown (issue 243): an open week with a menu that has dishes for the member's
- * choice, keyed by its week. A paid week shows the picks of its own paid row in `ledger` (which already count a spent week
- * credit); any other, those in effect for the week its row says its meal comes from (`picksWeek`). Two reads, one trip each.
+ * choice, keyed by its week. Each week shows the picks in effect for it, `picks` from `loadRowPicks` (a paid week's own, which
+ * already count a spent week credit; any other's, those for the week its row says its meal comes from).
  */
-export async function loadWeekMenus({ product, confirmation }: Subscribed, rows: UpcomingRow[], ledger: MemberWeeks): Promise<Map<string, WeekMenu>> {
-  const repo = getRepository();
+export async function loadWeekMenus({ product }: Subscribed, rows: UpcomingRow[], picks: Map<string, { typeName: string; optionName: string }[]>): Promise<Map<string, WeekMenu>> {
   const open = rows.filter((row) => row.week.closedAt === null);
-  const paidPicks = new Map(ledger.paid.map((row) => [row.weekOf, row.options]));
-  const unpaid = new Set(open.filter((row) => !paidPicks.has(row.week.weekOf)).map((row) => row.picksWeek));
-  const [menus, picked] = await Promise.all([
-    repo.findWeekMenus(product.id, open.map((row) => row.week.weekOf)),
-    repo.findOptionsForWeeks(confirmation.subscriptionId, [...unpaid]),
-  ]);
+  const menus = await getRepository().findWeekMenus(product.id, open.map((row) => row.week.weekOf));
   const found = new Map<string, WeekMenu>();
   for (const row of open) {
     const assigned = menus.get(row.week.weekOf);
     if (assigned === undefined) continue;
-    const dishes = memberMenuLines(product, assigned.menu, paidPicks.get(row.week.weekOf) ?? picked.get(row.picksWeek) ?? []);
+    const dishes = memberMenuLines(product, assigned.menu, picks.get(row.week.weekOf) ?? []);
     if (dishes.length > 0) found.set(row.week.weekOf, { name: assigned.menu.name, proposed: assigned.sentAt === null, dishes });
   }
   return found;
