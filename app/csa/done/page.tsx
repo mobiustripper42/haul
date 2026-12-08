@@ -1,18 +1,16 @@
 import { redirect } from "next/navigation";
-import { seasonPickupDays } from "@core/season.js";
 import { Button } from "../../../components/ui/button";
 import { Heading } from "../../../components/ui/heading";
 import { SalesColumns } from "../../../components/ui/sales-columns";
 import { getLanguage, getTranslator } from "../../language";
 import { titled } from "../../page-title";
 import { ACCOUNT_PATH } from "../../paths";
-import { getRepository } from "../../services";
 import { getSignedInMember } from "../../session";
 import { SiteHeader } from "../../site-header";
 import { FARM_SITE_URL } from "../../supper-club/paths";
 import { CsaInfo } from "../info-column";
 import { CSA_PATH } from "../paths";
-import { findSeason } from "../season";
+import { loadShare } from "../season";
 import { ShareBox } from "../share-box";
 
 export const generateMetadata = titled("csa.done.title");
@@ -24,11 +22,9 @@ export const generateMetadata = titled("csa.done.title");
 export default async function CsaDone() {
   const [t, language, member] = await Promise.all([getTranslator(), getLanguage(), getSignedInMember()]);
   if (!member) redirect(CSA_PATH);
-  const season = await findSeason();
-  if (!season) redirect(CSA_PATH);
-  const confirmation = await getRepository().findSignupConfirmation(member.id, season.id);
-  const days = seasonPickupDays(season);
-  if (!confirmation || !days) redirect(CSA_PATH);
+  const share = await loadShare(member.id);
+  if (!share) redirect(CSA_PATH);
+  const { confirmation, days } = share;
 
   return (
     <>

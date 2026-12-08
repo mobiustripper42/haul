@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { lockedWeek, type UpcomingRow } from "@core/account-weeks.js";
 import type { Language, Translator } from "@core/i18n.js";
-import { formatPickupDate, listedWeekTitle } from "@core/pickup-week.js";
+import { formatPickupDate, listedWeekTitle, sharePickupLines } from "@core/pickup-week.js";
 import type { MemberWeeks } from "@core/ports/repository.js";
 import { Badge } from "../../../components/ui/badge";
 import { BulletList } from "../../../components/ui/bullet-list";
@@ -13,13 +13,15 @@ import { Hint } from "../../../components/ui/hint";
 import { Shell } from "../../../components/ui/shell";
 import { TwoColumns } from "../../../components/ui/two-columns";
 import { WeekList } from "../../../components/ui/week-list";
+import { loadShare } from "../../csa/season";
 import { getLanguage, getTranslator } from "../../language";
 import { titled } from "../../page-title";
 import { ACCOUNT_HISTORY_ID, ACCOUNT_WEEKS_CUTOFF_ERROR } from "../../paths";
 import { SiteHeader } from "../../site-header";
 import { CutoffNotice } from "../cutoff-notice";
 import { declinedNotice } from "../declined-notice";
-import { requireAccount, type Subscribed } from "../subscriber";
+import { shareHistoryRow } from "../share-card";
+import { isShareOnly, requireAccount, type Subscribed } from "../subscriber";
 import { MARKER_BADGES } from "../week-markers";
 import { skipWeek, unskipWeek } from "./actions";
 import { History } from "./history";
@@ -112,7 +114,9 @@ export default async function UpcomingWeeks({ searchParams }: { searchParams?: P
   const account = await requireAccount();
   const { member, product, confirmation } = account;
   const now = new Date();
-  const [t, language, query] = await Promise.all([getTranslator(), getLanguage(), searchParams]);
+  const [t, language, query, share] = await Promise.all([getTranslator(), getLanguage(), searchParams, confirmation === null ? loadShare(member.id) : null]);
+  // Issue 289: a share holder with no Supper Club subscription has no weeks yet, and one History row, the share's.
+  const heldShare = isShareOnly(confirmation, share) ? share : null;
   const { rows, notice, history } = confirmation
     ? await subscribedWeeks({ member, product, confirmation }, now, t, language)
     : { rows: [], notice: null, history: { rows: [], ledger: NO_WEEKS } };
@@ -129,11 +133,20 @@ export default async function UpcomingWeeks({ searchParams }: { searchParams?: P
                 {notice}
                 {query?.error === ACCOUNT_WEEKS_CUTOFF_ERROR && <CutoffNotice t={t} />}
                 <Card width="fill">
-                  <WeekList rows={rows} empty={t("account.weeks.empty")} />
+                  {heldShare ? (
+                    <>
+                      <p>{t("account.weeks.shareEmpty")}</p>
+                      <Hint>
+                        {t("account.weeks.shareSoon")} {sharePickupLines(t, heldShare.confirmation, heldShare.days.last, language).firstPickup}
+                      </Hint>
+                    </>
+                  ) : (
+                    <WeekList rows={rows} empty={t("account.weeks.empty")} />
+                  )}
                 </Card>
               </>
             ),
-            right: History({ past: history.rows, ledger: history.ledger, t, language }),
+            right: History({ past: history.rows, ledger: history.ledger, t, language, share: heldShare ? shareHistoryRow(heldShare, t, language) : undefined }),
             rightId: ACCOUNT_HISTORY_ID,
           })}
         </div>

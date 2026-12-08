@@ -8,7 +8,7 @@ import type { MemberWeeks } from "@core/ports/repository.js";
 import { Badge } from "../../../components/ui/badge";
 import { Card } from "../../../components/ui/card";
 import { Heading } from "../../../components/ui/heading";
-import { WeekList } from "../../../components/ui/week-list";
+import { WeekList, type WeekListRow } from "../../../components/ui/week-list";
 import { MARKER_BADGES } from "../week-markers";
 
 /** The key of a History row's one status line. */
@@ -25,9 +25,9 @@ const LINES = {
 
 /**
  * A member's History (issue 155), the right column of Upcoming weeks (issue 243): their past weeks, newest first, from the
- * ledger. Read only. With no past week its card holds one line saying so. Called inline, `{History({ ... })}`.
+ * ledger. Read only. With no past week its card holds one line saying so. Issue 289: a `share` row is listed first. Called inline, `{History({ ... })}`.
  */
-export function History({ past, ledger, t, language }: { past: HistoryRow[]; ledger: MemberWeeks; t: Translator; language: Language }): ReactNode {
+export function History({ past, ledger, t, language, share }: { past: HistoryRow[]; ledger: MemberWeeks; t: Translator; language: Language; share?: WeekListRow }): ReactNode {
   // Each paid week shows the picks it was charged for: the set in effect for that week (issue 138), never the newest.
   const mealOf = new Map(ledger.paid.map((row) => [row.weekOf, mealLabel(row.options)]));
   const rows = past.map((row) => {
@@ -47,7 +47,7 @@ export function History({ past, ledger, t, language }: { past: HistoryRow[]; led
         {t("account.history.title")}
       </Heading>
       <Card width="fill">
-        <WeekList rows={rows} empty={t("account.history.empty")} />
+        <WeekList rows={share ? [share, ...rows] : rows} empty={t("account.history.empty")} />
       </Card>
     </>
   );

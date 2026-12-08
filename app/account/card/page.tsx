@@ -11,10 +11,11 @@ import { cardEntrySettings } from "../../card-entry-settings";
 import { getLanguage, getTranslator } from "../../language";
 import { titled } from "../../page-title";
 import { ACCOUNT_CARD_ROW_PARAM, ACCOUNT_CARD_STATE_PARAM, ACCOUNT_PATH } from "../../paths";
+import { loadShare } from "../../csa/season";
 import { getRepository } from "../../services";
 import { SiteHeader } from "../../site-header";
-import { noSupperClubNotice, noSupperClubPage } from "../no-supper-club-notice";
-import { requireAccount } from "../subscriber";
+import { noSupperClubNotice, noSupperClubPage, shareNotice } from "../no-supper-club-notice";
+import { isShareOnly, requireAccount } from "../subscriber";
 import { loadNextPickup } from "../weeks/rows";
 import { CardForm } from "./card-form";
 
@@ -41,6 +42,8 @@ export default async function UpdateCard({ searchParams }: { searchParams: Promi
   const query = await searchParams;
   const [t, language] = await Promise.all([getTranslator(), getLanguage()]);
   const now = new Date();
+  // Issue 289: a share holder with no Supper Club subscription has no card to update.
+  if (account.confirmation === null && isShareOnly(account.confirmation, await loadShare(account.member.id))) return noSupperClubPage(t, "account.card.title", shareNotice(t, "card"));
   const noSupperClub = await noSupperClubNotice(account, t, language, now);
   if (noSupperClub) return noSupperClubPage(t, "account.card.title", noSupperClub);
   const { member, product, confirmation } = account;

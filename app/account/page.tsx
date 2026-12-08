@@ -22,6 +22,7 @@ import { getLanguage, getTranslator } from "../language";
 import { MealPickers } from "../meal-pickers";
 import { titled } from "../page-title";
 import { ACCOUNT_CANCEL_PATH, ACCOUNT_CARD_PATH, ACCOUNT_PATH, ACCOUNT_SWITCH_OPEN, ACCOUNT_WEEKS_CUTOFF_ERROR } from "../paths";
+import { loadShare } from "../csa/season";
 import { getRepository } from "../services";
 import { ACCOUNT_DRAFT_COOKIE } from "../session";
 import { SiteHeader } from "../site-header";
@@ -33,8 +34,8 @@ import { CutoffNotice } from "./cutoff-notice";
 import { declinedNotice } from "./declined-notice";
 import { confirmEmailChange, keepOldEmail, resendEmailChange, saveDetails } from "./details-actions";
 import { noSupperClubNotice } from "./no-supper-club-notice";
-import { loadShare, ShareCard } from "./share-card";
-import { requireAccount, type Subscribed } from "./subscriber";
+import { ShareCard } from "./share-card";
+import { isShareOnly, requireAccount, type Subscribed } from "./subscriber";
 import { switchMeal } from "./weeks/actions";
 import { loadNextPickup, loadUpcomingRows } from "./weeks/rows";
 
@@ -84,7 +85,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
     loadShare(member.id),
   ]);
   // Issue 288: a share holder with no Supper Club subscription sees neither the never-joined Notice nor the menu-email checkbox (menu emails go only to a Supper Club box).
-  const shareOnly = share !== null && confirmation === null;
+  const shareOnly = isShareOnly(confirmation, share);
   const { switch: switchQuery, switchError, error, sent, limited } = query ?? {};
   const minutes = limitedMinutes(limited);
   const codeStep = pendingChange !== null && pendingChange.expiresAt.getTime() > Date.now();

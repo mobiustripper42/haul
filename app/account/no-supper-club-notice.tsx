@@ -18,21 +18,7 @@ import { loadLastPickup } from "./weeks/rows";
  */
 export async function noSupperClubNotice(account: Account, t: Translator, language: Language, now: Date): Promise<ReactElement | null> {
   const { product, confirmation } = account;
-  if (confirmation === null) {
-    return (
-      <Notice
-        icon="info"
-        lead={t("account.noSupperClub")}
-        action={
-          <Button kind="secondary" href={SUPPER_CLUB_PATH}>
-            {t("supperClub.joinTitle")}
-          </Button>
-        }
-      >
-        {t("account.noSupperClubJoin")}
-      </Notice>
-    );
-  }
+  if (confirmation === null) return joinNotice(t, "account.noSupperClubJoin");
   if (confirmation.status !== "cancelled") return null;
   const last = await loadLastPickup(product, confirmation.subscriptionId, now);
   const lastLine = last && t(last.passed ? "account.lastPickupWas" : "account.lastPickupIs", { week: listedWeekTitle(t, last.week, language) });
@@ -47,6 +33,36 @@ export async function noSupperClubNotice(account: Account, t: Translator, langua
       }
     >
       {[lastLine, t("account.cancel.nothingMore"), t("account.cancel.joinAgain")].filter(Boolean).join(" ")}
+    </Notice>
+  );
+}
+
+/** The info Notice with the never-joined lead, `body`, and a secondary button to join the Supper Club. */
+export function joinNotice(t: Translator, body: MessageKey): ReactElement {
+  return (
+    <Notice
+      icon="info"
+      lead={t("account.noSupperClub")}
+      action={
+        <Button kind="secondary" href={SUPPER_CLUB_PATH}>
+          {t("supperClub.joinTitle")}
+        </Button>
+      }
+    >
+      {t(body)}
+    </Notice>
+  );
+}
+
+/**
+ * Issue 289: the Notice a share-only member gets on Update your card (`"card"`) or Cancel (`"cancel"`). On the card page a share has no
+ * card to update, so the Notice is a plain one with no button; on Cancel it is the join Notice with the share's body.
+ */
+export function shareNotice(t: Translator, page: "card" | "cancel"): ReactElement {
+  if (page === "cancel") return joinNotice(t, "account.cancel.shareBody");
+  return (
+    <Notice icon="info" lead={t("account.card.shareLead")}>
+      {t("account.card.shareBody")}
     </Notice>
   );
 }

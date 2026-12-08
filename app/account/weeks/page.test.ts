@@ -13,13 +13,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { createTranslator, type MessageKey } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
-import { cutoffInstant, formatPickupDate, pickupWeek, weekTitle, type ChangedWeek } from "@core/pickup-week.js";
+import { mealLabel } from "@core/member-list.js";
+import { formatUsdWhole } from "@core/money.js";
+import { cutoffInstant, formatPickupDate, monthDay, pickupWeek, weekTitle, type ChangedWeek } from "@core/pickup-week.js";
 import type { Card } from "@core/ports/payments.js";
-import type { PendingSignup } from "@core/ports/repository.js";
+import type { PendingSignup, SignupConfirmation } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { seasonPickupDays } from "@core/season.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Badge, type BadgeKind } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
+import { Hint } from "../../../components/ui/hint";
 import { addSupperClub, MENUS, SIZES } from "../../admin/subscribers-fixture";
 import { emptyRequest } from "../../next-headers-fake";
 import { ACCOUNT_CARD_PATH } from "../../paths";
@@ -27,6 +31,8 @@ import { alertTexts, attributesOf, textsOf } from "../../screen-test-helpers";
 import { SiteHeader } from "../../site-header";
 import { SUBSCRIPTION_BADGES } from "../../subscription-badges";
 import { payDeclinedWeek } from "../declined-fixture";
+import { buyShare, SEASON, SHARE_PAID_AT } from "../share-fixture";
+import { MARKER_BADGES } from "../week-markers";
 import { historyColumn, listItems, upcomingColumn } from "./columns-fixture";
 import UpcomingWeeks from "./page";
 
@@ -737,5 +743,95 @@ describe("issue 243 — the menus on the weeks", () => {
         [titleOf(FEB_14), STANDARD_DISHES],
       ]);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 289: a member with a paid share in the current season and no Supper Club subscription. Which share is held is
+// loadShare's and which season is current findSeason's (app/csa/season.test.ts); here the page draws what they give. The
+// Upcoming card's lines and the History row's line are the page's choice for this member over the never-joined member's, so
+// they are read by their catalog lines; the first pickup line is sharePickupLines' (src/pickup-week.test.ts), so here its date.
+
+/** Every run of white space, a non-breaking one included, one space. */
+const flat = (text: string): string => text.replace(/\s+/g, " ");
+
+/** The markup inside each Card (a `<section>`), in order. */
+const cardsIn = (markup: string): string[] => [...markup.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)].map((match) => match[1] ?? "");
+
+/** The text of each Hint in `markup`: each span carrying the class a Hint draws, read to its own closing tag, spaces flattened. */
+const hintTexts = (markup: string): string[] => {
+  const hintClass = attributesOf(renderToStaticMarkup(createElement(Hint, { children: "x" })), "span")[0]?.class;
+  expect(hintClass).toBeDefined();
+  const tags = [...markup.matchAll(/<(\/?)span\b([^>]*)>/g)];
+  return tags.flatMap((tag, at) => {
+    if (tag[1] !== "" || attributesOf(`<span${tag[2] ?? ""}>`, "span")[0]?.class !== hintClass) return [];
+    let depth = 0;
+    for (const next of tags.slice(at)) {
+      depth += next[1] === "" ? 1 : -1;
+      if (depth === 0) return [flat(textsOf(markup.slice(tag.index + tag[0].length, next.index)).join(" "))];
+    }
+    return [];
+  });
+};
+
+describe("AC3, AC4 (issue 289) — Upcoming weeks for a member with a share and no Supper Club", () => {
+  let season: ProductWithOptions;
+
+  beforeEach(() => {
+    season = services.repo.addProduct(SEASON);
+  });
+
+  /** Ada, signed in at the clock's time, with a paid Full share and no Supper Club subscription; the share's confirmation. */
+  const shareOnlyAda = async (): Promise<SignupConfirmation> => {
+    const member = await ada();
+    const confirmation = await buyShare(services.repo, member, season);
+    signIn(member);
+    return confirmation;
+  };
+
+  it("AC3: the Upcoming card holds no row and not the empty line: the share's body line, then one Hint of the share's line followed by the first pickup's date", async () => {
+    const confirmation = await shareOnlyAda();
+    const { html, rows } = await render();
+    const column = upcomingColumn(html);
+    expect(rows).toEqual([]);
+    expect(attributesOf(column, "ul")).toEqual([]);
+    const cards = cardsIn(column);
+    expect(cards).toHaveLength(1);
+    const card = cards[0] ?? "";
+    expect(textsOf(card)).not.toContain(t("account.weeks.empty"));
+    expect(textsOf(card)[0]).toBe(t("account.weeks.shareEmpty"));
+    const soon = t("account.weeks.shareSoon");
+    const hints = hintTexts(card).filter((hint) => hint.startsWith(soon));
+    expect(hints).toHaveLength(1);
+    expect(hints[0]?.slice(soon.length)).toContain(flat(formatPickupDate(confirmation.firstDay, "en")));
+  });
+
+  // "Any day from chargedDate on" (the spec's Lead line): from the charge's own Cleveland day to the season's last pickup day.
+  // After it loadShare gives null, the past-season fallback (Phase 4).
+  it.each<[string, Date]>([
+    ["on the day it was paid, a minute after", new Date(SHARE_PAID_AT.getTime() + 60_000)],
+    ["months before its first pickup week", NOW],
+    ["once its first pickup week has passed", new Date("2027-07-14T16:00:00.000Z")],
+    // 03:30 UTC on October 27 is 23:30 on Tuesday, October 26 in Cleveland (EDT): the season's last pickup day.
+    ["late on the season's last pickup day", new Date("2027-10-27T03:30:00.000Z")],
+  ])("AC4: %s, History holds exactly the share's one row: the season's name, the size, the paid badge and the charge, then the share's paid line carrying the day it was paid", async (_when, at) => {
+    expect(seasonPickupDays(season)?.last).toBe("2027-10-26");
+    vi.setSystemTime(at);
+    const confirmation = await shareOnlyAda();
+    const history = historyColumn((await render()).html);
+    const paid = monthDay(confirmation.chargedDate, "en");
+    const rows = listItems(history).map(textsOf);
+    expect(rows).toEqual([
+      [
+        season.name,
+        mealLabel(confirmation.options),
+        t(MARKER_BADGES.paid.key),
+        formatUsdWhole(confirmation.firstChargeCents),
+        t("account.history.sharePaid", { date: paid }),
+      ],
+    ]);
+    expect(flat(rows[0]?.at(-1) ?? "")).toContain(flat(paid));
+    expect(listItems(history)[0]).toContain(renderToStaticMarkup(createElement(Badge, { kind: MARKER_BADGES.paid.kind, children: t(MARKER_BADGES.paid.key) })));
+    expect(textsOf(history)).not.toContain(t("account.history.empty"));
   });
 });

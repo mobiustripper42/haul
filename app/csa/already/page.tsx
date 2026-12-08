@@ -1,5 +1,4 @@
 import { redirect } from "next/navigation";
-import { seasonPickupDays } from "@core/season.js";
 import { Button } from "../../../components/ui/button";
 import { Card } from "../../../components/ui/card";
 import { Hint } from "../../../components/ui/hint";
@@ -7,13 +6,12 @@ import { SalesColumns } from "../../../components/ui/sales-columns";
 import { getLanguage, getTranslator } from "../../language";
 import { titled } from "../../page-title";
 import { ACCOUNT_PATH } from "../../paths";
-import { getRepository } from "../../services";
 import { getSignedInMember } from "../../session";
 import { SiteHeader } from "../../site-header";
 import { SUPPER_CLUB_FROM_PAY } from "../../supper-club/paths";
 import { CsaInfo } from "../info-column";
 import { CSA_PATH } from "../paths";
-import { findSeason } from "../season";
+import { loadShare } from "../season";
 
 export const generateMetadata = titled("csa.already.title");
 
@@ -25,10 +23,9 @@ export const generateMetadata = titled("csa.already.title");
 export default async function CsaAlready({ searchParams }: { searchParams: Promise<{ from?: string | string[] }> }) {
   const [t, language, member, { from }] = await Promise.all([getTranslator(), getLanguage(), getSignedInMember(), searchParams]);
   if (!member) redirect(CSA_PATH);
-  const season = await findSeason();
-  if (!season) redirect(CSA_PATH);
-  const days = seasonPickupDays(season);
-  if (!days || !(await getRepository().findSignupConfirmation(member.id, season.id))) redirect(CSA_PATH);
+  const share = await loadShare(member.id);
+  if (!share) redirect(CSA_PATH);
+  const { days } = share;
 
   return (
     <>
