@@ -34,7 +34,7 @@ import { emptyRequest } from "../next-headers-fake";
 import { PaymentSection } from "../payment-section";
 import { alertTexts, findAll, redirectOf, textsOf } from "../screen-test-helpers";
 import { SoldOutCard } from "../supper-club/sold-out-card";
-import farmPhoto from "../../public/photos/csa-farm.avif";
+import harvestPhoto from "../../public/photos/csa-harvest.avif";
 import sharesPhoto from "../../public/photos/csa-shares.avif";
 import { buyShare } from "./actions";
 import Csa from "./page";
@@ -371,8 +371,8 @@ describe("AC10 — what /csa gives the sold-out card", () => {
 describe("AC11 — the left column's two photos", () => {
   const photosOf = (element: ReactNode) => findAll(columnsOf(element).left, Photo).map((photo) => photo.props as unknown as ComponentProps<typeof Photo>);
 
-  it("AC11: the left column holds exactly two Photos: the farm's file, then the shares' file, each as imported", async () => {
-    expect(photosOf(await render()).map((photo) => photo.file)).toEqual([farmPhoto, sharesPhoto]);
+  it("AC11: the left column holds exactly two Photos: the harvest's file, then the shares' file, each as imported", async () => {
+    expect(photosOf(await render()).map((photo) => photo.file)).toEqual([harvestPhoto, sharesPhoto]);
   });
 
   it("AC11: the second Photo stands inside the sizes Panel", async () => {

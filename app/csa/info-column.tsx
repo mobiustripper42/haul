@@ -12,7 +12,7 @@ import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Panel } from "../../components/ui/panel";
 import { Photo } from "../../components/ui/photo";
-import farmPhoto from "../../public/photos/csa-farm.avif";
+import harvestPhoto from "../../public/photos/csa-harvest.avif";
 import sharesPhoto from "../../public/photos/csa-shares.avif";
 
 const IN_SHARE = ["csa.item.greens", "csa.item.roots", "csa.item.herbs", "csa.item.other"] as const satisfies readonly MessageKey[];
@@ -32,7 +32,7 @@ export function CsaInfo({ t, language, days }: { t: Translator; language: Langua
         <Eyebrow tone="muted">{t("csa.eyebrow")}</Eyebrow>
         <Heading>{t("csa.title")}</Heading>
       </div>
-      <Photo file={farmPhoto} alt={t("csa.photo.farmAlt")} />
+      <Photo file={harvestPhoto} alt={t("csa.photo.harvestAlt")} />
       <p>{t("csa.intro")}</p>
       <p className="text-ink-muted">{t("csa.resource")}</p>
       <Card width="fill">

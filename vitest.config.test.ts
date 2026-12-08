@@ -2,15 +2,15 @@
 // and a height, so a component under test is handed what the app hands it (the `imported-image` plugin in
 // vitest.config.ts). The size is a stand-in; the file's real size is read in a browser, by e2e/csa.spec.ts.
 import { describe, expect, it } from "vitest";
-import farmPhoto from "./public/photos/csa-farm.avif";
+import harvestPhoto from "./public/photos/csa-harvest.avif";
 import sharesPhoto from "./public/photos/csa-shares.avif";
 
 describe("AC11 — an imported photo under Vitest", () => {
   it("AC11: each imported photo is an address, a width and a height, and two files have two addresses", () => {
-    for (const file of [farmPhoto, sharesPhoto]) {
+    for (const file of [harvestPhoto, sharesPhoto]) {
       expect(file).toEqual({ src: expect.any(String), width: expect.any(Number), height: expect.any(Number) });
     }
-    expect(farmPhoto.src).not.toBe(sharesPhoto.src);
+    expect(harvestPhoto.src).not.toBe(sharesPhoto.src);
   });
 
   it("AC11: importing a photo file that does not exist fails, as it does in the build", async () => {
