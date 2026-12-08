@@ -20,9 +20,8 @@ import { assertLocalUrl } from "./seed.js";
 
 // Copied from app/services.ts (getSiteUrl's dev default): `db/` cannot import `app/`.
 const DEV_SITE_URL = "http://localhost:4000";
-// Copied from app/paths.ts (ACCOUNT_WEEKS_PATH, ADMIN_WEEKS_PATH).
+// Copied from app/paths.ts (ACCOUNT_WEEKS_PATH). The admins' Weeks link is built by the run, from the core's admin paths.
 const ACCOUNT_WEEKS_PATH = "/account/weeks";
-const ADMIN_WEEKS_PATH = "/admin/weeks";
 
 /** Fires the run once on the repository at `url`, and returns its report. */
 export async function menuRun({ now, url }: { now: Date | null; url: string }, env: NodeJS.ProcessEnv = process.env): Promise<MenuRunReport> {
@@ -37,7 +36,6 @@ export async function menuRun({ now, url }: { now: Date | null; url: string }, e
       now: now ?? new Date(),
       siteUrl,
       accountWeeksUrl: `${siteUrl}${ACCOUNT_WEEKS_PATH}`,
-      adminWeeksUrl: `${siteUrl}${ADMIN_WEEKS_PATH}`,
       emailWeekday,
       sessionSecret: sessionSecret(env),
     });

@@ -7,11 +7,11 @@ import { isInAppHref } from "./in-app-href";
 describe("AC3 (issue 245) — isInAppHref", () => {
   it.each([
     ["the home page", "/"],
-    ["a page", "/admin/menus"],
+    ["a page", "/admin/products/5c000000-0000-4000-8000-000000000291/menus"],
     ["a nested page", "/account/weeks"],
-    ["a page with a query", "/admin/weeks?note=2026-11-29"],
-    ["a page with a query and a fragment", "/admin/weeks?note=2026-11-29#open-panel"],
-    ["a file the app serves", "/admin/members.csv"],
+    ["a page with a query", "/admin/products/5c000000-0000-4000-8000-000000000291/weeks?note=2026-11-29"],
+    ["a page with a query and a fragment", "/admin/products/5c000000-0000-4000-8000-000000000291/weeks?note=2026-11-29#open-panel"],
+    ["a file the app serves", "/admin/products/5c000000-0000-4000-8000-000000000291/members.csv"],
   ])("AC3: %s, %j, is in-app", (_what, href) => {
     expect(isInAppHref(href)).toBe(true);
   });

@@ -33,7 +33,8 @@ const RUN_AT = new Date("2027-01-14T20:00:00.000Z");
 const THURSDAY = 4;
 const SITE_URL = "https://members.example.test";
 const ACCOUNT_WEEKS_URL = "https://members.example.test/account/weeks";
-const ADMIN_WEEKS_URL = "https://members.example.test/admin/weeks";
+/** Issue 291, AC13: the Supper Club's Weeks under its product, the link the run builds for the admins' alerts. */
+const adminWeeksUrl = (): string => `${SITE_URL}/admin/products/${product.id}/weeks`;
 const SECRET = "s".repeat(32) + "-test-secret";
 /** The autumn menu's two options and their lines, in position order, as the email's menus value. */
 const AUTUMN_MENUS = "Standard\nSquash soup\nRye bread\n\nVegan\nLentil soup\nRye bread";
@@ -99,7 +100,6 @@ const run = (over: Partial<MenuRunDeps> = {}): Promise<MenuRunReport> =>
     now: RUN_AT,
     siteUrl: SITE_URL,
     accountWeeksUrl: ACCOUNT_WEEKS_URL,
-    adminWeeksUrl: ADMIN_WEEKS_URL,
     emailWeekday: THURSDAY,
     sessionSecret: SECRET,
     ...over,
@@ -195,7 +195,7 @@ function menuEmailFor(who: Member, week: PickupWeek, meals: string[], note: stri
 function missingNoteFor(who: Member, weeks: PickupWeek[]): EmailMessage {
   return {
     to: who.email,
-    ...renderEmail("missingNote", who.language, { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), link: ADMIN_WEEKS_URL }, SITE_URL),
+    ...renderEmail("missingNote", who.language, { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), link: adminWeeksUrl() }, SITE_URL),
   };
 }
 
@@ -229,7 +229,7 @@ function missingMenuFor(who: Member, weeks: PickupWeek[], weekdayOn: string): Em
     ...renderEmail(
       "missingMenu",
       who.language,
-      { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), weekday: weekdayName(weekdayOn, who.language), link: ADMIN_WEEKS_URL },
+      { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), weekday: weekdayName(weekdayOn, who.language), link: adminWeeksUrl() },
       SITE_URL,
     ),
   };
@@ -689,7 +689,7 @@ describe("AC8 (issue 231) — the missing-note email", () => {
     expect(noteRemindersTo(michael)).toEqual([missingNoteFor(michael, [ordinary(WEEK)])]);
     for (const who of [lenny, michael]) {
       const text = noteRemindersTo(who)[0]?.text ?? "";
-      expect(text).toContain(ADMIN_WEEKS_URL);
+      expect(text).toContain(adminWeeksUrl());
       expect(`${noteRemindersTo(who)[0]?.subject ?? ""}\n${text}`).toContain(titleOf(ordinary(WEEK), who.language));
     }
     expect(sentTo(member)).toEqual([]);
@@ -769,5 +769,21 @@ describe("AC8 (issue 283) — the run reads a product's weeks from its first wee
 
   it("AC8: the closed first week gets no missing-menu reminder: on Saturday January 2, only January 10 counts", async () => {
     expect((await run(at("2027-01-02T17:00:00.000Z"))).reminder.weeks).toEqual(["2027-01-10"]);
+  });
+});
+
+// Issue 291, AC13: the admins' alerts link to the Supper Club's Weeks under its product, a link the run builds from the
+// product it loads; its callers pass none. Which emails go and in which words is AC6's and issue 231's above.
+describe("AC13 (issue 291) — the alerts' Weeks link", () => {
+  it("AC13: with January 17 holding no menu and no note, the missing-menu and missing-note emails each link to <site>/admin/products/<Supper Club id>/weeks", async () => {
+    const lenny = await admin();
+    await run();
+    expect(menuRemindersTo(lenny).map((message) => message.text.includes(adminWeeksUrl()))).toEqual([true]);
+    expect(noteRemindersTo(lenny).map((message) => message.text.includes(adminWeeksUrl()))).toEqual([true]);
+  });
+
+  // A type assertion, so it bites under `npm run typecheck`, not under `vitest run`; the test above is its partner there.
+  it("AC13: MenuRunDeps has no adminWeeksUrl field, so a caller passing one fails typecheck", () => {
+    expectTypeOf<MenuRunDeps>().not.toHaveProperty("adminWeeksUrl");
   });
 });

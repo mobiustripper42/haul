@@ -145,6 +145,18 @@ export const en = {
   "admin.nav.weeks": "Weeks",
   "admin.nav.lists": "Weekly lists",
   "admin.nav.handbook": "Handbook",
+  "admin.products.title": "Products",
+  "admin.products.intro": "Each product has its own members and screens. Open one to work in it.",
+  "admin.products.open": "Open",
+  "admin.products.past": "Past",
+  "admin.products.onSale": "On sale",
+  "admin.products.ended": "Ended",
+  "admin.products.weekly": "Weekly subscription · pickup {first} or {last}",
+  "admin.products.weeklyOneDay": "Weekly subscription · pickup {day}",
+  "admin.products.season": "Season · {firstDay}s or {lastDay}s, {first} to {last}, {year}",
+  "admin.products.seasonOneDay": "Season · {day}s, {first} to {last}, {year}",
+  "admin.products.sold": "{n} of {cap} shares sold",
+  "admin.products.back": "{name}, all products",
   "admin.handbook.title": "Handbook",
   // Issue 147: the admin's handbook, in `parseLegalDocument`'s format. A change to an admin screen or to a chore the app
   // leaves to a person updates this text in the same pull request: no test can catch a stale step, since a check never

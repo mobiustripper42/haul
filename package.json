@@ -20,6 +20,7 @@
     "db:comp": "tsx db/comp.ts",
     "db:seed:account-weeks": "tsx db/seed.ts account-weeks",
     "db:seed:details": "tsx db/seed.ts details",
+    "db:seed:fall-2026": "tsx db/seed.ts fall-2026",
     "db:seed:members": "tsx db/seed.ts members",
     "db:seed:members-list": "tsx db/seed.ts members-list",
     "db:seed:menus": "tsx db/seed.ts menus",

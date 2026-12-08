@@ -1,7 +1,7 @@
 // Issue 140: the menu library's rules, one home for the actions, the pages and the client lists.
 import { SEPARATOR } from "./member-list.js";
 import type { AdminWeek } from "./pickup-week.js";
-import type { ProductOption, ProductOptionType, ProductWithOptions } from "./products.js";
+import { menuTextsType, type ProductOption, type ProductWithOptions } from "./products.js";
 
 /** A menu: its name and a text for each menu option, keyed by option id. */
 export type Menu = { id: string; name: string; texts: Record<string, string>; updatedAt: Date };
@@ -12,11 +12,6 @@ export type MenuErrors = { name?: "required" | "tooLong"; texts: Record<string, 
 
 /** The longest name and the longest text, in characters. */
 export const MENU_LIMITS = { name: 100, text: 4000 };
-
-/** The product's option type marked `menuTexts`, the one a menu has a text for each option of (issue 243). */
-function menuTextsType(product: ProductWithOptions): ProductOptionType | undefined {
-  return product.optionTypes.find((candidate) => candidate.menuTexts === true);
-}
 
 /** The options of the product's option type marked `menuTexts`, in position order; `[]` when none is marked. */
 export function menuOptions(product: ProductWithOptions): ProductOption[] {

@@ -1,5 +1,6 @@
+import { adminProductPath } from "./admin-paths.js";
 import { createTranslator, type Language, type Translator } from "./i18n.js";
-import { noteBlock, renderEmail, type EmailTemplates } from "./email-templates.js";
+import { noteBlock, renderEmail, siteLink, type EmailTemplates } from "./email-templates.js";
 import { menuEmailOffLink } from "./menu-email-link.js";
 import { mealLabel, SEPARATOR } from "./member-list.js";
 import type { Member } from "./members.js";
@@ -40,7 +41,6 @@ export type MenuRunDeps = {
   now: Date;
   siteUrl: string;
   accountWeeksUrl: string;
-  adminWeeksUrl: string;
   emailWeekday: number;
   sessionSecret: string;
 };
@@ -84,6 +84,9 @@ export async function currentWeekMenu(
   const found = await repo.findWeekMenu(product.id, week.weekOf);
   return { week, menu: found?.menu ?? null, sentAt: found?.sentAt ?? null };
 }
+
+/** The link the admins' alerts carry: the product's Weeks (issue 291), under the site's address. */
+const adminWeeksUrl = (deps: MenuRunDeps, product: ProductWithOptions): string => siteLink(deps.siteUrl, adminProductPath(product.id, "weeks"));
 
 /** The log line for a failure: the step and the error's name and code, never its message, which can carry the provider's text. */
 function logFailure(step: string, error: unknown): void {
@@ -247,7 +250,7 @@ async function sendMissingMenuReminder(deps: MenuRunDeps, product: ProductWithOp
     values: (_t, language, titles) => ({
       weeks: titles,
       weekday: weekdayName(addDays(A_SUNDAY, deps.emailWeekday), language),
-      link: deps.adminWeeksUrl,
+      link: adminWeeksUrl(deps, product),
     }),
   });
 }
@@ -261,6 +264,6 @@ async function sendMissingNoteReminder(deps: MenuRunDeps, product: ProductWithOp
     template: "missingNote",
     weeks,
     kind: "note_reminder_sent",
-    values: (_t, _language, titles) => ({ weeks: titles, link: deps.adminWeeksUrl }),
+    values: (_t, _language, titles) => ({ weeks: titles, link: adminWeeksUrl(deps, product) }),
   });
 }

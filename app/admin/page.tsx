@@ -1,106 +1,60 @@
-import { groupByMember, OPENING_SORT, sortMembers } from "@core/member-list.js";
-import { requireSupperClub } from "@core/products.js";
-import { Button } from "../../components/ui/button";
+// Issue 291: the admin's first page, the product list: the products that have not ended, then the ended ones folded under Past,
+// each row opening its product's Members. The rules (which is current, their order, the badge) are `productList`'s.
+import { clevelandDate, firstWeek, type ChangedWeek } from "@core/pickup-week.js";
+import { productList, type ListedProduct } from "@core/products.js";
 import { Card } from "../../components/ui/card";
+import { Disclosure } from "../../components/ui/disclosure";
 import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Shell } from "../../components/ui/shell";
 import { getLanguage, getTranslator } from "../language";
+import { titled } from "../page-title";
 import { getRepository } from "../services";
 import { requireAdmin } from "../session";
 import { SiteHeader } from "../site-header";
-import { MembersList } from "./members-list";
-import { NeverSubscribedList } from "./never-subscribed-list";
-import { titled } from "../page-title";
+import { ProductRow } from "./product-row";
 
-export const generateMetadata = titled("admin.members.title");
+export const generateMetadata = titled("admin.products.title");
 
-/**
- * The Supper Club's members: who holds an active or cancelled subscription, with search and sorting in the browser and a link
- * to the spreadsheet. The count is the held spots, so it matches what closes signup and can run above the rows
- * while a signup is mid-payment.
- */
-export default async function Admin() {
+/** The admin's products: one row each, with how many spots are taken, the current ones in a list and the ended ones under Past. */
+export default async function AdminProducts() {
   await requireAdmin();
   const [t, language] = await Promise.all([getTranslator(), getLanguage()]);
   const repo = getRepository();
-  const product = await requireSupperClub(repo);
-  const [held, subscribers, unsubscribed] = await Promise.all([
-    repo.countHeldSpots(product.id),
-    repo.listSubscribers(product.id),
-    repo.listUnsubscribedMembers(product.id),
+  const now = new Date();
+  const products = await repo.listProducts();
+  const [held, changed] = await Promise.all([
+    Promise.all(products.map((product) => repo.countHeldSpots(product.id))),
+    Promise.all(products.map((product) => repo.listChangedWeeks(product.id, firstWeek(product)))),
   ]);
+  const heldBy = new Map(products.map((product, at) => [product.id, held[at] ?? 0]));
+  const changedBy = new Map<string, ChangedWeek[]>(products.map((product, at) => [product.id, changed[at] ?? []]));
+  const { current, past } = productList(products, clevelandDate(now), now, changedBy);
+  const rows = (listed: ListedProduct[]) => (
+    <ul className="flex flex-col">
+      {listed.map((row) => (
+        <ProductRow key={row.product.id} listed={row} held={heldBy.get(row.product.id) ?? 0} t={t} language={language} />
+      ))}
+    </ul>
+  );
 
   return (
     <>
-      {await SiteHeader({ account: "none", current: "admin-members" })}
+      {await SiteHeader({ account: "none", current: "admin-products" })}
       <Shell>
         <div className="flex w-full max-w-page flex-col gap-5">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              <Heading>{t("admin.members.title")}</Heading>
-              <Hint>{t("admin.members.taken", { n: held, cap: product.cap })}</Hint>
-            </div>
-            <Button kind="secondary" href="/admin/members.csv" download>
-              {t("admin.members.download")}
-            </Button>
+          <div className="flex flex-col gap-1">
+            <Heading>{t("admin.products.title")}</Heading>
+            <Hint>{t("admin.products.intro")}</Hint>
           </div>
           <Card width="fill">
-            {subscribers.length === 0 ? (
-              <>
-                <Heading level={2}>{t("admin.members.emptyTitle")}</Heading>
-                <p className="text-ink-muted">{t("admin.members.emptyBody")}</p>
-              </>
-            ) : (
-              <MembersList
-                rows={sortMembers(groupByMember(subscribers), OPENING_SORT)}
-                language={language}
-                text={{
-                  search: t("admin.members.search"),
-                  searchPlaceholder: t("admin.members.searchPlaceholder"),
-                  noMatch: t("admin.members.noMatch", { q: "{q}" }),
-                  columns: {
-                    name: t("admin.members.name"),
-                    email: t("admin.members.email"),
-                    phone: t("admin.members.phone"),
-                    meal: t("admin.members.meal"),
-                    joined: t("admin.members.joined"),
-                    status: t("admin.members.status"),
-                  },
-                  status: { active: t("account.active"), cancelled: t("account.cancelled") },
-                  refundOwed: t("admin.members.refundOwed"),
-                  cardDeclined: t("admin.members.cardDeclined"),
-                  sortBy: t("admin.members.sortBy"),
-                  sortLabels: {
-                    name: t("admin.members.name"),
-                    joined: t("admin.members.joined"),
-                    meal: t("admin.members.meal"),
-                    status: t("admin.members.status"),
-                  },
-                  joinedLine: t("admin.members.joinedLine", { meal: "{meal}", date: "{date}" }),
-                  past: t("admin.members.past"),
-                  earlier: t("admin.members.earlier", { n: "{n}" }),
-                }}
-              />
+            {current.length > 0 && rows(current)}
+            {past.length > 0 && (
+              <div className={current.length > 0 ? "border-t border-divider pt-1" : undefined}>
+                <Disclosure summary={t("admin.products.past")}>{rows(past)}</Disclosure>
+              </div>
             )}
           </Card>
-          <NeverSubscribedList
-            rows={unsubscribed}
-            language={language}
-            text={{
-              title: t("admin.members.neverTitle"),
-              intro: t("admin.members.neverIntro"),
-              empty: t("admin.members.neverEmpty"),
-              columns: {
-                name: t("admin.members.name"),
-                email: t("admin.members.email"),
-                phone: t("admin.members.phone"),
-                accountMade: t("admin.members.accountMade"),
-              },
-              notConfirmed: t("admin.members.notConfirmed"),
-              accountMadeLine: t("admin.members.accountMadeLine", { date: "{date}" }),
-            }}
-          />
         </div>
       </Shell>
     </>

@@ -2,7 +2,9 @@ import { expect, test as base } from "@playwright/test";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { resetDev } from "../db/reset-dev.js";
 import { runSeed } from "../db/seed.js";
+import { PostgresRepository } from "../src/adapters/postgres-repository.js";
 import { en } from "../src/messages/en.js";
+import { SUPPER_CLUB_PRODUCT_NAME } from "../src/products.js";
 import { e2eDatabaseUrl } from "./database";
 
 export { expect };
@@ -116,6 +118,21 @@ export async function scriptHasRun(control: Locator): Promise<void> {
 export async function signOut(page: Page): Promise<void> {
   await openMenuForSignOut(page);
   await headerSignOut(page).click();
+}
+
+/**
+ * Issue 291: the Supper Club's id in the e2e database, which every one of its admin URLs carries
+ * (`src/admin-paths.ts` builds them). The `supper-club` seed above makes it, so every test has one.
+ */
+export async function supperClubId(): Promise<string> {
+  const repo = new PostgresRepository(e2eDatabaseUrl());
+  try {
+    const product = await repo.findProductByName(SUPPER_CLUB_PRODUCT_NAME);
+    expect(product, "the supper-club seed makes the Supper Club").not.toBeNull();
+    return product?.id ?? "";
+  } finally {
+    await repo.close();
+  }
 }
 
 /**
