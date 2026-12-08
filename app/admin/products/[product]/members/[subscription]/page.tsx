@@ -17,8 +17,8 @@ import { Shell } from "../../../../../../components/ui/shell";
 import { MARKER_BADGES } from "../../../../../account/week-markers";
 import { requireAdminProduct } from "../../../../admin-product";
 import { loadLastPickup } from "../../../../../account/weeks/rows";
-import { titled } from "../../../../../page-title";
 import { getLanguage, getTranslator } from "../../../../../language";
+import { titled } from "../../../../../page-title";
 import { ADMIN_MEMBER_CANCEL_OPEN, adminMemberPath, adminProductPath } from "../../../../../paths";
 import { getRepository } from "../../../../../services";
 import { requireAdmin } from "../../../../../session";
@@ -87,7 +87,7 @@ export default async function AdminMember({
             )}
           </div>
           {season && confirmation && (
-            <Card>
+            <Card width="reading">
               <Eyebrow tone="teal">{product.name}</Eyebrow>
               <DetailList
                 items={[

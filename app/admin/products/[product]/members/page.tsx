@@ -12,9 +12,9 @@ import { requireAdmin } from "../../../../session";
 import { SiteHeader } from "../../../../site-header";
 import { MembersList } from "./members-list";
 import { NeverSubscribedList } from "./never-subscribed-list";
+import { titled } from "../../../../page-title";
 import { ShareHoldersList } from "./share-holders-list";
 import { requireAdminProduct } from "../../../admin-product";
-import { titled } from "../../../../page-title";
 
 export const generateMetadata = titled("admin.nav.members");
 

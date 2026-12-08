@@ -49,6 +49,7 @@ export async function seedShareHolder(
     )
   ).rows[0];
   if (row === undefined) throw new Error("seedShareHolder: the product is missing");
+  // `firstWeek` reads only `firstPickupDate` and `pickupFirstOffset`; the other fields are there to fill the type.
   const week = firstWeek({
     id: productId,
     name: "",
