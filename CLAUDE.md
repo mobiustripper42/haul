@@ -51,13 +51,17 @@ Project coding conventions — typing, structure, data fetching, auth, error han
 
 ## Decision Record
 
-**One decision, one file**, at `docs/decisions/DEC-<id>-<slug>.md`. `docs/DECISIONS.md` is generated. `npm run check:decisions` enforces the shape of a record, so this section doesn't restate it.
+**A record says why; the spec says what.** `docs/SPEC.md` says how the product behaves and `.claude/CLAUDE-context.md` says how the project is built and run; a record says why one heading in either reads as it does, and what lost. It never restates behaviour: a build reads the spec, not the records. **Write one only if a future session would reverse that line for not seeing the reason** — most tasks write none.
+
+**One decision, one file**, at `docs/decisions/DEC-<id>-<slug>.md`, `schema: 2`. `docs/DECISIONS.md` is generated. `npm run check:decisions` enforces the shape, and that the pull request adding a record also edits the heading it names, so this section doesn't restate either.
 
 Two things the gate cannot check, which is why they are here:
 
 **Search before you write, every time.** Name the subject, run `grep -rli --exclude-dir=archive "<subject>" docs/decisions/`, and **say what came back** in the pull request — *"returned DEC-<id>; this supersedes it"*, or *"nothing on rate limiting; new id."* That sentence is the whole control: a session that would have to write "DEC-<id> covers deposits and this is not that" cannot do it when it's false.
 
-**A draft is rewritten; a built decision is superseded** (DEC-J020). A record is `status: draft` until something is built on it, and a change of mind rewrites a draft in place: the ruling, body and `revisit_if` replaced, never a section appended. The pull request that first builds on a decision flips it to `active`; one with no code to build on, such as a process rule, flips when a session or skill first acts on it. From then on a change of mind is a new record carrying `supersedes: [DEC-<id>]`, and the old one flips to `status: superseded`. The gate rejects superseding a draft; it cannot see a skipped flip, so that part is yours. Two decisions that merely relate carry a plain **see also**.
+**A draft is rewritten; a built decision is superseded** (DEC-J020). A record is `status: draft` until something is built on it, and a change of mind rewrites a draft in place: its choice, options, body and `revisit_if` replaced, never a section appended. The pull request that first builds on a decision flips it to `active`; one with no code to build on, such as a process rule, flips when a session or skill first acts on it. From then on a change of mind is a new record carrying `supersedes: [DEC-<id>]`, and the old one flips to `status: superseded`. The gate rejects superseding a draft; it cannot see a skipped flip, so that part is yours. Two decisions that merely relate carry a plain **see also**.
+
+**Records from before schema 2 are folded back once.** They carry `schema: 1`, with `ruling` and `claims`, and stay valid until the repo's fold-back, which moves the what of every live one into the spec or the context file and the record, untouched, into `docs/decisions/archive/`; a superseded one is archived without folding. Until then a `schema: 1` record's `amends_spec` pointer stays in the spec. An old record edited on a branch is allowed, and the fold-back folds whatever it still holds.
 
 **A record that is retired but still cited moves to `docs/decisions/archive/`**, never deleted: a citation to a deleted record points at nothing. Use it when the index has grown too long to read, or when a record turns out never to have been a decision.
 
@@ -94,10 +98,7 @@ Two things the gate cannot check, which is why they are here:
 
 ## Model Selection
 
-**Choose the cheapest model and effort that does the job at full quality** (DEC-J016). Quality comes first; each step up in model or effort draws the plan's usage down faster, so a step up needs a reason. Write the aliases, `opus` and `sonnet`, never a version.
-
-- **Sessions run `opus`; effort is `medium` by default**, set by `effortLevel` in the settings master. `xhigh` for an 8-point task. `max` rarely, and for spec and analysis, not for writing code.
-- **Agents pin model and effort in frontmatter.** Adding or changing one: read `docs/AGENTS.md § Model selection`.
+**Choose the cheapest model and effort that does the job at full quality.** Quality comes first; each step up in model or effort draws the plan's usage down faster, so a step up needs a reason. Which model and effort, for sessions and for each agent, and why: `docs/AGENTS.md § Model selection`. Adding or changing an agent: read it first.
 
 ## Pull Request Workflow
 
