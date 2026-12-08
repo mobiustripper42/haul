@@ -111,7 +111,7 @@ export function MenuScript() {
         // A malformed hash names nothing.
       }
     };
-    // A page that keeps this header mounted (a row's Note on /admin/weeks changes only the query) leaves its open menu in
+    // A page that keeps this header mounted (a row's Note on a product's Weeks changes only the query) leaves its open menu in
     // the DOM when the new body arrives. The address changes when the page does, so the next change to the page after it has
     // changed closes the menus the links were tapped in; a page that draws a fresh header has taken this script down with the old one.
     let arrival: MutationObserver | undefined;

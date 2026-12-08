@@ -15,7 +15,7 @@ export function ProductBackLink({ name, href, label }: { name: string; href: str
 
 /**
  * The band under a product page's bar, inside `<header>`, at every width: a sage-soft strip, a hairline above, 44px tall, the
- * bar's width and gutter, holding `ProductBackLink`.
+ * bar's width and gutter, holding `ProductBackLink`, its chevron at the gutter (`.btn-menu.back-link` in `app/globals.css`).
  */
 export function ProductBand({ name, href, label }: { name: string; href: string; label: string }): ReactNode {
   return (

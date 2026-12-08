@@ -121,6 +121,11 @@ export function adminSections(product: ProductWithOptions): AdminSection[] {
 /** A row of the admin's product list, with its badge (issue 291). */
 export type ListedProduct = { product: ProductWithOptions; badge: "onSale" | "ended" | null };
 
+/** Whether the product's last pickup day is before `today`, Cleveland's date (issue 291): the product list's Past. */
+export function hasEnded(product: ProductWithOptions, today: string): boolean {
+  return product.lastPickupDate != null && product.lastPickupDate < today;
+}
+
 /**
  * The admin's product list (issue 291): the products that have not ended, ordered by `firstPickupDate` then name, and the ended
  * ones (Past), latest `lastPickupDate` first. `today` is Cleveland's date. A current product on sale at `now` has the `onSale`
@@ -132,7 +137,7 @@ export function productList(
   now: Date,
   changedBy: Map<string, ChangedWeek[]>,
 ): { current: ListedProduct[]; past: ListedProduct[] } {
-  const ended = (product: ProductWithOptions) => product.lastPickupDate != null && product.lastPickupDate < today;
+  const ended = (product: ProductWithOptions) => hasEnded(product, today);
   const current = products
     .filter((product) => !ended(product))
     .sort((a, b) => a.firstPickupDate.localeCompare(b.firstPickupDate) || a.name.localeCompare(b.name))

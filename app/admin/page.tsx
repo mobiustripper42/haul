@@ -1,7 +1,7 @@
 // Issue 291: the admin's first page, the product list: the products that have not ended, then the ended ones folded under Past,
 // each row opening its product's Members. The rules (which is current, their order, the badge) are `productList`'s.
 import { clevelandDate, firstWeek, type ChangedWeek } from "@core/pickup-week.js";
-import { productList, type ListedProduct } from "@core/products.js";
+import { hasEnded, productList, type ListedProduct } from "@core/products.js";
 import { Card } from "../../components/ui/card";
 import { Disclosure } from "../../components/ui/disclosure";
 import { Heading } from "../../components/ui/heading";
@@ -23,13 +23,15 @@ export default async function AdminProducts() {
   const repo = getRepository();
   const now = new Date();
   const products = await repo.listProducts();
+  const today = clevelandDate(now);
+  // Only a current product's badge reads its changed weeks; an ended one is Ended whatever they say.
   const [held, changed] = await Promise.all([
     Promise.all(products.map((product) => repo.countHeldSpots(product.id))),
-    Promise.all(products.map((product) => repo.listChangedWeeks(product.id, firstWeek(product)))),
+    Promise.all(products.map((product) => (hasEnded(product, today) ? [] : repo.listChangedWeeks(product.id, firstWeek(product))))),
   ]);
   const heldBy = new Map(products.map((product, at) => [product.id, held[at] ?? 0]));
   const changedBy = new Map<string, ChangedWeek[]>(products.map((product, at) => [product.id, changed[at] ?? []]));
-  const { current, past } = productList(products, clevelandDate(now), now, changedBy);
+  const { current, past } = productList(products, today, now, changedBy);
   const rows = (listed: ListedProduct[]) => (
     <ul className="flex flex-col">
       {listed.map((row) => (
