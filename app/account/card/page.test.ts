@@ -23,6 +23,7 @@ import { emptyRequest } from "../../next-headers-fake";
 import { Notice } from "../../../components/ui/notice";
 import { alertTexts, attributesOf, findAll, sentencesOf, textsOf } from "../../screen-test-helpers";
 import { SiteHeader } from "../../site-header";
+import { buyShare, SEASON } from "../share-fixture";
 import { CardForm } from "./card-form";
 import UpdateCard from "./page";
 
@@ -477,5 +478,33 @@ describe("AC8, AC10, AC11, AC26 (issue 254) — a charge out, the weekly run's r
     const { element, html } = await render({ state: "error" });
     expect(alertTexts(html)).toEqual([t("supperClub.retryNotice")]);
     expect(cardFormOf(element)).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 289: a member with a paid share in the current season and no Supper Club subscription stays here (DEC-055). Which
+// share is held is loadShare's; which Notice the page draws for this member over the never-joined one is a choice, so its
+// lead and body are read by their catalog lines.
+describe("AC5 (issue 289) — Update your card, for a member with a share and no Supper Club", () => {
+  /** The page's one h1's words. */
+  const headingOf = (html: string): string => [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map(([, inner = ""]) => textsOf(inner).join(" ")).join(" | ");
+
+  it("AC5: whatever the query says, the back link to /account, the heading an active member sees, then one info Notice with the share's lead and body and no button; no card form", async () => {
+    await subscribedAda();
+    const heading = headingOf((await render()).html);
+    const shari = await services.repo.createMember({ email: "shari@example.com" });
+    await buyShare(services.repo, shari, services.repo.addProduct(SEASON));
+    signIn(shari);
+    for (const query of [{}, { state: "saved" }, { state: "paid", row: "no such row" }, { state: "paidNoCard", row: "no such row" }, { state: "declined" }, { state: "unknown" }, { state: "error" }]) {
+      const { element, html } = await render(query);
+      expect(findAll(element, Notice).map(({ props }) => [props.icon, props.lead, props.action])).toEqual([["info", t("account.card.shareLead"), undefined]]);
+      expect(alertTexts(html)).toEqual([`${t("account.card.shareLead")} ${t("account.card.shareBody")}`]);
+      expect(hrefsOf(html)).toEqual(["/account"]);
+      const at = ['href="/account"', "<h1", 'role="alert"'].map((mark) => html.indexOf(mark));
+      expect(at.every((n, i) => n >= 0 && (i === 0 || n > (at[i - 1] ?? -1)))).toBe(true);
+      expect(headingOf(html)).toBe(heading);
+      expect(html).not.toMatch(/<section\b|<form\b|<button\b/);
+      expect(cardFormOf(element)).toBeUndefined();
+    }
   });
 });

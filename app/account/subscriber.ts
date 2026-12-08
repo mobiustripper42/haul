@@ -1,6 +1,7 @@
 import type { Member } from "@core/members.js";
 import type { MemberSubscription } from "@core/ports/repository.js";
 import { requireSupperClub, type ProductWithOptions } from "@core/products.js";
+import type { Share } from "../csa/season";
 import { getRepository } from "../services";
 import { requireMember } from "../session";
 
@@ -22,4 +23,9 @@ export async function requireAccount(): Promise<Account> {
   const product = await requireSupperClub(repo);
   const confirmation = await repo.findMemberSubscription(member.id, product.id);
   return { member, product, confirmation };
+}
+
+/** A share-only member: a paid share in the current season and no Supper Club subscription at all, cancelled ones included. */
+export function isShareOnly(confirmation: MemberSubscription | null, share: Share | null): boolean {
+  return share !== null && confirmation === null;
 }

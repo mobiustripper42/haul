@@ -13,11 +13,13 @@ import { pickupWeek, weekTitle } from "@core/pickup-week.js";
 import type { PendingSignup } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
+import { Button } from "../../../components/ui/button";
 import { Notice } from "../../../components/ui/notice";
 import { addSupperClub } from "../../admin/subscribers-fixture";
 import { emptyRequest } from "../../next-headers-fake";
 import { alertTexts, attributesOf, findAll, redirectOf, screenMarkup, textsOf } from "../../screen-test-helpers";
 import { SiteHeader } from "../../site-header";
+import { buyShare, SEASON } from "../share-fixture";
 import CancelSupperClub from "./page";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../../next-headers-fake").RequestState }));
@@ -230,5 +232,33 @@ describe("AC1 (issue 139) — the confirm", () => {
     expect(action).toBe("cancelSubscription");
     expect(submitsOf(inner)).toHaveLength(1);
     expect(submitsOf(html)).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 289: a member with a paid share in the current season and no Supper Club subscription stays here (DEC-055). Which
+// share is held is loadShare's; which Notice the page draws for this member over the never-joined one is a choice, so its
+// lead and body are read by their catalog lines, and its button by where it goes and its kind.
+describe("AC6 (issue 289) — Cancel, for a member with a share and no Supper Club", () => {
+  /** The page's one h1's words. */
+  const headingOf = (html: string): string => [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map(([, inner = ""]) => textsOf(inner).join(" ")).join(" | ");
+
+  it("AC6: the back link to /account, the heading an active member sees, then one info Notice with the never-joined lead, the share's body and one secondary button to /supper-club; no cancel form", async () => {
+    await subscribedAda();
+    const heading = headingOf((await render()).html);
+    const shari = await services.repo.createMember({ email: "shari@example.com" });
+    await buyShare(services.repo, shari, services.repo.addProduct(SEASON));
+    signIn(shari);
+    const element = await CancelSupperClub();
+    const html = screenMarkup(renderToStaticMarkup(element));
+    const notices = findAll(element, Notice);
+    expect(notices.map(({ props }) => [props.icon, props.lead])).toEqual([["info", t("account.noSupperClub")]]);
+    expect(textsOf(renderToStaticMarkup(notices[0] as Parameters<typeof renderToStaticMarkup>[0])).slice(0, 2)).toEqual([t("account.noSupperClub"), t("account.cancel.shareBody")]);
+    expect(findAll(notices[0]?.props.action as Parameters<typeof findAll>[0], Button).map(({ props }) => [props.kind, props.href])).toEqual([["secondary", "/supper-club"]]);
+    expect(hrefsOf(html)).toEqual(["/account", "/supper-club"]);
+    expect(inPageOrder(html, ['href="/account"', "<h1", 'role="alert"', 'href="/supper-club"'])).toBe(true);
+    expect(headingOf(html)).toBe(heading);
+    expect(html).not.toMatch(/<section\b|<form\b/);
+    expect(submitsOf(html)).toEqual([]);
   });
 });

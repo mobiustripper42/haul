@@ -8,10 +8,11 @@ import { Shell } from "../../../components/ui/shell";
 import { getLanguage, getTranslator } from "../../language";
 import { titled } from "../../page-title";
 import { ACCOUNT_PATH, ACCOUNT_WEEKS_PATH } from "../../paths";
+import { loadShare } from "../../csa/season";
 import { getRepository } from "../../services";
 import { SiteHeader } from "../../site-header";
-import { noSupperClubNotice, noSupperClubPage } from "../no-supper-club-notice";
-import { requireAccount } from "../subscriber";
+import { noSupperClubNotice, noSupperClubPage, shareNotice } from "../no-supper-club-notice";
+import { isShareOnly, requireAccount } from "../subscriber";
 import { loadLastPickup } from "../weeks/rows";
 import { cancelSubscription } from "./actions";
 
@@ -27,6 +28,8 @@ export default async function CancelSupperClub() {
   const account = await requireAccount();
   const now = new Date();
   const [t, language] = await Promise.all([getTranslator(), getLanguage()]);
+  // Issue 289: a share holder with no Supper Club subscription can't cancel a share.
+  if (isShareOnly(account.confirmation, await loadShare(account.member.id))) return noSupperClubPage(t, "account.cancel.title", shareNotice(t, "cancel"));
   const noSupperClub = await noSupperClubNotice(account, t, language, now);
   if (noSupperClub) return noSupperClubPage(t, "account.cancel.title", noSupperClub);
   const { product, confirmation } = account;

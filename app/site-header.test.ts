@@ -17,7 +17,7 @@
 // (src/adapters/signup-contract.ts).
 import { Children, cloneElement, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { LANGUAGES } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
@@ -31,6 +31,7 @@ import { MenuGroup } from "../components/ui/menu-group";
 import { MenuScript } from "../components/ui/menu-script";
 import { SiteBar } from "../components/ui/site-bar";
 import { Wordmark } from "../components/ui/wordmark";
+import { buyShare, SEASON } from "./account/share-fixture";
 import { addSupperClub } from "./admin/subscribers-fixture";
 import { emptyRequest } from "./next-headers-fake";
 import { ACCOUNT_PATH, ADMIN_HANDBOOK_PATH, ADMIN_LISTS_PATH, ADMIN_MENUS_PATH, ADMIN_PATH, ADMIN_WEEKS_PATH } from "./paths";
@@ -774,5 +775,63 @@ describe("issue 147 — Handbook in the Admin interface", () => {
     for (const found of [buttons, drawer.buttons]) {
       expect(found.filter((button) => button.props.current).map((button) => button.props.href)).toEqual(["/admin/handbook"]);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 289: a signed-in member with no active Supper Club subscription who holds a share gets Supper Club before the member
+// links, and no This week's menu. Which share is held is loadShare's: a paid one in the season findSeason finds today, so the
+// clock is set inside that season's reach (./account/share-fixture.ts). The links are read by where they go, never their words.
+describe("issue 289 — the header links of a member with a share", () => {
+  const SUPPER_CLUB = "/supper-club";
+  const FOUR = [SUPPER_CLUB, ...LINKS];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-03T17:00:00.000Z") });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Shari, holding a paid share in the current season, and, `cancelled`, a Supper Club subscription she cancelled. */
+  const shareHolder = async ({ cancelled = false } = {}): Promise<Member> => {
+    const member = await services.repo.createMember({ email: "shari@example.com" });
+    await buyShare(services.repo, member, services.repo.addProduct(SEASON));
+    if (cancelled) await services.repo.cancelSubscription((await paidSignup(member)).subscriptionId, new Date("2027-02-02T17:00:00.000Z"));
+    return member;
+  };
+
+  const holders = [
+    ["a member with a share and no Supper Club subscription", "member", false],
+    ["a member with a share and a cancelled Supper Club subscription", "member", true],
+    ["an admin with a share and no Supper Club subscription", "admin", false],
+  ] as const;
+
+  it.each(holders)("AC1: %s: the bar's member links are /supper-club, /account, /account/weeks and /account/weeks#history, in that order, each a menu link, then, for an admin, the switch to the admin's page, then Sign out", async (_who, role, cancelled) => {
+    session.member = { ...(await shareHolder({ cancelled })), role };
+    const { buttons } = await header("none");
+    expect(sequence(buttons)).toEqual([...FOUR, ...(role === "admin" ? [ADMIN_PATH] : []), SIGN_OUT]);
+    expect(buttons.slice(0, FOUR.length).map((button) => button.props.kind)).toEqual(FOUR.map(() => "menu"));
+  });
+
+  it.each(holders)("AC1: %s: the drawer holds the same four links in the same order, as full menu rows", async (_who, role, cancelled) => {
+    session.member = { ...(await shareHolder({ cancelled })), role };
+    const { drawer } = await header("none");
+    expect(sequence(drawer.links.buttons)).toEqual(FOUR);
+    expect(drawer.links.buttons.map((button) => [button.props.kind, button.props.full])).toEqual(FOUR.map(() => ["menu", true]));
+  });
+
+  it("AC2: a member with an active Supper Club subscription and a share keeps the member links, and the header reads no share: no season, no share's confirmation", async () => {
+    // Ada, the session's subscriber, holds an active subscription from the top-level beforeEach; here a share too.
+    await buyShare(services.repo, session.subscriber, services.repo.addProduct(SEASON));
+    session.member = { role: "member" };
+    const seasons = vi.spyOn(services.repo, "listProducts");
+    const shares = vi.spyOn(services.repo, "findSignupConfirmation");
+    const { buttons, drawer } = await header("none");
+    expect(sequence(buttons)).toEqual([...LINKS, SIGN_OUT]);
+    expect(sequence(drawer.links.buttons)).toEqual(LINKS);
+    expect(seasons).not.toHaveBeenCalled();
+    expect(shares).not.toHaveBeenCalled();
   });
 });

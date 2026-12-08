@@ -5,6 +5,7 @@ import { MenuDrawer } from "../components/ui/menu-drawer";
 import { MenuScript } from "../components/ui/menu-script";
 import { SiteBar } from "../components/ui/site-bar";
 import { Wordmark } from "../components/ui/wordmark";
+import { loadShare } from "./csa/season";
 import { getTranslator } from "./language";
 import {
   ACCOUNT_HISTORY_PATH,
@@ -36,11 +37,14 @@ export type Current =
 /** `current` is the page the link marks; History has none, for the server never sees the part of its address after `#` (issue 243). */
 type NavLink = { current?: Current; href: string; label: MessageKey };
 
+/** The Supper Club link, first of the links of a member with no active subscription (issue 260) and of a share holder's (issue 289). */
+const SUPPER_CLUB_LINK: NavLink = { current: "supper-club", href: SUPPER_CLUB_PATH, label: "header.supperClub" };
+
 /** The links of a member with no active subscription (issue 260), drawn in front of `MEMBER_LINKS`, in the bar and in the drawer. */
-const NO_SUBSCRIPTION_LINKS: readonly NavLink[] = [
-  { current: "supper-club", href: SUPPER_CLUB_PATH, label: "header.supperClub" },
-  { current: "menu", href: MENU_PATH, label: "header.thisWeeksMenu" },
-];
+const NO_SUBSCRIPTION_LINKS: readonly NavLink[] = [SUPPER_CLUB_LINK, { current: "menu", href: MENU_PATH, label: "header.thisWeeksMenu" }];
+
+/** The links of a member with a share and no active subscription (issue 289), drawn in front of `MEMBER_LINKS`: no menu, which a share has none of. */
+const SHARE_LINKS: readonly NavLink[] = [SUPPER_CLUB_LINK];
 
 /** The member links in order, drawn twice from here: in the bar, and in the drawer. */
 const MEMBER_LINKS: readonly NavLink[] = [
@@ -82,7 +86,7 @@ function SwitchLink({ href, label, inBar }: { href: string; label: string; inBar
 /**
  * The header every public page opens with: the farm's name. Signed in, the header reads the session
  * itself and is one bar (issue 159): at 1024px and wider the member links (Your account, Upcoming weeks,
- * History, and, for a member with no active subscription, Supper Club and This week's menu before them, issue 260), and Sign out; below it all of
+ * History, and, for a member with no active subscription, Supper Club and This week's menu before them, issue 260, or Supper Club alone for one holding a share, issue 289), and Sign out; below it all of
  * it is in a drawer from the right, with Sign out at its foot. An admin sees one interface at a time (issue 266): on a page whose
  * `current` starts `admin-` the Admin interface, Members, Menus, Weeks, Weekly lists and Handbook, and on every other page the member links,
  * each followed by a switch to the other interface, right before Sign out. `current` names the page showing: its link is marked
@@ -122,7 +126,8 @@ export async function SiteHeader({
     const product = await requireSupperClub(repo);
     // The read the Supper Club page uses to decide who is already a member, so the links show exactly when that page lets them join (issue 260).
     const active = await repo.findActiveSubscription(member.id, product.id);
-    const memberLinks = active ? MEMBER_LINKS : [...NO_SUBSCRIPTION_LINKS, ...MEMBER_LINKS];
+    // Issue 289: the share is read only when there is no active subscription, so an active member's header costs what it did.
+    const memberLinks = active ? MEMBER_LINKS : [...((await loadShare(member.id)) ? SHARE_LINKS : NO_SUBSCRIPTION_LINKS), ...MEMBER_LINKS];
     const pageLinks = adminInterface ? ADMIN_LINKS : memberLinks;
     // The switch crosses to the other interface: from the Admin one to Your account, from the Member one to Members.
     const switchTo = adminInterface ? { href: ACCOUNT_PATH, label: t("header.yourAccount") } : { href: ADMIN_PATH, label: t("header.admin") };
