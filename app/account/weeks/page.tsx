@@ -114,9 +114,9 @@ export default async function UpcomingWeeks({ searchParams }: { searchParams?: P
   const account = await requireAccount();
   const { member, product, confirmation } = account;
   const now = new Date();
-  const [t, language, query, share] = await Promise.all([getTranslator(), getLanguage(), searchParams, loadShare(member.id)]);
+  const [t, language, query, share] = await Promise.all([getTranslator(), getLanguage(), searchParams, confirmation === null ? loadShare(member.id) : null]);
   // Issue 289: a share holder with no Supper Club subscription has no weeks yet, and one History row, the share's.
-  const shareOnly = isShareOnly(confirmation, share) ? share : null;
+  const heldShare = isShareOnly(confirmation, share) ? share : null;
   const { rows, notice, history } = confirmation
     ? await subscribedWeeks({ member, product, confirmation }, now, t, language)
     : { rows: [], notice: null, history: { rows: [], ledger: NO_WEEKS } };
@@ -133,11 +133,11 @@ export default async function UpcomingWeeks({ searchParams }: { searchParams?: P
                 {notice}
                 {query?.error === ACCOUNT_WEEKS_CUTOFF_ERROR && <CutoffNotice t={t} />}
                 <Card width="fill">
-                  {shareOnly ? (
+                  {heldShare ? (
                     <>
                       <p>{t("account.weeks.shareEmpty")}</p>
                       <Hint>
-                        {t("account.weeks.shareSoon")} {sharePickupLines(t, shareOnly.confirmation, shareOnly.days.last, language).firstPickup}
+                        {t("account.weeks.shareSoon")} {sharePickupLines(t, heldShare.confirmation, heldShare.days.last, language).firstPickup}
                       </Hint>
                     </>
                   ) : (
@@ -146,7 +146,7 @@ export default async function UpcomingWeeks({ searchParams }: { searchParams?: P
                 </Card>
               </>
             ),
-            right: History({ past: history.rows, ledger: history.ledger, t, language, share: shareOnly ? shareHistoryRow(shareOnly, t, language) : undefined }),
+            right: History({ past: history.rows, ledger: history.ledger, t, language, share: heldShare ? shareHistoryRow(heldShare, t, language) : undefined }),
             rightId: ACCOUNT_HISTORY_ID,
           })}
         </div>

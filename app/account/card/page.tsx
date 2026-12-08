@@ -43,7 +43,7 @@ export default async function UpdateCard({ searchParams }: { searchParams: Promi
   const [t, language] = await Promise.all([getTranslator(), getLanguage()]);
   const now = new Date();
   // Issue 289: a share holder with no Supper Club subscription has no card to update.
-  if (isShareOnly(account.confirmation, await loadShare(account.member.id))) return noSupperClubPage(t, "account.card.title", shareNotice(t, "card"));
+  if (account.confirmation === null && isShareOnly(account.confirmation, await loadShare(account.member.id))) return noSupperClubPage(t, "account.card.title", shareNotice(t, "card"));
   const noSupperClub = await noSupperClubNotice(account, t, language, now);
   if (noSupperClub) return noSupperClubPage(t, "account.card.title", noSupperClub);
   const { member, product, confirmation } = account;

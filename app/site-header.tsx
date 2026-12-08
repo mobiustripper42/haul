@@ -126,9 +126,13 @@ export async function SiteHeader({
     const product = await requireSupperClub(repo);
     // The read the Supper Club page uses to decide who is already a member, so the links show exactly when that page lets them join (issue 260).
     const active = await repo.findActiveSubscription(member.id, product.id);
-    // Issue 289: the share is read only when there is no active subscription, so an active member's header costs what it did.
-    const memberLinks = active ? MEMBER_LINKS : [...((await loadShare(member.id)) ? SHARE_LINKS : NO_SUBSCRIPTION_LINKS), ...MEMBER_LINKS];
-    const pageLinks = adminInterface ? ADMIN_LINKS : memberLinks;
+    // Issue 289: the share is read only for the member links with no active subscription, so an active member's header, and the
+    // Admin interface's, costs what it did.
+    const pageLinks = adminInterface
+      ? ADMIN_LINKS
+      : active
+        ? MEMBER_LINKS
+        : [...((await loadShare(member.id)) ? SHARE_LINKS : NO_SUBSCRIPTION_LINKS), ...MEMBER_LINKS];
     // The switch crosses to the other interface: from the Admin one to Your account, from the Member one to Members.
     const switchTo = adminInterface ? { href: ACCOUNT_PATH, label: t("header.yourAccount") } : { href: ADMIN_PATH, label: t("header.admin") };
     return (

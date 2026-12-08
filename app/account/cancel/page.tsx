@@ -29,7 +29,7 @@ export default async function CancelSupperClub() {
   const now = new Date();
   const [t, language] = await Promise.all([getTranslator(), getLanguage()]);
   // Issue 289: a share holder with no Supper Club subscription can't cancel a share.
-  if (isShareOnly(account.confirmation, await loadShare(account.member.id))) return noSupperClubPage(t, "account.cancel.title", shareNotice(t, "cancel"));
+  if (account.confirmation === null && isShareOnly(account.confirmation, await loadShare(account.member.id))) return noSupperClubPage(t, "account.cancel.title", shareNotice(t, "cancel"));
   const noSupperClub = await noSupperClubNotice(account, t, language, now);
   if (noSupperClub) return noSupperClubPage(t, "account.cancel.title", noSupperClub);
   const { product, confirmation } = account;
