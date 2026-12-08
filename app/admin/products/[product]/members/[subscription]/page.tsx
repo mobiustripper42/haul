@@ -88,7 +88,9 @@ export default async function AdminMember({
           </div>
           {season && confirmation && (
             <Card width="reading">
-              <Eyebrow tone="teal">{product.name}</Eyebrow>
+              <Eyebrow tone="teal" uppercase>
+                {product.name}
+              </Eyebrow>
               <DetailList
                 items={[
                   { label: t("admin.members.share"), value: mealLabel(row.options) },
