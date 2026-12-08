@@ -10,9 +10,9 @@ export function ProductEyebrow({ name }: { name: string }): ReactElement {
 
 /**
  * Issue 290: a week row's product line, "{product} · {meal}" with the product bold (`account.weeks.productLine` through
- * `BoldValue`); the product's name alone, bold, with no meal.
+ * `BoldValue`); the product's name alone, bold, with no meal, an empty meal being no meal.
  */
 export function productLine(t: Translator, product: string, meal?: string): ReactNode {
-  if (meal === undefined) return <BoldValue line={(value) => value} value={product} />;
+  if (meal === undefined || meal === "") return <BoldValue line={(value) => value} value={product} />;
   return <BoldValue line={(value) => t("account.weeks.productLine", { product: value, meal })} value={product} />;
 }

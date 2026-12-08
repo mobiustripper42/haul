@@ -46,11 +46,14 @@ export async function loadHistoryRows(product: ProductWithOptions, subscriptionI
   return { rows: historyOf(product, now, changed, ledger, firstWeek), ledger };
 }
 
+/** Issue 290: each Upcoming row's picks, keyed by its `week.weekOf`, as `loadRowPicks` reads them. */
+export type RowPicks = Map<string, { typeName: string; optionName: string }[]>;
+
 /**
  * Issue 290: the picks in effect for each Upcoming row, keyed by its `week.weekOf`: its paid row's picks in `ledger`, else
  * those for its `picksWeek` (DEC-033). The one read `loadWeekMenus` and the product line share.
  */
-export async function loadRowPicks({ confirmation }: Subscribed, rows: UpcomingRow[], ledger: MemberWeeks): Promise<Map<string, { typeName: string; optionName: string }[]>> {
+export async function loadRowPicks({ confirmation }: Subscribed, rows: UpcomingRow[], ledger: MemberWeeks): Promise<RowPicks> {
   const paidPicks = new Map(ledger.paid.map((row) => [row.weekOf, row.options]));
   const unpaid = new Set(rows.filter((row) => !paidPicks.has(row.week.weekOf)).map((row) => row.picksWeek));
   const picked = await getRepository().findOptionsForWeeks(confirmation.subscriptionId, [...unpaid]);
@@ -65,7 +68,7 @@ export type WeekMenu = { name: string; proposed: boolean; dishes: string[] };
  * choice, keyed by its week. Each week shows the picks in effect for it, `picks` from `loadRowPicks` (a paid week's own, which
  * already count a spent week credit; any other's, those for the week its row says its meal comes from).
  */
-export async function loadWeekMenus({ product }: Subscribed, rows: UpcomingRow[], picks: Map<string, { typeName: string; optionName: string }[]>): Promise<Map<string, WeekMenu>> {
+export async function loadWeekMenus({ product }: Subscribed, rows: UpcomingRow[], picks: RowPicks): Promise<Map<string, WeekMenu>> {
   const open = rows.filter((row) => row.week.closedAt === null);
   const menus = await getRepository().findWeekMenus(product.id, open.map((row) => row.week.weekOf));
   const found = new Map<string, WeekMenu>();
