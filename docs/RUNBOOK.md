@@ -241,6 +241,35 @@ Created an account through the app; it was in the fork's `members` and not in pr
 `DATABASE_URL` back after about five minutes. Nobody else signed up in that window. Production had
 no cron jobs yet (no `vercel.json` on `production`), so no charge run could fire.
 
+## Crunchy's production-ready check
+
+Crunchy's dashboard grades the cluster against its recommended settings. Gone through on 2026-12-08
+by Eric, the day after go-live; what is left red is red on purpose.
+
+- **Cluster protected:** on. It blocks deleting the cluster by mistake, and costs nothing.
+- **Statement timeout, query minimum log timeout, pgbouncer, exhausted primary keys:** green as
+  found.
+- **Production instance, high availability, consistent maintenance window:** left off. Each needs a
+  paid plan of at least $70 a month (Eric, 2026-12-08), for a club capped at 50 members whose load
+  Hobby carries. Without high availability, a dead server is down until Crunchy recovers it or a
+  fork replaces it (Backups and restore, above). Without a maintenance window, Crunchy picks when
+  to restart, so a restart can land in the charge run after Monday's cutoff; a charge it can't
+  confirm is recorded as an unknown outcome, not lost or doubled (`src/ledger-charge.ts`). Revisit
+  when Haul takes on CSA shares or more members, or after an outage lands on a cutoff.
+- **Log drain:** left off. It forwards Postgres's logs to a log service, and there is none; nobody
+  would read them. Charge outcomes are recorded in the database, and the app's errors are in
+  Vercel's runtime logs. If a log service is ever added, it is for Vercel's logs first.
+- **Connecting with Postgres user:** yellow, and wrong about us. It saw only `postgres`
+  connections, but the app's pool closes an idle connection after 10 seconds, so `haul_app` shows
+  only while a page is being served. Checked on 2026-12-08 by watching while loading a page:
+
+  ```
+  psql "$OWNER_URL" -c "select usename, count(*) from pg_stat_activity where datname = 'haul' group by 1" -c '\watch 1'
+  ```
+
+  `haul_app` appeared beside `postgres`. If it ever doesn't, Vercel's `DATABASE_URL` has the
+  superuser in it: swap in the `haul_app` URL and redeploy.
+
 ## The January cutover
 
 When Phase 2 promotes `main` to `production` with `/promote-production`:
