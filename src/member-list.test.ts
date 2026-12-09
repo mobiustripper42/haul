@@ -3,8 +3,23 @@
 // subscription and their earlier ones (`groupByMember`, AC1–AC3 below), so issue 59's search and sort cases read
 // one-subscription people.
 import { describe, expect, it } from "vitest";
-import { compareNames, filterMembers, groupByMember, mealLabel, nextSort, sortMembers, subscriberName, type MemberRow, type Sort, type SortKey } from "./member-list.js";
+import {
+  activeSubscribers,
+  compareNames,
+  filterMembers,
+  groupByMember,
+  mealLabel,
+  nextSort,
+  SHARE_SORT_CHOICES,
+  sizeCounts,
+  sortMembers,
+  subscriberName,
+  type MemberRow,
+  type Sort,
+  type SortKey,
+} from "./member-list.js";
 import type { Subscriber } from "./ports/repository.js";
+import type { ProductOptionType, ProductWithOptions } from "./products.js";
 
 let serial = 0;
 
@@ -371,5 +386,94 @@ describe("AC6 (issue 263) — sort over people", () => {
     const single = person(row({ lastName: "Bennett", firstName: "Rosa", options: meal("2 people", "Vegan") }));
 
     expect(sorted([switched, single], "meal", "asc")).toEqual(["Bennett, Rosa", "Abara, Chidi"]);
+  });
+});
+
+// Issue 292: a season's members. `activeSubscribers` is the one home of "share holder" over listSubscribers' rows, and
+// `sizeCounts` the count line's per-size counts; their edge cases are here, and the season's pages each carry a case through
+// them (app/admin/products/[product]/members/page-season.test.ts, the spreadsheet's route.test.ts, the holder's page).
+describe("issue 292 — a season's share holders", () => {
+  /** A share of the season, picking `size` of Share size, or nothing when `size` is null. */
+  const share = (size: string | null, over: Partial<Subscriber> = {}): Subscriber =>
+    row({ options: size === null ? [] : [{ typeName: "Share size", optionName: size }], ...over });
+
+  const SHARE_SIZE: ProductOptionType = {
+    id: "share-size",
+    name: "Share size",
+    position: 1,
+    options: [
+      { id: "full", name: "Full share", priceCents: 79500, position: 1 },
+      { id: "half", name: "Half share", priceCents: 39500, position: 2 },
+    ],
+  };
+  const ADD_ON: ProductOptionType = {
+    id: "add-on",
+    name: "Add-on",
+    position: 2,
+    options: [{ id: "eggs", name: "Eggs", priceCents: 6000, position: 1 }],
+  };
+  const season = (optionTypes: ProductOptionType[]): ProductWithOptions => ({
+    id: "season",
+    name: "Summer CSA 2027",
+    cap: 300,
+    billing: "prepaid",
+    firstPickupDate: "2027-06-01",
+    lastPickupDate: "2027-10-31",
+    cutoffWeekday: 1,
+    cutoffTime: "24:00:00",
+    optionTypes,
+  });
+
+  describe("AC2 — activeSubscribers: who holds a share", () => {
+    it("AC2: the active subscriptions, in the order given, and no cancelled one", () => {
+      const tam = share("Full share", { email: "tam@example.com" });
+      const gone = share("Half share", { email: "gone@example.com", status: "cancelled" });
+      const ada = share("Half share", { email: "ada@example.com" });
+
+      expect(activeSubscribers([tam, gone, ada]).map((holder) => holder.email)).toEqual(["tam@example.com", "ada@example.com"]);
+    });
+  });
+
+  describe("AC3 — sizeCounts: the count line's sizes", () => {
+    it("AC3: each option of the first option type, in position order, with the count of rows holding it, zeros included", () => {
+      const rows = [share("Full share"), share("Full share"), share("Full share")];
+      expect(sizeCounts(season([SHARE_SIZE]), rows)).toEqual([
+        { name: "Full share", count: 3 },
+        { name: "Half share", count: 0 },
+      ]);
+    });
+
+    it("AC3: the options come in their position order, not the order the product lists them in", () => {
+      const reversed = { ...SHARE_SIZE, options: [...SHARE_SIZE.options].reverse() };
+      expect(sizeCounts(season([reversed]), [share("Half share"), share("Full share"), share("Half share")])).toEqual([
+        { name: "Full share", count: 1 },
+        { name: "Half share", count: 2 },
+      ]);
+    });
+
+    it("AC3: the first option type is the one first by position, not the first listed, and another type's picks count nowhere", () => {
+      const rows = [share("Full share"), row({ options: [{ typeName: "Share size", optionName: "Half share" }, { typeName: "Add-on", optionName: "Eggs" }] })];
+      expect(sizeCounts(season([ADD_ON, SHARE_SIZE]), rows)).toEqual([
+        { name: "Full share", count: 1 },
+        { name: "Half share", count: 1 },
+      ]);
+    });
+
+    it("AC3: a row with no pick for the first type is counted under no size", () => {
+      expect(sizeCounts(season([SHARE_SIZE]), [share(null), share("Half share")])).toEqual([
+        { name: "Full share", count: 0 },
+        { name: "Half share", count: 1 },
+      ]);
+    });
+  });
+
+  describe("AC4 — SHARE_SORT_CHOICES: the season's sort choices", () => {
+    it("AC4: Name ascending, Share (the meal key) ascending, Bought (the joined key) newest first, in that order", () => {
+      expect(SHARE_SORT_CHOICES).toEqual([
+        { key: "name", direction: "asc" },
+        { key: "meal", direction: "asc" },
+        { key: "joined", direction: "desc" },
+      ]);
+    });
   });
 });

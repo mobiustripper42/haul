@@ -25,6 +25,7 @@
     "db:seed:members-list": "tsx db/seed.ts members-list",
     "db:seed:menus": "tsx db/seed.ts menus",
     "db:seed:pickup-weeks": "tsx db/seed.ts pickup-weeks",
+    "db:seed:season-now": "tsx db/seed.ts season-now",
     "db:seed:subscribers": "tsx db/seed.ts subscribers",
     "db:seed:summer-2027": "tsx db/seed.ts summer-2027",
     "db:seed:summer-2027-share-holder": "tsx db/seed.ts summer-2027-share-holder",

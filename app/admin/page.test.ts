@@ -1,6 +1,6 @@
 // Issue 291, AC1–AC4: the admin's first page, the product list, `await AdminProducts()` with `next/headers` faked and the
 // composition root mocked, as the admin pages' tests render theirs. Which products are current, their order, Past and each
-// badge are productList's (src/products.test.ts), the kind line's choice and values productKindLine's
+// badge are productList's (src/season.test.ts), the kind line's choice and values productKindLine's
 // (app/admin/product-row.test.ts); here, one case of each through the page, read as the tree it returns with every
 // component called through but the links, the badge and the Disclosure, which are read as themselves. The translator is a
 // stand-in that writes each key with its values, so a line is read by which it is and what it carries, not by its words.

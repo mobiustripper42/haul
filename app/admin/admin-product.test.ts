@@ -1,6 +1,6 @@
 // Issue 291, AC7: requireAdminProduct, the one home of a product page's 404: the product is found among `listProducts()` by
-// the id its URL names, and must have the section asked for (`adminSections`). The unknown, malformed, missing-section and
-// prepaid cases are tested here, once; each page and action carries one accepted and one refused case through it. The
+// the id its URL names, and must have the section asked for (`adminSections`). The unknown, malformed and missing-section
+// cases are tested here, once; each page and action carries one accepted and one refused case through it. The
 // composition root is mocked and `notFound` throws as the real one does, as the admin pages' tests have it.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
@@ -65,13 +65,12 @@ describe("AC7 — the product a page reads from its URL", () => {
     await expect(notFoundOf(requireAdminProduct(season.id, section))).resolves.toBe(true);
   });
 
-  // Until issue 292 (3.11) lands, a prepaid product's Members, its spreadsheet and its member page answer 404.
-  it("AC7: Members for a prepaid product is not found", async () => {
+  it("AC1: Members for a prepaid product is that product", async () => {
     const season = services.repo.addProduct(SEASON);
-    await expect(notFoundOf(requireAdminProduct(season.id, "members"))).resolves.toBe(true);
+    await expect(requireAdminProduct(season.id, "members")).resolves.toEqual(season);
   });
 
-  it("AC7: Menus for a prepaid product with a menuTexts type is that product: only Members is held back for a season", async () => {
+  it("AC7: Menus for a prepaid product with a menuTexts type is that product", async () => {
     const season = services.repo.addProduct({ ...SEASON, optionTypes: [...SEASON.optionTypes, { ...MENUS, position: 2, menuTexts: true }] });
     await expect(requireAdminProduct(season.id, "menus")).resolves.toEqual(season);
   });

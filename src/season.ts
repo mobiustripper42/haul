@@ -1,5 +1,5 @@
 import { addDays, firstPickup, firstWeek, pickupWeek, ordinaryOffsets, type ChangedWeek } from "./pickup-week.js";
-import { isPrepaid, salesState, type ProductWithOptions } from "./products.js";
+import { hasEnded, isPrepaid, salesState, type ProductWithOptions } from "./products.js";
 
 /**
  * The season `/csa` shows (issue 285; DEC-064): the prepaid product, found by `billing` and never by name, whose last pickup
@@ -44,4 +44,30 @@ export function onSale(product: ProductWithOptions, now: Date, changed: ChangedW
   if (state !== "open") return state;
   const last = seasonLastWeek(product);
   return last !== null && firstPickup(product, now, changed).weekOf > last ? "closed" : "open";
+}
+
+/** A row of the admin's product list, with its badge (issue 291). */
+export type ListedProduct = { product: ProductWithOptions; badge: "onSale" | "ended" | null };
+
+/**
+ * The admin's product list (issue 291): the products that have not ended, ordered by `firstPickupDate` then name, and the ended
+ * ones (Past), latest `lastPickupDate` first. `today` is Cleveland's date. A current product on sale at `now` has the `onSale`
+ * badge, read against its own changed weeks; an ended one has `ended`.
+ */
+export function productList(
+  products: ProductWithOptions[],
+  today: string,
+  now: Date,
+  changedBy: Map<string, ChangedWeek[]>,
+): { current: ListedProduct[]; past: ListedProduct[] } {
+  const ended = (product: ProductWithOptions) => hasEnded(product, today);
+  const current = products
+    .filter((product) => !ended(product))
+    .sort((a, b) => a.firstPickupDate.localeCompare(b.firstPickupDate) || a.name.localeCompare(b.name))
+    .map((product): ListedProduct => ({ product, badge: onSale(product, now, changedBy.get(product.id) ?? []) === "open" ? "onSale" : null }));
+  const past = products
+    .filter(ended)
+    .sort((a, b) => (b.lastPickupDate ?? "").localeCompare(a.lastPickupDate ?? ""))
+    .map((product): ListedProduct => ({ product, badge: "ended" }));
+  return { current, past };
 }
