@@ -1,3 +1,4 @@
+import { helpEn } from "./help.en.js";
 import { legalPrivacyEn } from "./legal-privacy.en.js";
 import { legalTermsEn } from "./legal-terms.en.js";
 
@@ -105,6 +106,7 @@ export const en = {
   "account.share.noRefund": "A share can't be cancelled or refunded.",
   "footer.terms": "Terms",
   "footer.privacy": "Privacy",
+  "footer.help": "Help",
   "footer.contact": "Contact",
   "admin.members.title": "Supper Club members",
   "admin.members.taken": "{n} of {cap} subscriptions taken",
@@ -544,6 +546,8 @@ export const en = {
   "legal.lastUpdated": "Last updated November 1, 2026",
   "legal.terms.text": legalTermsEn,
   "legal.privacy.text": legalPrivacyEn,
+  "help.title": "Help",
+  "help.text": helpEn,
   // Issue 271: the page for a URL the app has no page for.
   "notFound.title": "Page not found",
   "notFound.line": "There is no page at this address.",
