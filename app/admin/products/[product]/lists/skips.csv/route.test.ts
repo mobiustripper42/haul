@@ -1,5 +1,5 @@
 // Issue 142: the skips download at the route, with `next/headers` faked and the composition root mocked, as
-// app/admin/members.csv/route.test.ts calls its route. The response's headers are `csvResponse`'s
+// app/admin/products/[product]/members.csv/route.test.ts calls its route. The response's headers are `csvResponse`'s
 // (app/admin/csv-response.test.ts) and the CSV's rules `skipsCsv`'s (src/week-lists.test.ts): this checks the
 // filename and the body, for one offered and one fallen-back week.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

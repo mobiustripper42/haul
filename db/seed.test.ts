@@ -163,7 +163,7 @@ describe("AC9 — runSeed refuses a non-local URL before connecting", () => {
   );
 });
 
-describe("AC4 (issue 323) — --production runs supper-club and menu-library, and no others", () => {
+describe("AC4 (issue 323) — --production runs supper-club, summer-2027 and menu-library, and no others", () => {
   forbidConnecting();
 
   const REMOTE_URL = "postgres://haul:haul@db.example.invalid:5432/haul";
@@ -173,9 +173,9 @@ describe("AC4 (issue 323) — --production runs supper-club and menu-library, an
   });
 
   it.each(["members", "menus", "no-such-seed"])(
-    "AC4 (issue 323): %s with the production flag is refused as only supper-club, without connecting",
+    "AC4 (issue 323): %s with the production flag is refused, naming the seeds it runs, without connecting",
     async (name) => {
-      await expect(runSeed(name, REMOTE_URL, { production: true })).rejects.toThrow(/only supper-club/);
+      await expect(runSeed(name, REMOTE_URL, { production: true })).rejects.toThrow(/only supper-club, summer-2027, menu-library\./);
       expectNoConnection();
     },
   );
@@ -413,7 +413,7 @@ describe.skipIf(!up)(`AC1–AC6 — the seeds against <test db>_seed${skipped}`,
   });
 
   describe("issue 60 — production's Supper Club configuration, written once", () => {
-    it("AC8: the production flag on any seed but supper-club and summer-2027 is refused, and writes nothing", async () => {
+    it("AC8: the production flag on any seed but supper-club, summer-2027 and menu-library is refused, and writes nothing", async () => {
       await empty();
       await expect(runSeed("members", url, { production: true })).rejects.toThrow();
       expect((await pool.query("select 1 from members")).rows).toEqual([]);

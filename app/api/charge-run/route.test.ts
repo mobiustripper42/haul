@@ -1,5 +1,5 @@
 // Issue 135, AC1 and AC2: the cron route, `GET` with the composition root mocked over the three fakes, as
-// app/admin/members.csv/route.test.ts mocks it, and the real charge run underneath: `runCharges` is wrapped, not
+// app/admin/products/[product]/members.csv/route.test.ts mocks it, and the real charge run underneath: `runCharges` is wrapped, not
 // replaced, so what the route hands it can be read. The run's own cases are src/charge-run.test.ts's; here one charge,
 // one decline and one no-answer go through it, so the events the route is declared to record (app/audit-entry-points.ts)
 // are the ones it records. The clock is pinned with fake Date.

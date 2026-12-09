@@ -87,8 +87,8 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
 - **Admin** — Lenny (Farm Store and Kitchen Coordinator) and Michael. Sees members, builds menus,
   closes weeks, exports lists, cancels for a member. Stored as a role, not a flag, so more roles can come later.
   `/admin` is the product list; a product's pages are `/admin/products/<id>/<section>`, and their header holds only
-  that product's sections, under a band naming it that leads back to the list. Nothing about the product is stored
-  (DEC-073).
+  that product's sections, under a band naming it that leads back to the list. The product is read from the address; none is kept in a cookie
+  or setting (DEC-073).
 - **Operator** — the developer, editing configuration through SQL and seeds.
 
 ## 6. Products
