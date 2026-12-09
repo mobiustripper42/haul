@@ -167,6 +167,7 @@ merged migration is fixed by the next file.
 - **UI strings** — in `src/messages/`, rendered with `t()` from `getTranslator()` in `app/language.ts`; a bare string in a `.tsx` component fails lint (DEC-015)
 - **User-facing text** — src/messages/en.ts
 - **Admin handbook** — a change to an admin screen, or to a chore the app leaves to a person, updates `admin.handbook.text` in `src/messages/en.ts` in the same pull request; no test catches a stale step (issue 147). A pull request into a `feature/<name>` branch does not edit it: it adds a line saying what changed to that feature's draft pull request body, and the handbook is updated once before the feature merges into `main` (Eric, 2026-12-08)
+- **Help page** — a change to a rule the Help page states updates `help.text` (`src/messages/help.en.ts`) in the same pull request; no test catches a stale answer.
 
 - **Core and app** — the core under `src/` never imports Next, React or `app/`; lint fails if it does. Core imports carry `.js`; the app reaches the core as `@core/<file>.js`
 - **Database access** — only `src/adapters/pg-connect.ts` imports `pg`; lint fails anywhere else. It applies TLS to every connection, so a caller gets a pool or client from `createPool` / `createClient` and can't forget it (DEC-001)
