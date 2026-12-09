@@ -1,6 +1,6 @@
 ---
 schema: 1
-id: DEC-069
+id: DEC-073
 title: "An admin page names its product in its address, and its header holds its links"
 topic: "Interface"
 status: "active"
@@ -23,7 +23,7 @@ supersedes:
 revisit_if: "The farm wants an admin page that spans products, or an admin wants a product's address to survive a rename"
 ---
 
-## DEC-069: An admin page names its product in its address
+## DEC-073: An admin page names its product in its address
 
 DEC-056 gave the Admin interface one list of links, drawn for the Supper Club; a second product made it wrong. This replaces
 that list; DEC-056's one interface at a time, its switch and its page-decides rule stand.

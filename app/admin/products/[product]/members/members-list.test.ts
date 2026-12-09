@@ -27,6 +27,7 @@ const TEXT: MembersListText = {
   joinedLine: "{meal} since {date}",
   past: "Gone by",
   earlier: "{n} before",
+  employee: "Staff",
 };
 
 let made = 0;
@@ -45,6 +46,8 @@ const subscriber = (over: Partial<Subscriber> = {}): Subscriber => ({
   status: "active",
   refundOwed: false,
   cardDeclined: false,
+  employee: false,
+  role: "member",
   ...over,
 });
 
@@ -278,5 +281,29 @@ describe("issue 263 — a person's row and their earlier subscriptions, as the l
   it("AC4: Past is one button, not pressed as the list loads", () => {
     const html = render([ROSA_REJOINED, ...ABARA]);
     expect(attributesOf(html, "button").map((button) => button["aria-pressed"]).filter((pressed) => pressed !== undefined)).toEqual(["false"]);
+  });
+});
+
+// Issue 315, AC11: an employee carries the Employee badge after their name in the table and beside the status in the
+// stacked row. Who counts is isEmployee's (src/members.test.ts) and the badge is EmployeeBadge's (app/admin/employee-badge.test.ts);
+// here one person it accepts and one it refuses go through the list.
+describe("AC11 (issue 315) — the Employee badge", () => {
+  /** The stacked rows' items, each as its runs of text. */
+  const stackedRows = (html: string): string[][] => [...html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(([, inner = ""]) => textsOf(inner));
+
+  const MARKED = subscriber({ firstName: "Chidi", lastName: "Abara", email: "chidi@example.com", employee: true });
+
+  it("AC11: a marked member has the badge after the name in the table's name cell; an unmarked one has none anywhere in the row", () => {
+    const [chidi = [], rosa = []] = tableRows(render(alone(ROSA, MARKED)));
+    expect(chidi[0]).toBe(`Abara, Chidi ${TEXT.employee}`);
+    expect(chidi.slice(1).join(" ")).not.toContain(TEXT.employee);
+    expect(rosa.join(" ")).not.toContain(TEXT.employee);
+  });
+
+  it("AC11: on the stacked rows a marked member has the badge beside the status badge; an unmarked one has none", () => {
+    const [chidi = [], rosa = []] = stackedRows(render(alone(ROSA, MARKED)));
+    expect(chidi[0]).toBe("Abara, Chidi");
+    expect([...chidi.slice(1, 3)].sort()).toEqual([TEXT.employee, TEXT.status.active].sort());
+    expect(rosa).not.toContain(TEXT.employee);
   });
 });

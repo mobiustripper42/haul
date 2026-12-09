@@ -45,10 +45,11 @@ type MemberRow = {
   email_confirmed_at: Date | null;
   square_customer_id: string | null;
   menu_emails: boolean;
+  employee: boolean;
 };
 
 const MEMBER_COLUMNS =
-  "id, email, language, role, created_at, first_name, last_name, phone, email_confirmed_at, square_customer_id, menu_emails";
+  "id, email, language, role, created_at, first_name, last_name, phone, email_confirmed_at, square_customer_id, menu_emails, employee";
 
 const toMember = (row: MemberRow): Member => ({
   id: row.id,
@@ -62,6 +63,7 @@ const toMember = (row: MemberRow): Member => ({
   emailConfirmedAt: row.email_confirmed_at,
   squareCustomerId: row.square_customer_id,
   menuEmails: row.menu_emails,
+  employee: row.employee,
 });
 
 type EmailChangeRow = { member_id: string; new_email: string; code_hash: string; expires_at: Date; attempts: number };
@@ -160,6 +162,12 @@ const clevelandDay = (column: string): string => `to_char(${column} at time zone
 const inEffectFor = (weekExpr: string): string =>
   `so.from_week = (select max(latest.from_week) from subscription_options latest
                     where latest.subscription_id = so.subscription_id and latest.from_week <= ${weekExpr})`;
+
+/**
+ * Issue 316: a condition on the members row aliased `alias`: the member is an employee, the mark set or the role admin. A
+ * second copy of `isEmployee` (`src/members.ts`), since the query cannot call it; the repository contract holds the two together.
+ */
+const isEmployeeSql = (alias: string): string => `(${alias}.employee or ${alias}.role = 'admin')`;
 
 /**
  * Issue 297: a scalar expression: the picks of the set in effect (`inEffectFor`) for the week `weekExpr` gives, of the
@@ -1187,6 +1195,13 @@ export class PostgresRepository implements Repository {
     return rows[0] ? toMember(rows[0]) : null;
   }
 
+  /** Issue 315: sets or clears the member's employee mark; null, writing nothing, for an id that is no member's. */
+  async setEmployee(memberId: string, on: boolean): Promise<Member | null> {
+    if (!UUID_SHAPE.test(memberId)) return null;
+    const { rows } = await this.db.query<MemberRow>(`update members set employee = $2 where id = $1 returning ${MEMBER_COLUMNS}`, [memberId, on]);
+    return rows[0] ? toMember(rows[0]) : null;
+  }
+
   /**
    * A week credit for each `paid` ledger row of the product's subscriptions for the week that has none, granted at
    * `now`, with a copy of the row's picks beside it (`rowPicks`: DEC-033, and the spent week credit's for a row one paid); with `ledgerId`, for that row alone. The one home for
@@ -1269,18 +1284,21 @@ export class PostgresRepository implements Repository {
    * the sum. The spend rides on the insert, so a row that conflicts spends nothing. Issue 196: an `active` subscription holding
    * a `declined` row for an earlier week is locked, and gets a `locked` row at 0 cents first of all: before a week credit,
    * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Issue 282: a `prepaid` product's
-   * week is never enrolled. Returns what it wrote, by kind.
+   * week is never enrolled. Issue 316: the sum an employee's `pending` row is written at has `employeePercent` off it, in
+   * integer division (`discountedCents`' rule). Returns what it wrote, by kind.
    */
-  async enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek> {
+  async enrolWeek(productId: string, weekOf: string, cutoff: Date, employeePercent: number): Promise<EnrolledWeek> {
     if (!UUID_SHAPE.test(productId)) return { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
     const { rows } = await this.db.query<{ ledger_id: string; member_id: string; status: string; by_credit: boolean }>(
       `with due as (
          select s.id as subscription_id, s.member_id, s.created_at, s.comped, picked.cents,
+                ${isEmployeeSql("m")} as employee,
                 ${holdsDeclinedRowBefore("$2::date")} as locked,
                 (select c.id from week_credits c join ledger granted on granted.id = c.granted_for
                   where c.subscription_id = s.id and c.spent_on is null and granted.pickup_date < $2::date
                   order by granted.pickup_date, c.id limit 1) as credit_id
            from subscriptions s
+           join members m on m.id = s.member_id
            cross join lateral (select sum(o.price_cents)::int as cents
                                  from subscription_options so join options o on o.id = so.option_id
                                 where so.subscription_id = s.id and ${inEffectFor("$2::date")}) picked
@@ -1291,7 +1309,9 @@ export class PostgresRepository implements Repository {
        ), inserted as (
          insert into ledger (subscription_id, pickup_date, amount_cents, status, attempt, paid_at)
          select subscription_id, $2::date,
-                case when locked or credit_id is not null or comped then 0 else cents end,
+                case when locked or credit_id is not null or comped then 0
+                     when employee then cents - cents * $4::int / 100
+                     else cents end,
                 case when locked then 'locked' when credit_id is not null or comped or cents = 0 then 'paid' else 'pending' end,
                 1,
                 case when not locked and (credit_id is not null or comped or cents = 0) then $3::timestamptz end
@@ -1309,7 +1329,7 @@ export class PostgresRepository implements Repository {
        select inserted.id as ledger_id, due.member_id, inserted.status, (inserted.id in (select ledger_id from spent)) as by_credit
          from inserted join due on due.subscription_id = inserted.subscription_id
         order by due.created_at, due.subscription_id`,
-      [productId, weekOf, cutoff],
+      [productId, weekOf, cutoff, employeePercent],
     );
     return {
       pending: rows.filter((row) => row.status === "pending").length,
@@ -1724,12 +1744,15 @@ export class PostgresRepository implements Repository {
       status: "active" | "cancelled";
       refund_owed: boolean;
       card_declined: boolean;
+      employee: boolean;
+      role: Role;
     }>(
       `select s.id, s.member_id, m.first_name, m.last_name, m.email, m.phone,
               ${clevelandDay("paid.first_paid_at")} as joined, s.status,
               (s.status = 'cancelled'
                 and exists (select 1 from week_credits c where c.subscription_id = s.id and c.spent_on is null)) as refund_owed,
-              (s.status = 'active' and ${HOLDS_DECLINED_ROW}) as card_declined
+              (s.status = 'active' and ${HOLDS_DECLINED_ROW}) as card_declined,
+              m.employee, m.role
          from subscriptions s
          join members m on m.id = s.member_id
          join lateral (
@@ -1753,6 +1776,8 @@ export class PostgresRepository implements Repository {
       status: row.status,
       refundOwed: row.refund_owed,
       cardDeclined: row.card_declined,
+      employee: row.employee,
+      role: row.role,
     }));
   }
 
@@ -1769,9 +1794,12 @@ export class PostgresRepository implements Repository {
       phone: string | null;
       created: string;
       confirmed: boolean;
+      employee: boolean;
+      role: Role;
     }>(
       `select m.id, m.first_name, m.last_name, m.email, m.phone,
-              ${clevelandDay("m.created_at")} as created, (m.email_confirmed_at is not null) as confirmed
+              ${clevelandDay("m.created_at")} as created, (m.email_confirmed_at is not null) as confirmed,
+              m.employee, m.role
          from members m
         where m.role = 'member'
           and not exists (
@@ -1790,6 +1818,8 @@ export class PostgresRepository implements Repository {
       phone: row.phone,
       createdDate: row.created,
       confirmed: row.confirmed,
+      employee: row.employee,
+      role: row.role,
     }));
   }
 

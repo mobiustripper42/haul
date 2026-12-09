@@ -1,6 +1,6 @@
 import { pluralKey, type Language, type Translator } from "@core/i18n.js";
 import type { Menu } from "@core/menus.js";
-import { cutoffDate, firstWeek, formatPickupDate, isDate, listedWeekTitle, nextCutoffDate, weekTitle, type AdminWeek } from "@core/pickup-week.js";
+import { cutoffDate, firstWeek, formatPickupDate, isDate, listedWeekTitle, nextWeekFirstDay, weekTitle, type AdminWeek } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { Badge } from "../../../../../components/ui/badge";
 import { Button } from "../../../../../components/ui/button";
@@ -138,7 +138,7 @@ function NotePanel({ week, wording }: { week: AdminWeek; wording: Wording }) {
 
 /** An open week's days, in its row. After a refused move the dates entered come back, with the fault under the day at fault. */
 function MovePanel({ week, wording, query }: { week: AdminWeek; wording: Wording; query: Query }) {
-  const { t, language, product } = wording;
+  const { t, language } = wording;
   // moveWeek sends a fault back with two real dates, so a query with anything else was typed by hand and is ignored whole.
   const entered = one(query.first) ?? "";
   const enteredLast = one(query.last) ?? "";
@@ -148,19 +148,18 @@ function MovePanel({ week, wording, query }: { week: AdminWeek; wording: Wording
   const last = fault ? enteredLast : week.lastDay;
   const firstId = `first-${week.weekOf}`;
   const lastId = `last-${week.weekOf}`;
-  const nextCutoff = formatPickupDate(nextCutoffDate(product, week.weekOf), language);
   const faultText =
     fault === "beforeCutoff"
       ? t("admin.weeks.errorBeforeCutoff", { cutoff: cutoffWords(wording, week) })
       : fault === "order"
         ? t("admin.weeks.errorOrder")
         : fault === "overlapsNext"
-          ? t("admin.weeks.errorOverlapsNext", { day: formatPickupDate(last, language), cutoff: nextCutoff })
+          ? t("admin.weeks.errorOverlapsNext", { next: formatPickupDate(nextWeekFirstDay(wording.product, week.weekOf), language) })
           : null;
   const firstBad = fault === "beforeCutoff";
   const lastBad = fault === "order" || fault === "overlapsNext";
   return (
-    <form action={moveWeek.bind(null, product.id)} className="flex basis-full flex-col gap-4 rounded-md border border-divider bg-surface-alt p-4">
+    <form action={moveWeek.bind(null, wording.product.id)} className="flex basis-full flex-col gap-4 rounded-md border border-divider bg-surface-alt p-4">
       <input type="hidden" name="week" value={week.weekOf} />
       <Heading level={2}>{t("admin.weeks.moveHeading")}</Heading>
       <div className="flex flex-wrap gap-x-6 gap-y-4">

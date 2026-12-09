@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPool } from "../../src/adapters/pg-connect.js";
 import { migrateTestDatabase, requireTestDatabase, TEST_DATABASE_URL } from "../../src/adapters/test-database.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_DEFAULT } from "../../src/settings.js";
 import { runSeed } from "../seed.js";
 
 const up = await requireTestDatabase(TEST_DATABASE_URL, { ci: Boolean(process.env.CI) });
@@ -202,6 +203,7 @@ describe.skipIf(!up)(`AC1–AC4 — the supper-club seed against <test db>_suppe
     it("AC10 (issue 231): from an emptied database, settings holds missing_menu_days 14 and missing_note_days 3", async () => {
       await seed();
       expect(await settings()).toEqual([
+        { key: "employee_discount_percent", value: String(EMPLOYEE_DISCOUNT_PERCENT_DEFAULT) },
         { key: "missing_menu_days", value: "14" },
         { key: "missing_note_days", value: "3" },
       ]);
@@ -212,6 +214,7 @@ describe.skipIf(!up)(`AC1–AC4 — the supper-club seed against <test db>_suppe
       await pool.query("update settings set value = '30'");
       await seed();
       expect(await settings()).toEqual([
+        { key: "employee_discount_percent", value: String(EMPLOYEE_DISCOUNT_PERCENT_DEFAULT) },
         { key: "missing_menu_days", value: "14" },
         { key: "missing_note_days", value: "3" },
       ]);

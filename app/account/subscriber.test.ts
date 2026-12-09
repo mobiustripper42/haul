@@ -8,6 +8,7 @@ import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import type { Member } from "@core/members.js";
 import type { PendingSignup } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { addSupperClub } from "../admin/subscribers-fixture";
 import { loadShare } from "../csa/season";
@@ -173,5 +174,45 @@ describe("AC1–AC4 (issue 290) — holdsBoth", () => {
   ])("AC2: %s is not both", async (_what, status, withShare) => {
     const { confirmation, share } = await arrange(status, withShare);
     expect(holdsBoth(confirmation, share)).toBe(false);
+  });
+});
+
+// Issue 316: the gate hands every account page the weekly amount the member will be charged: less the percent for an
+// employee, following the mark as it stands. Who is an employee is memberDiscountPercent's (src/employee-discount.test.ts).
+describe("AC11 (issue 316) — requireAccount's weekly amount", () => {
+  /** Ada's signup at the first size, 8000 cents, paid: the weekly amount stored is the picks' full sum. */
+  const subscribed = async (member: Member): Promise<void> => {
+    const rows = await services.repo.savePendingSignup({
+      memberId: member.id,
+      productId: product.id,
+      choices: Object.fromEntries(product.optionTypes.map((type) => [type.id, type.options[0]?.id ?? "no such option"])),
+      firstChargeCents: 7200,
+      weeklyCents: 8000,
+      pickupDate: "2027-01-03",
+      consentText: "I agree to a weekly charge of $72.",
+      consentAt: new Date("2026-12-01T17:00:00.000Z"),
+    });
+    await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, new Date("2026-12-01T17:00:05.000Z"));
+  };
+
+  beforeEach(() => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+  });
+
+  it("AC11: for a marked member the confirmation's weekly amount is the stored 8000 less 10 percent, 7200, and the percent is 10", async () => {
+    const member = await ada();
+    await subscribed(member);
+    expect(await services.repo.setEmployee(member.id, true)).not.toBeNull();
+    signIn(member);
+    expect(await requireAccount()).toMatchObject({ discountPercent: 10, confirmation: { firstChargeCents: 7200, weeklyCents: 7200 } });
+  });
+
+  it("AC11: with the mark removed it is the stored 8000, and the percent is 0", async () => {
+    const member = await ada();
+    await subscribed(member);
+    expect(await services.repo.setEmployee(member.id, true)).not.toBeNull();
+    expect(await services.repo.setEmployee(member.id, false)).not.toBeNull();
+    signIn(member);
+    expect(await requireAccount()).toMatchObject({ discountPercent: 0, confirmation: { firstChargeCents: 7200, weeklyCents: 8000 } });
   });
 });

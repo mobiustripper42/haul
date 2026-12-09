@@ -5,7 +5,11 @@ import { formatPickupDate } from "@core/pickup-week.js";
 
 /** What a price comes to in words, for the price panel, the checkbox, the button and the stored consent. */
 export type PaymentWording = {
+  /** The price to charge, in cents, already discounted: what the card form is given (issue 316). */
+  priceCents: number;
   price: string;
+  /** Issue 316: an employee's discount row for the price panel, which the consent text opens with; null without a discount. */
+  discountRow: { label: string; value: string } | null;
   /** "First pickup: …. After that, your card is charged … until you cancel." */
   pickupLine: string;
   /** The checkbox's sentence, in plain words. */
@@ -42,11 +46,13 @@ export function consentParts(marked: string, terms: string, privacy: string): (s
 /**
  * The one home for the words the price panel, the checkbox, the button and `consent_text` share, so the
  * text shown and the text stored cannot differ. The page calls it for each price a pick can come to; the
- * action calls it for the price it charges, and stores the result (docs/SPEC.md §7.12).
+ * action calls it for the price it charges, and stores the result (docs/SPEC.md §7.12). `priceCents` is the price to
+ * charge, already discounted (`discountedCents`); `discountPercent` is the percent that was taken off, 0 for none, and
+ * only names the discount row.
  */
 export function paymentWording(
   t: Translator,
-  input: { priceCents: number; firstPickup: string; language: Language },
+  input: { priceCents: number; discountPercent: number; firstPickup: string; language: Language },
 ): PaymentWording {
   const price = formatUsdWhole(input.priceCents);
   const pickupLine = t("supperClub.pickupLine", { date: formatPickupDate(input.firstPickup, input.language), price });
@@ -55,12 +61,24 @@ export function paymentWording(
   const sentence = t("supperClub.consent", { price, terms, privacy });
   // The same sentence with a marker where each link goes.
   const sentenceParts = consentParts(t("supperClub.consent", { price, terms: TERMS_MARK, privacy: PRIVACY_MARK }), terms, privacy);
+  const discountRow =
+    input.discountPercent > 0
+      ? { label: t("supperClub.discountLabel"), value: t("supperClub.discountValue", { percent: input.discountPercent }) }
+      : null;
   return {
+    priceCents: input.priceCents,
     price,
+    discountRow,
     pickupLine,
     sentence,
     sentenceParts,
     button: t("supperClub.joinAndPay", { price }),
-    consentText: [`${t("supperClub.todayLabel")}: ${price}.`, `${t("supperClub.weeklyLabel")}: ${price}.`, pickupLine, sentence].join(" "),
+    consentText: [
+      ...(discountRow ? [`${discountRow.label}: ${discountRow.value}.`] : []),
+      `${t("supperClub.todayLabel")}: ${price}.`,
+      `${t("supperClub.weeklyLabel")}: ${price}.`,
+      pickupLine,
+      sentence,
+    ].join(" "),
   };
 }

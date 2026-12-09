@@ -14,10 +14,21 @@ export const MISSING_NOTE_DAYS_KEY = "missing_note_days";
 export const MISSING_MENU_DAYS_DEFAULT = 14;
 export const MISSING_NOTE_DAYS_DEFAULT = 3;
 
-export async function wholeNumberSetting(repo: Repository, key: string, fallback: number): Promise<number> {
+/** The percent an employee pays less on every Supper Club charge (issue 316, DEC-069); the Supper Club seed writes the same value. */
+export const EMPLOYEE_DISCOUNT_PERCENT_KEY = "employee_discount_percent";
+export const EMPLOYEE_DISCOUNT_PERCENT_DEFAULT = 10;
+
+/**
+ * With `below` given, a whole number at or above it is the fallback too, with the same log line: the one home for
+ * "100 or more is the default" (issue 316). The reminder settings pass none.
+ */
+export async function wholeNumberSetting(repo: Repository, key: string, fallback: number, below?: number): Promise<number> {
   const raw = await repo.readSetting(key);
   if (raw === null) return fallback;
-  if (/^\s*\d+\s*$/.test(raw)) return Number(raw.trim());
-  console.error("setting is not a whole number, using the fallback", { key, fallback });
+  if (/^\s*\d+\s*$/.test(raw)) {
+    const value = Number(raw.trim());
+    if (below === undefined || value < below) return value;
+  }
+  console.error("setting is not a whole number, or is too large, using the fallback", { key, fallback });
   return fallback;
 }

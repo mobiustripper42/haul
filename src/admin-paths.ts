@@ -1,5 +1,5 @@
 // Issue 291: the admin's paths, in the core so the menu run's email (db/menu-run.ts cannot import app/) and its cron route build
-// the Weeks link from one home. Each path names its product by id, so nothing is stored (DEC-069).
+// the Weeks link from one home. Each path names its product by id, so nothing is stored (DEC-073).
 import type { AdminSection } from "./products.js";
 
 /** The admin's first page: the product list. */

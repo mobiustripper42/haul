@@ -153,6 +153,13 @@ export const en = {
   "admin.member.paidInFull": "{price}, in full",
   "admin.member.firstPickup": "First pickup",
   "admin.member.noCancel": "A share has no cancel. Every refund is done in Square.",
+  "admin.member.employeeBadge": "Employee",
+  "admin.member.employeeTitle": "Employee",
+  "admin.member.employeeNo": "Not marked as a Re:Source Cleveland employee.",
+  "admin.member.employeeYes": "Marked as a Re:Source Cleveland employee.",
+  "admin.member.employeeAdmin": "Admins count as employees.",
+  "admin.member.markEmployee": "Mark as employee",
+  "admin.member.unmarkEmployee": "Remove the employee mark",
   "admin.nav.members": "Members",
   "admin.nav.menus": "Menus",
   "admin.nav.weeks": "Weeks",
@@ -200,6 +207,7 @@ export const en = {
 
 ## Moving pickup days
 - On Weeks, Move days changes a week's pickup days. The cutoff stays where it was. Put back returns the usual days.
+- The last day has to come before the next week's pickup starts. While a moved week is still being picked up, Weekly lists opens on it, so pick the next week to see its counts.
 
 ## Members
 - Members lists everyone who has subscribed. Search by name, email or phone, and download the list as a spreadsheet.
@@ -207,6 +215,9 @@ export const en = {
 - Refund owed: they cancelled while holding a week credit. Refund one week in Square.
 - To cancel for a member, open them and use Cancel for this member. Do it only when they asked. Their last paid pickup still happens.
 - No subscription yet lists people who made an account and never paid.
+- To mark a Re:Source Cleveland employee, open them and use Mark as employee. You can open anyone under Members or under No subscription yet. Admins count as employees.
+- An employee pays less on every charge, starting with the next one. A week already charged keeps its price. Eric sets the percent.
+- The app sends no email when you set or remove the mark. Tell the person yourself.
 
 ## What the app leaves to you
 - Every refund is done in Square. The app never refunds.
@@ -331,7 +342,7 @@ export const en = {
   "admin.weeks.saveDays": "Save days",
   "admin.weeks.errorBeforeCutoff": "Pick a day after {cutoff}. Pickup can't be on or before the cutoff date.",
   "admin.weeks.errorOrder": "The last day can't be before the first day.",
-  "admin.weeks.errorOverlapsNext": "{day} runs into the next week's cutoff, the end of {cutoff}. Pick a day on or before it.",
+  "admin.weeks.errorOverlapsNext": "Pick a day before {next}. Pickup can't run into the next week's.",
   "admin.weeks.menuLine": "Menu: {name}",
   "admin.weeks.noMenuYet": "No menu yet",
   "admin.weeks.assignMenu": "Assign menu",
@@ -403,6 +414,8 @@ export const en = {
   "supperClub.testCard": "Test card",
   "supperClub.todayLabel": "Today, for your first week",
   "supperClub.weeklyLabel": "Then every week, at the cutoff",
+  "supperClub.discountLabel": "Employee discount",
+  "supperClub.discountValue": "{percent}% off",
   "supperClub.pickupLine":
     "First pickup: {date}. After that, your card is charged {price} at the end of each Monday for the following week's pickup, until you cancel.",
   "supperClub.consent":

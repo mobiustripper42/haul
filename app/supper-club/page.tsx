@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { resolveChoices } from "@core/choices.js";
+import { discountedCents, discountedProduct, memberDiscountPercent } from "@core/employee-discount.js";
 import type { Translator } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
 import { isSoldOut, pricesOf, requireSupperClub, type ProductWithOptions } from "@core/products.js";
@@ -36,6 +37,7 @@ async function paymentSection({
   choices,
   query,
   out,
+  discountPercent,
 }: {
   t: Translator;
   product: ProductWithOptions;
@@ -43,6 +45,8 @@ async function paymentSection({
   choices: Record<string, string>;
   query: Record<string, string | string[] | undefined>;
   out: PendingSignup | null;
+  /** Issue 316: the percent the member pays less, 0 for none; each wording is built from the sum less it. */
+  discountPercent: number;
 }) {
   const language = await getLanguage();
   const found = PAY_ERRORS.find((known) => known === query.payError);
@@ -57,7 +61,10 @@ async function paymentSection({
       }))}
       choices={choices}
       wordings={Object.fromEntries(
-        pricesOf(product).map((priceCents) => [String(priceCents), paymentWording(t, { priceCents, firstPickup: pickupDay, language })]),
+        pricesOf(product).map((fullCents) => [
+          String(fullCents),
+          paymentWording(t, { priceCents: discountedCents(fullCents, discountPercent), discountPercent, firstPickup: pickupDay, language }),
+        ]),
       )}
       payError={payError}
       action={joinSupperClub}
@@ -123,6 +130,8 @@ export default async function SupperClub({
   }
 
   const choices = resolveChoices(product, query);
+  // Issue 316: a visitor, and anyone who is not an employee, sees full prices; the full-price product still keys the wordings.
+  const discountPercent = member ? await memberDiscountPercent(repo, member) : 0;
 
   return await JoinPage({
     pane: "none",
@@ -134,13 +143,13 @@ export default async function SupperClub({
             {accountLegend(t, 1)}
             <p>{signedInText(t, member)}</p>
             <Notice icon="alert">{t("supperClub.retryNotice")}</Notice>
-            {await paymentSection({ t, product, member, choices: (await picksOf(repo, member.id, product)) ?? choices, query, out: stranded })}
+            {await paymentSection({ t, product, member, choices: (await picksOf(repo, member.id, product)) ?? choices, query, out: stranded, discountPercent })}
           </>
         ) : (
           <>
             {BuyForm({
               t,
-              product,
+              product: discountedProduct(product, discountPercent),
               selected: choices,
               member,
               path: SUPPER_CLUB_PATH,
@@ -149,7 +158,7 @@ export default async function SupperClub({
               prompt: t("supperClub.signedOutPrompt"),
             })}
             {member && query.payError === "unknown" && <Notice icon="alert">{t("supperClub.retryNotice")}</Notice>}
-            {member && (await paymentSection({ t, product, member, choices, query, out: null }))}
+            {member && (await paymentSection({ t, product, member, choices, query, out: null, discountPercent }))}
           </>
         )}
       </Card>

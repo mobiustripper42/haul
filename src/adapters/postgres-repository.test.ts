@@ -184,7 +184,7 @@ describe.skipIf(!up)(`AC9 — Postgres contract in <test db>_repository${skipped
       const subscriptionId = await paidSignup(product, "ada@example.com");
       await repo.closePickupWeek(product.id, EARLIER, null, CLOSED_AT);
       const [credit] = await repo.listWeekCredits(product.id, EARLIER);
-      await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK));
+      await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK), 0);
       expect(await weekRow(subscriptionId)).toEqual([
         { status: "paid", amount_cents: 0, attempt: 1, square_payment_id: null, paid_at: cutoffInstant(product, WEEK), spent_by: [credit?.id] },
       ]);
@@ -194,7 +194,7 @@ describe.skipIf(!up)(`AC9 — Postgres contract in <test db>_repository${skipped
       await truncateAll();
       const product = await addProduct(FREE_BOX);
       const subscriptionId = await paidSignup(product, "ada@example.com");
-      await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK));
+      await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK), 0);
       expect(await weekRow(subscriptionId)).toEqual([
         { status: "paid", amount_cents: 0, attempt: 1, square_payment_id: null, paid_at: cutoffInstant(product, WEEK), spent_by: [] },
       ]);
@@ -224,7 +224,7 @@ describe.skipIf(!up)(`AC9 — Postgres contract in <test db>_repository${skipped
       });
       expect(await repo.confirmSignupRows(signup.ledgerId, `PAYMENT_${signup.ledgerId}`, 5000, new Date("2027-01-05T15:00:05.000Z"))).toBe("confirmed");
       await addLedgerRow(signup.subscriptionId, EARLIER, "declined", 5000);
-      await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK));
+      await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK), 0);
       const { rows } = await pool.query<{ status: string; amount_cents: number; attempt: number; square_payment_id: string | null; paid_at: Date | null }>(
         "select status, amount_cents, attempt, square_payment_id, paid_at from ledger where subscription_id = $1 and pickup_date = $2::date",
         [signup.subscriptionId, WEEK],
@@ -252,7 +252,7 @@ describe.skipIf(!up)(`AC9 — Postgres contract in <test db>_repository${skipped
       });
       expect(await repo.confirmSignupRows(signup.ledgerId, `PAYMENT_${signup.ledgerId}`, 5000, new Date("2027-01-05T15:00:05.000Z"))).toBe("confirmed");
       await markComped(signup.subscriptionId);
-      await repo.enrolWeek(product.id, "2027-01-24", cutoffInstant(product, "2027-01-24"));
+      await repo.enrolWeek(product.id, "2027-01-24", cutoffInstant(product, "2027-01-24"), 0);
       const { rows } = await pool.query<{ status: string; amount_cents: number; paid_at: Date | null }>(
         "select status, amount_cents, paid_at from ledger where subscription_id = $1 and pickup_date = '2027-01-24'::date",
         [signup.subscriptionId],

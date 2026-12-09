@@ -20,7 +20,9 @@ export function shareWording(
   const privacy = t("supperClub.consentPrivacy");
   const sentence = t("csa.pay.consent", { price, size, terms, privacy });
   return {
+    priceCents: input.priceCents,
     price,
+    discountRow: null,
     pickupLine,
     sentence,
     sentenceParts: consentParts(t("csa.pay.consent", { price, size, terms: TERMS_MARK, privacy: PRIVACY_MARK }), terms, privacy),

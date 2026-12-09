@@ -668,7 +668,7 @@ describe("issue 243 — the menus on the weeks", () => {
       await services.repo.addLedgerRow(subscriptionId, FEB_7, "paid", 4500);
       await close(FEB_7);
       await switchToVegan(subscriptionId, FEB_14);
-      expect((await services.repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14))).byWeekCredit).toHaveLength(1);
+      expect((await services.repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14), 0)).byWeekCredit).toHaveLength(1);
       await putMenu([FEB_14, FEB_21]);
       expect((await rolldowns()).map(({ week, line, dishes }) => [week, line === t("account.weeks.weekCredit"), dishes])).toEqual([
         [titleOf(FEB_14), true, STANDARD_DISHES],
@@ -932,7 +932,7 @@ describe("AC2, AC3, AC5 (issue 290) — Upcoming weeks for a member holding both
     await services.repo.addLedgerRow(subscriptionId, FEB_7, "paid", 4500);
     await close(FEB_7);
     await switchToVegan(subscriptionId, FEB_14);
-    expect((await services.repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14))).byWeekCredit).toHaveLength(1);
+    expect((await services.repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14), 0)).byWeekCredit).toHaveLength(1);
     const rows = await upcomingRows();
     expectProductLine(rowOf(rows, FEB_14), STANDARD);
     expect(flat(textsOf(rowOf(rows, FEB_14)?.hints[1] ?? "").join(" "))).toBe(flat(t("account.weeks.weekCredit")));

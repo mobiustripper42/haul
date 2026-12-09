@@ -10,9 +10,11 @@ import {
   clevelandDate,
   firstWeek,
   formatPickupDate,
+  latestCutoffWeek,
   menuEmailDate,
   nextCutoffDate,
   nextPickup,
+  pickupOver,
   pickupWhereLine,
   upcomingWeeks,
   weekdayName,
@@ -27,7 +29,7 @@ import { MISSING_MENU_DAYS_DEFAULT, MISSING_MENU_DAYS_KEY, MISSING_NOTE_DAYS_DEF
 
 /**
  * The menu run (issue 141, DEC-036; DEC-003). Each firing does two jobs, each logging its own failures and never
- * stopping the other. The menu email: once the current week has a menu, on or after its email day, every member holding a
+ * stopping the other. The menu email: once the week whose cutoff last passed (issue 309) has a menu, on or after its email day, every member holding a
  * `paid` or `declined` ledger row for it, whose preference is on, gets the menu, and the week's menu row is stamped sent,
  * so a second firing sends nothing and the public page flips. The week's note, when it has one, heads the email (issue
  * 231). The two reminders: while an open week whose first pickup day is within `missing_menu_days` has no menu, or within
@@ -46,7 +48,7 @@ export type MenuRunDeps = {
 };
 
 /**
- * `menuEmail.weekOf` is the current week's key, null only when there is none; `sent` counts the members' emails sent.
+ * `menuEmail.weekOf` is the key of the week the email goes to (`menuEmailWeek`), null when there is none; `sent` counts the members' emails sent.
  * `reminder.weeks` lists the qualifying weeks on every firing; `sent` counts the admins' emails sent. `noteReminder` is
  * the same for the weeks with no note (issue 231).
  */
@@ -70,7 +72,7 @@ export function menuEmailWeekday(env: { MENU_EMAIL_WEEKDAY?: string }): number {
 
 /**
  * The current week, the earliest listed whose last pickup day has not passed in Cleveland and that is not closed, with
- * the menu on it and when it was emailed. Null when every listed week is closed. The one home the run and the menu page share.
+ * the menu on it and when it was emailed. Null when every listed week is closed. The menu page's week; the run's is `menuEmailWeek`.
  */
 export async function currentWeekMenu(
   repo: Repository,
@@ -87,6 +89,18 @@ export async function currentWeekMenu(
 
 /** The link the admins' alerts carry: the product's Weeks (issue 291), under the site's address. */
 const adminWeeksUrl = (deps: MenuRunDeps, product: ProductWithOptions): string => siteLink(deps.siteUrl, adminProductPath(product.id, "weeks"));
+
+/**
+ * The week the menu email goes to (issue 309, DEC-066): the week whose cutoff last passed, found among the listed weeks
+ * for its days and note. Null when that week is closed, its pickup is over, or it is not listed.
+ */
+async function menuEmailWeek(repo: Repository, product: ProductWithOptions, now: Date): Promise<AdminWeek | null> {
+  const weekOf = latestCutoffWeek(product, now);
+  if (weekOf === null) return null;
+  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, product.firstPickupDate));
+  const week = weeks.find((listed) => listed.weekOf === weekOf);
+  return week && week.closedAt === null && !pickupOver(week, clevelandDate(now)) ? week : null;
+}
 
 /** The log line for a failure: the step and the error's name and code, never its message, which can carry the provider's text. */
 function logFailure(step: string, error: unknown): void {
@@ -126,14 +140,15 @@ function byMember(made: WeekMade[]): { member: Member; boxes: WeekMade[] }[] {
   return [...groups.values()];
 }
 
-/** The menu email, when the current week has a menu, its email day has come and it is not yet sent; then the stamp. */
+/** The menu email, when the week whose cutoff last passed has a menu, its email day has come and it is not yet sent; then the stamp. */
 async function sendMenuEmail(deps: MenuRunDeps, product: ProductWithOptions, report: MenuRunReport["menuEmail"]): Promise<void> {
   const { repo, now } = deps;
-  const current = await currentWeekMenu(repo, product, now);
-  if (!current) return;
-  const { week, menu, sentAt } = current;
+  const week = await menuEmailWeek(repo, product, now);
+  if (!week) return;
   report.weekOf = week.weekOf;
-  if (!menu || sentAt !== null || clevelandDate(now) < menuEmailDate(product, week.weekOf, deps.emailWeekday)) return;
+  const found = await repo.findWeekMenu(product.id, week.weekOf);
+  const menu = found?.menu ?? null;
+  if (!menu || found?.sentAt != null || clevelandDate(now) < menuEmailDate(product, week.weekOf, deps.emailWeekday)) return;
 
   for (const { member, boxes } of byMember(await repo.listWeekMade(product.id, week.weekOf))) {
     if (!member.menuEmails) continue;

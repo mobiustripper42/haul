@@ -17,7 +17,7 @@ import { alertTexts, attributesOf, screenMarkup, textsOf } from "./screen-test-h
 import { paymentWording } from "./supper-club/payment-wording";
 
 const t = createTranslator("en");
-const wordingFor = (priceCents: number) => paymentWording(t, { priceCents, firstPickup: "2027-01-03", language: "en" });
+const wordingFor = (priceCents: number) => paymentWording(t, { priceCents, discountPercent: 0, firstPickup: "2027-01-03", language: "en" });
 
 const TEXT: PaymentText = {
   legend: t("supperClub.paymentLegend", { n: 4 }),
@@ -176,5 +176,34 @@ describe("AC1 (issue 286) — a price paid once", () => {
     const html = render({ text: once });
     expect(panelAmounts(html)).toEqual([formatUsdWhole(5000)]);
     expect(payButton(html)).toContain(formatUsdWhole(5000));
+  });
+});
+
+// Issue 316: an employee's wordings, as the page hands them over: looked up by the full-price sum the picks come to, each
+// built from that sum less the percent. The row is a choice, so it is read by its catalog lines.
+describe("AC9, AC14 (issue 316) — an employee's price panel", () => {
+  const employeeWordingFor = (priceCents: number) => paymentWording(t, { priceCents, discountPercent: 10, firstPickup: "2027-01-03", language: "en" });
+  const EMPLOYEE_WORDINGS = { "5000": employeeWordingFor(4500), "8000": employeeWordingFor(7200) };
+
+  /** The price panel's rows, each label with its value, in order. */
+  const panelRows = (html: string) =>
+    [...screenMarkup(html).matchAll(/<span>([^<]*)<\/span><strong\b[^>]*>([^<]*)<\/strong>/g)].map((match) => ({ label: match[1], value: match[2] }));
+
+  it("AC14: the panel's rows open with the discount row, its label and its value carrying the percent, then the two amount rows", () => {
+    const html = render({ choices: { size: "four", menu: "standard" }, wordings: EMPLOYEE_WORDINGS });
+    const price = formatUsdWhole(7200);
+    expect(panelRows(html)).toEqual([
+      { label: t("supperClub.discountLabel"), value: t("supperClub.discountValue", { percent: 10 }) },
+      { label: TEXT.todayLabel, value: price },
+      { label: TEXT.weeklyLabel, value: price },
+    ]);
+  });
+
+  it("AC9: the picks' full-price sum finds the wording: the panel's amounts, the sentence and the button carry the discounted price", () => {
+    const html = render({ choices: { size: "four", menu: "standard" }, wordings: EMPLOYEE_WORDINGS });
+    const price = formatUsdWhole(7200);
+    expect(panelAmounts(html).slice(-2)).toEqual([price, price]);
+    expect(consentLabel(html).replace(/<[^>]*>/g, "")).toContain(price);
+    expect(payButton(html)).toContain(price);
   });
 });

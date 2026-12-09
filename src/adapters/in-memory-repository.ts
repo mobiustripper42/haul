@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { AccountDetails } from "../create-account.js";
 import { DEFAULT_LANGUAGE, type Language } from "../i18n.js";
-import { DEFAULT_ROLE, DuplicateEmailError, normalizeEmail, type Member, type Role } from "../members.js";
+import { discountedCents } from "../employee-discount.js";
+import { DEFAULT_ROLE, DuplicateEmailError, isEmployee, normalizeEmail, type Member, type Role } from "../members.js";
 import type { Menu, MenuInput } from "../menus.js";
 import type { Card } from "../ports/payments.js";
 import {
@@ -129,6 +130,7 @@ export class InMemoryRepository implements Repository {
       emailConfirmedAt: null,
       squareCustomerId: null,
       menuEmails: true,
+      employee: false,
     };
     this.members.set(member.id, member);
     return copy(member);
@@ -680,6 +682,16 @@ export class InMemoryRepository implements Repository {
     return copy(replaced);
   }
 
+  /** Issue 315: sets or clears the member's employee mark; null, writing nothing, when there is no such member. */
+  async setEmployee(memberId: string, on: boolean): Promise<Member | null> {
+    const member = this.members.get(memberId);
+    if (!member) return null;
+    // A new object, not a mutation: `withActor` restores the map's entries on rollback.
+    const replaced: Member = { ...member, employee: on };
+    this.members.set(memberId, replaced);
+    return copy(replaced);
+  }
+
   async listWeekCredits(productId: string, weekOf: string): Promise<WeekCredit[]> {
     return this.creditsOfWeek(productId, weekOf).map((credit) => ({
       id: credit.id,
@@ -713,9 +725,10 @@ export class InMemoryRepository implements Repository {
    * cents, gets the same row, spending nothing; any other gets a `pending` row at the sum. Issue 196: an `active` subscription holding a
    * `declined` row for an earlier week is locked, and gets a `locked` row at 0 cents first of all: before a week credit,
    * which stays unspent, and before the 0-cent rule. A cancelled one holding such a row gets no row. Issue 282: a `prepaid` product's
-   * week is never enrolled. Returns what it wrote, by kind.
+   * week is never enrolled. Issue 316: an employee's `pending` row is written at the sum with `employeePercent` off it
+   * (`discountedCents`). Returns what it wrote, by kind.
    */
-  async enrolWeek(productId: string, weekOf: string, cutoff: Date): Promise<EnrolledWeek> {
+  async enrolWeek(productId: string, weekOf: string, cutoff: Date, employeePercent: number): Promise<EnrolledWeek> {
     const written: EnrolledWeek = { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
     const product = this.products.find((p) => p.id === productId);
     if (!product || isPrepaid(product) || this.pickupWeeks.get(weekKey(productId, weekOf))?.closedAt != null) return written;
@@ -734,7 +747,9 @@ export class InMemoryRepository implements Repository {
       }
       const credit = this.unspentCreditsBefore(subscription.id, weekOf)[0];
       if (!picks && !credit) continue;
-      const cents = picks ? priceOfChoices(product, picks.optionIds) : 0;
+      const member = this.members.get(subscription.memberId);
+      const sum = picks ? priceOfChoices(product, picks.optionIds) : 0;
+      const cents = member && isEmployee(member) ? discountedCents(sum, employeePercent) : sum;
       const comped = subscription.comped === true;
       const paid = credit !== undefined || comped || cents === 0;
       const ledgerId = await this.addLedgerRow(subscription.id, weekOf, paid ? "paid" : "pending", credit || comped ? 0 : cents, paid ? cutoff : undefined);
@@ -1078,6 +1093,8 @@ export class InMemoryRepository implements Repository {
         status: subscription.status as "active" | "cancelled",
         refundOwed: subscription.status === "cancelled" && this.unspentCreditsOf(subscription.id) > 0,
         cardDeclined: subscription.status === "active" && this.holdsDeclinedRow(subscription.id),
+        employee: member.employee === true,
+        role: member.role,
       }));
   }
 
@@ -1095,6 +1112,8 @@ export class InMemoryRepository implements Repository {
         phone: member.phone,
         createdDate: clevelandDate(member.createdAt),
         confirmed: member.emailConfirmedAt !== null,
+        employee: member.employee === true,
+        role: member.role,
       }));
   }
 

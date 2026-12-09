@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { memberSignupConfirmation } from "@core/employee-discount.js";
 import { requireSupperClub } from "@core/products.js";
 import { Button } from "../../../components/ui/button";
 import { Heading } from "../../../components/ui/heading";
@@ -21,7 +22,7 @@ export default async function SupperClubDone() {
   const [t, language, member] = await Promise.all([getTranslator(), getLanguage(), getSignedInMember()]);
   if (!member) redirect(SUPPER_CLUB_PATH);
   const repo = getRepository();
-  const confirmation = await repo.findSignupConfirmation(member.id, (await requireSupperClub(repo)).id);
+  const confirmation = await memberSignupConfirmation(repo, member, (await requireSupperClub(repo)).id);
   if (!confirmation) redirect(SUPPER_CLUB_PATH);
 
   return await JoinPage({

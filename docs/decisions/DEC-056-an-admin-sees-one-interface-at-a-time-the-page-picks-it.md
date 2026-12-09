@@ -17,7 +17,7 @@ claims:
     target: "app/site-header.test.ts"
 supersedes:
   - DEC-047
-superseded_by: DEC-069
+superseded_by: DEC-073
 revisit_if: "An admin page cannot give the header its mark, or the farm wants the interface to persist across pages"
 ---
 

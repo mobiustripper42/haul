@@ -9,7 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnsubscribedMember } from "@core/ports/repository.js";
 import { Card } from "../../../../../components/ui/card";
 import { fill } from "../../../../fill";
-import { findAll, textsOf } from "../../../../screen-test-helpers";
+import { adminAccountPath } from "../../../../paths";
+import { attributesOf, findAll, textsOf } from "../../../../screen-test-helpers";
 import { NeverSubscribedList, type NeverSubscribedText } from "./never-subscribed-list";
 
 /** The props each Badge was rendered with, in order. */
@@ -37,6 +38,7 @@ const TEXT: NeverSubscribedText = {
   columns: { name: "Who", email: "Mail", phone: "Ring", accountMade: "Since" },
   notConfirmed: "Unchecked",
   accountMadeLine: "Here since {date}",
+  employee: "Staff",
 };
 
 let made = 0;
@@ -48,6 +50,8 @@ const member = (over: Partial<UnsubscribedMember> = {}): UnsubscribedMember => (
   phone: "2165550187",
   createdDate: "2026-11-23",
   confirmed: true,
+  employee: false,
+  role: "member",
   ...over,
 });
 
@@ -117,5 +121,56 @@ describe("AC8 — the never-subscribed card with nobody in it", () => {
   it("AC8: the card stays: it is drawn in its Card, with or without rows", () => {
     expect(findAll(NeverSubscribedList(props([])), Card)).toHaveLength(1);
     expect(findAll(NeverSubscribedList(props([ROSA])), Card)).toHaveLength(1);
+  });
+});
+
+// Issue 315, AC5: each name links to the person's admin page, in the table and on the stacked rows. The address is
+// adminAccountPath's (app/paths.test.ts).
+describe("AC5 (issue 315) — each name links to the person's admin page", () => {
+  /** The links in `markup`: where each goes and its text. */
+  const linksIn = (markup: string): { href: string; text: string }[] =>
+    [...markup.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs = "", inner = ""]) => ({
+      href: attributesOf(`<a${attrs}>`, "a")[0]?.href ?? "",
+      text: textsOf(inner).join(" "),
+    }));
+  /** Each table body row's name cell, as its markup. */
+  const nameCells = (html: string): string[] => {
+    const body = /<tbody\b[^>]*>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? "";
+    return [...body.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map(([, row = ""]) => /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/.exec(row)?.[1] ?? "");
+  };
+  /** Each stacked row, as its markup. */
+  const stackedItems = (html: string): string[] => [...html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(([, inner = ""]) => inner);
+
+  it("AC5: each name, in the table's name cell and on its stacked row, is the one link there, to adminAccountPath of its member id", () => {
+    const html = render([ROSA, CHIDI]);
+    const wanted = [[{ href: adminAccountPath(ROSA.memberId), text: "Bennett, Rosa" }], [{ href: adminAccountPath(CHIDI.memberId), text: "Abara, Chidi" }]];
+    expect(nameCells(html).map(linksIn)).toEqual(wanted);
+    expect(stackedItems(html).map(linksIn)).toEqual(wanted);
+  });
+});
+
+// Issue 315, AC11: an employee carries the Employee badge after the name in the table and in the stacked row's badge
+// slot. Who counts is isEmployee's (src/members.test.ts) and the badge is EmployeeBadge's (app/admin/employee-badge.test.ts);
+// here one person it accepts and one it refuses go through the card.
+describe("AC11 (issue 315) — the Employee badge", () => {
+  const MARKED = member({ firstName: "Linh", lastName: "Dang", email: "linh@example.com", confirmed: false, employee: true });
+
+  it("AC11: a marked member has the badge after the name in the table's name cell; an unmarked one has none anywhere in the row", () => {
+    const [rosa = [], linh = []] = tableRows(render([ROSA, MARKED]));
+    expect(linh[0]).toBe(`Dang, Linh ${TEXT.employee}`);
+    expect(linh.slice(1).join(" ")).not.toContain(TEXT.employee);
+    expect(rosa.join(" ")).not.toContain(TEXT.employee);
+  });
+
+  it("AC11: on the stacked rows a marked member has the badge in the badge slot, beside Not confirmed; an unmarked one has none", () => {
+    const [rosa = [], linh = []] = stackedRows(render([ROSA, MARKED]));
+    expect(linh[0]).toBe("Dang, Linh");
+    expect([...linh.slice(1, 3)].sort()).toEqual([TEXT.employee, TEXT.notConfirmed].sort());
+    expect(rosa).not.toContain(TEXT.employee);
+  });
+
+  it("AC11: the badge is a Badge of kind employee, once in the table and once on the stacked rows, for the marked member alone", () => {
+    render([ROSA, MARKED]);
+    expect(badges.filter((badge) => badge.kind === "employee").map((badge) => badge.children)).toEqual([TEXT.employee, TEXT.employee]);
   });
 });
