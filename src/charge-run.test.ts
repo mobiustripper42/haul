@@ -1892,6 +1892,34 @@ describe("issue 296 — the admins are told about a charge the run can't confirm
       expect(unknownLedgerIds()).toEqual([ada.ledgerId, ada.ledgerId, grace.ledgerId]);
       expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [ada]), await toldEmail(lenny, [grace])]);
     });
+
+    it("AC5 (review): a row recorded unknown twice in one firing, its first charge_outcome_unknown write failing out to settle's catch, is one line in each admin's email, the first recorded, carrying what Square took", async () => {
+      const lenny = await admin();
+      const michael = await admin();
+      const row = await wrongAmount();
+      // The mismatch branch's write fails once, and so does the log line for it, so the failure leaves recordEventAs and
+      // settle's catch records the row unknown again, with no amount.
+      const recordEvent = InMemoryRepository.prototype.recordEvent;
+      let writeFailed = false;
+      const writes = vi.spyOn(repo, "recordEvent").mockImplementation(function (this: InMemoryRepository, event) {
+        if (event.kind === "charge_outcome_unknown" && !writeFailed) {
+          writeFailed = true;
+          return Promise.reject(new Error("connection reset"));
+        }
+        return recordEvent.call(this, event);
+      });
+      let logFailed = false;
+      vi.spyOn(console, "error").mockImplementation((message) => {
+        if (message === "audit event not recorded" && !logFailed) {
+          logFailed = true;
+          throw new Error("stderr closed");
+        }
+      });
+      await run();
+      expect(writes.mock.calls.filter(([event]) => event.kind === "charge_outcome_unknown")).toHaveLength(2);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+      expect(sentTo(michael)).toEqual([await toldEmail(michael, [row])]);
+    });
   });
 
   describe("AC7 — a failed send", () => {
@@ -1921,6 +1949,26 @@ describe("issue 296 — the admins are told about a charge the run can't confirm
       expect(unknownLedgerIds()).toEqual([row.ledgerId, row.ledgerId]);
       expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
       expect(sentTo(michael)).toEqual([await toldEmail(michael, [row])]);
+      expect(toldEvents()).toHaveLength(2);
+    });
+
+    it("AC7 (review): a row whose line can't be built, its member's read throwing, is left out: each admin still gets the other row's line, the failure is logged with its errorFields, never its message, and only the other row is told", async () => {
+      const lenny = await admin();
+      const michael = await admin();
+      const ada = await wrongAmount(4200);
+      const grace = await wrongAmount(4100);
+      const failure = Object.assign(new Error("connection to postgres://haul:secret@db failed"), { code: "ECONNRESET" });
+      const findMemberById = repo.findMemberById.bind(repo);
+      vi.spyOn(repo, "findMemberById").mockImplementation((id) => (id === ada.member.id ? Promise.reject(failure) : findMemberById(id)));
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await run();
+      expect(unknownLedgerIds()).toEqual([ada.ledgerId, grace.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [grace])]);
+      expect(sentTo(michael)).toEqual([await toldEmail(michael, [grace])]);
+      expect(logged.mock.calls.flat()).toContainEqual(expect.objectContaining(errorFields(failure)));
+      expect(inspect(logged.mock.calls, { depth: 5 })).not.toContain("postgres://haul:secret");
+      expect(toldEvents().filter((event) => "detail" in event && event.detail?.ledgerId === ada.ledgerId)).toEqual([]);
+      expect(toldEvents()).toEqual(expect.arrayContaining([toldEvent(lenny, grace.ledgerId), toldEvent(michael, grace.ledgerId)]));
       expect(toldEvents()).toHaveLength(2);
     });
   });
