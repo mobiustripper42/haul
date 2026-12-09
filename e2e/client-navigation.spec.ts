@@ -9,12 +9,21 @@
 // Issue 240, AC14–AC16 (below, each named for it): which menus a page's arrival closes, on a step that keeps the header
 // mounted: one between two weeks' panels on /admin/weeks, which changes only the query.
 import type { Locator, Page, TestInfo } from "@playwright/test";
-import { expect, headerMenu, signIn, test } from "./fixtures";
+import { adminProductPath } from "../src/admin-paths.js";
+import { expect, headerMenu, signIn, supperClubId, test } from "./fixtures";
 
 const LENNY = "lenny@ocf.xx";
-const MEMBERS = "/admin";
-const MENUS = "/admin/menus";
-const WEEKS = "/admin/weeks";
+/** Issue 291: the Supper Club's Members, Menus and Weeks, under its id, read from the database each test seeds. */
+let MEMBERS = "";
+let MENUS = "";
+let WEEKS = "";
+
+test.beforeEach(async () => {
+  const id = await supperClubId();
+  MEMBERS = adminProductPath(id, "members");
+  MENUS = adminProductPath(id, "menus");
+  WEEKS = adminProductPath(id, "weeks");
+});
 
 const onPath = (path: string) => (url: URL) => url.pathname === path && url.search === "";
 

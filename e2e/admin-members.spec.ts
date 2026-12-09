@@ -8,12 +8,13 @@ import type { Page, TestInfo } from "@playwright/test";
 import { runSeed } from "../db/seed.js";
 import { en } from "../src/messages/en.js";
 import { PostgresRepository } from "../src/adapters/postgres-repository.js";
+import { ADMIN_PATH, adminMembersCsvPath, adminProductPath } from "../src/admin-paths.js";
 import { compareNames, filterMembers, groupByMember, mealLabel, sortMembers, subscriberName, type MemberRow, type Sort } from "../src/member-list.js";
 import { formatShortDate } from "../src/pickup-week.js";
 import type { Subscriber } from "../src/ports/repository.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../src/products.js";
 import { e2eDatabaseUrl } from "./database";
-import { expect, signIn, test } from "./fixtures";
+import { expect, signIn, supperClubId, test } from "./fixtures";
 
 const LENNY = "lenny@ocf.xx";
 const ERIC = "eric@ocf.xx";
@@ -64,7 +65,7 @@ test.describe("AC1 — through the real redirects", () => {
   test("AC1: signed out, /admin and the spreadsheet go to /sign-in", async ({ page }) => {
     await page.goto("/admin");
     await expect(page).toHaveURL(onPath("/sign-in"));
-    await page.goto("/admin/members.csv");
+    await page.goto(adminMembersCsvPath(await supperClubId()));
     await expect(page).toHaveURL(onPath("/sign-in"));
   });
 
@@ -74,7 +75,7 @@ test.describe("AC1 — through the real redirects", () => {
     await signIn(page, request, ERIC);
     await page.goto("/admin");
     await expect(page).toHaveURL(onPath("/account"));
-    await page.goto("/admin/members.csv");
+    await page.goto(adminMembersCsvPath(await supperClubId()));
     await expect(page).toHaveURL(onPath("/account"));
   });
 });
@@ -89,7 +90,7 @@ test.describe("the members list", () => {
     expect(rows).toHaveLength(12);
     people = groupByMember(rows);
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin");
+    await page.goto(adminProductPath(await supperClubId(), "members"));
   });
 
   test("AC5: typing a name filters the list as it is typed, and clearing the search brings every row back", async ({ page }) => {
@@ -207,7 +208,7 @@ test.describe("issue 263 — earlier subscriptions and Past", () => {
     rolled = people.filter((person) => person.earlier.length > 0);
     expect(rolled.length, "the members-list seed makes at least two people with earlier subscriptions").toBeGreaterThanOrEqual(2);
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin");
+    await page.goto(adminProductPath(await supperClubId(), "members"));
   });
 
   const onDesktop = (testInfo: TestInfo) => testInfo.project.name === "desktop";
@@ -319,5 +320,19 @@ test.describe("issue 263 — earlier subscriptions and Past", () => {
 
     await expect(rowOf(page, found)).toHaveCount(1);
     await expect(rowOf(page, other)).toHaveCount(0);
+  });
+});
+
+// Issue 291, AC9: the band under the bar names the product and leads back to the product list, at every width: with the
+// drawer closed, the one link to the list that shows the product's name is the band's. What the band and the drawer hold
+// is app/site-header.test.ts's; that the band is drawn at the phone's width as at the desktop's only a browser shows.
+test.describe("AC9 (issue 291) — the product's band", () => {
+  test("AC9: on the Supper Club's Members page, at this width, the header shows one link to the product list holding the product's name", async ({ page, request }) => {
+    await signIn(page, request, LENNY, "/admin");
+    await page.goto(adminProductPath(await supperClubId(), "members"));
+
+    const back = page.getByRole("banner").locator(`a[href="${ADMIN_PATH}"]`).filter({ hasText: SUPPER_CLUB_PRODUCT_NAME }).filter({ visible: true });
+
+    await expect(back).toHaveCount(1);
   });
 });

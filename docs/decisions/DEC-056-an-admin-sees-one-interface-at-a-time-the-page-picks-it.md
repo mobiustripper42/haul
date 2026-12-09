@@ -3,7 +3,7 @@ schema: 1
 id: DEC-056
 title: "An admin sees one interface at a time; the page picks it and a switch crosses"
 topic: "Interface"
-status: "active"
+status: "superseded"
 date: "2026-11-25"
 ruling: "The header holds the Admin interface's links or the Member interface's, never both: an admin on a page with an admin- mark sees the first, anywhere else the second, with a switch to the other beside Sign out. Nothing is stored."
 claims:
@@ -17,6 +17,7 @@ claims:
     target: "app/site-header.test.ts"
 supersedes:
   - DEC-047
+superseded_by: DEC-069
 revisit_if: "An admin page cannot give the header its mark, or the farm wants the interface to persist across pages"
 ---
 

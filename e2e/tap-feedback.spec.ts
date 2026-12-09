@@ -9,8 +9,9 @@
 import type { Locator, Page, Request } from "@playwright/test";
 import { runSeed } from "../db/seed.js";
 import { SQUARE_SANDBOX_VALUES } from "../src/adapters/square-payments.js";
+import { adminMembersCsvPath, adminProductPath } from "../src/admin-paths.js";
 import { e2eDatabaseUrl } from "./database";
-import { expect, headerMenu, headerSignOut, outboxCount, scriptHasRun, signIn, test } from "./fixtures";
+import { expect, headerMenu, headerSignOut, outboxCount, scriptHasRun, signIn, supperClubId, test } from "./fixtures";
 
 const ERIC = "eric@ocf.xx";
 const LENNY = "lenny@ocf.xx";
@@ -531,14 +532,16 @@ test.describe("AC9 — the forms that load a whole page", () => {
 async function onWeeklyLists(page: Page, request: Parameters<typeof signIn>[1]) {
   await runSeed("week-lists", e2eDatabaseUrl());
   await signIn(page, request, LENNY, "/admin");
-  await page.goto("/admin/lists");
+  // Issue 291: the Supper Club's Weekly lists, under its id.
+  const lists = adminProductPath(await supperClubId(), "lists");
+  await page.goto(lists);
   const select = page.locator('select[name="week"]');
   const shown = await select.inputValue();
   const other = (await select.locator("option").last().getAttribute("value")) ?? "";
   expect(other, "the last week is the one already showing").not.toBe(shown);
   await scriptHasRun(select);
   await page.evaluate(() => Object.assign(window, { haulSamePage: true }));
-  return { select, shown, other };
+  return { select, shown, other, lists };
 }
 
 const samePage = (page: Page) => page.evaluate(() => (window as unknown as { haulSamePage?: boolean }).haulSamePage === true);
@@ -548,8 +551,8 @@ const drawsArrow = (select: Locator) => select.evaluate((el) => getComputedStyle
 
 test.describe("AC4 (issue 235) — the week dropdown while its week loads", () => {
   test("AC4: while the picked week loads the dropdown is off and the rest of the page locked; when it arrives both end, on the same page", async ({ page, request }) => {
-    const { select, other } = await onWeeklyLists(page, request);
-    const held = await holdPages(page, "/admin/lists");
+    const { select, other, lists } = await onWeeklyLists(page, request);
+    const held = await holdPages(page, lists);
 
     await select.selectOption(other);
 
@@ -557,7 +560,7 @@ test.describe("AC4 (issue 235) — the week dropdown while its week loads", () =
     await expect(select).toBeDisabled();
     await expectLocked(page);
     held.release();
-    await expect(page).toHaveURL((url) => url.pathname === "/admin/lists" && url.searchParams.get("week") === other);
+    await expect(page).toHaveURL((url) => url.pathname === lists && url.searchParams.get("week") === other);
     await expect(select).toBeEnabled();
     await expect(select).toHaveValue(other);
     await expectUnlocked(page);
@@ -568,8 +571,8 @@ test.describe("AC4 (issue 235) — the week dropdown while its week loads", () =
 
 test.describe("AC18 (issue 235, follow-up) — a keyboard pick keeps its place", () => {
   test("AC18: a week picked from the keyboard leaves the focus on the dropdown once it arrives", async ({ page, request }) => {
-    const { select, shown } = await onWeeklyLists(page, request);
-    const held = await holdPages(page, "/admin/lists");
+    const { select, shown, lists } = await onWeeklyLists(page, request);
+    const held = await holdPages(page, lists);
     await select.focus();
 
     await page.keyboard.press("ArrowDown");
@@ -577,7 +580,7 @@ test.describe("AC18 (issue 235, follow-up) — a keyboard pick keeps its place",
     await expectHeld(held);
     await expect(select).toBeDisabled();
     held.release();
-    await expect(page).toHaveURL((url) => url.pathname === "/admin/lists" && url.searchParams.has("week") && url.searchParams.get("week") !== shown);
+    await expect(page).toHaveURL((url) => url.pathname === lists && url.searchParams.has("week") && url.searchParams.get("week") !== shown);
     await expect(select).toBeEnabled();
     await expect(select).toBeFocused();
   });
@@ -585,9 +588,9 @@ test.describe("AC18 (issue 235, follow-up) — a keyboard pick keeps its place",
 
 test.describe("AC17 (issue 235) — the ring while a picked week loads", () => {
   test("AC17: while the picked week loads the ring stands where the dropdown's arrow was, the dropdown keeping its size; when it arrives the arrow is back", async ({ page, request }) => {
-    const { select, other } = await onWeeklyLists(page, request);
+    const { select, other, lists } = await onWeeklyLists(page, request);
     const box = await select.boundingBox();
-    const held = await holdPages(page, "/admin/lists");
+    const held = await holdPages(page, lists);
 
     await select.selectOption(other);
 
@@ -635,8 +638,10 @@ test.describe("AC10 — a tapped link", () => {
   test("AC10: TextLink: while its page is loading its label is busy and shows the ring, and it keeps its name", async ({ page, request }) => {
     await runSeed("subscribers", e2eDatabaseUrl());
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin");
-    const link = page.locator('main a[href^="/admin/members/"]').filter({ visible: true }).first();
+    // Issue 291: the Supper Club's Members, under its id, and a member's link under it.
+    const members = adminProductPath(await supperClubId(), "members");
+    await page.goto(members);
+    const link = page.locator(`main a[href^="${members}/"]`).filter({ visible: true }).first();
     const name = await nameOf(link);
     const path = (await link.getAttribute("href")) ?? "";
     const held = await holdPages(page, path);
@@ -683,8 +688,10 @@ test("AC11: when a second link is tapped while the first's page is loading, the 
 
 test("AC13: with an expired session, tapping a CSV button opens the sign-in page", async ({ page, request }) => {
   await signIn(page, request, LENNY, "/admin");
-  await page.goto("/admin");
-  const csv = page.locator('a[href="/admin/members.csv"]');
+  // Issue 291: the Supper Club's Members, under its id, and its spreadsheet.
+  const product = await supperClubId();
+  await page.goto(adminProductPath(product, "members"));
+  const csv = page.locator(`a[href="${adminMembersCsvPath(product)}"]`);
   await expect(csv).toBeVisible();
   await page.context().clearCookies();
 

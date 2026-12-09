@@ -227,6 +227,11 @@
   .btn-menu[aria-current="page"] {
     @apply bg-surface-alt text-body-strong text-teal;
   }
+  /* A product's back link (issue 291: the band and the drawer's first row) reads as the page's bold teal, with no fill, so it
+     is the one row that is not a section; its chevron starts at the gutter. */
+  .btn-menu.back-link {
+    @apply pl-1 text-body-strong text-teal;
+  }
   /* Sign out reads muted; a form row inside a row's More (issue 220) is drawn like the link rows beside it. Sign out keeps its muted look only while it stays outside any `data-menu-group`. */
   button.btn-menu:not([data-menu-group] *) {
     @apply text-ink-muted;

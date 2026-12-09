@@ -10,7 +10,8 @@ import type { Page } from "@playwright/test";
 import { runSeed } from "../db/seed.js";
 import { en } from "../src/messages/en.js";
 import { e2eDatabaseUrl } from "./database";
-import { expect, outboxCount, scriptHasRun, signIn, test, waitForSignInCode } from "./fixtures";
+import { adminProductPath } from "../src/admin-paths.js";
+import { expect, outboxCount, scriptHasRun, signIn, supperClubId, test, waitForSignInCode } from "./fixtures";
 
 const ERIC = "eric@ocf.xx";
 const LENNY = "lenny@ocf.xx";
@@ -21,17 +22,23 @@ test.describe.configure({ timeout: 90_000 });
 // ---------------------------------------------------------------------------------------------
 // Weekly lists.
 
-const LISTS_FORM = 'form[action="/admin/lists"]';
-const weekSelect = (page: Page) => page.locator(`${LISTS_FORM} select[name="week"]`);
+/** Issue 291: the Supper Club's Weekly lists, under its id, read from the database each test seeds. */
+let LISTS = "";
+
+test.beforeEach(async () => {
+  LISTS = adminProductPath(await supperClubId(), "lists");
+});
+
+const weekSelect = (page: Page) => page.locator(`form[action="${LISTS}"] select[name="week"]`);
 /** The list Card's heading, which names the week its list is for. */
 const listHeading = (page: Page) => page.getByRole("main").getByRole("heading", { level: 2 });
-const onWeek = (week: string) => (url: URL) => url.pathname === "/admin/lists" && url.searchParams.get("week") === week;
+const onWeek = (week: string) => (url: URL) => url.pathname === LISTS && url.searchParams.get("week") === week;
 
 /** Lenny on Weekly lists, two weeks with lists: the week its list is for, another week, and the list's heading. */
 async function onWeeklyLists(page: Page, request: Parameters<typeof signIn>[1]): Promise<{ shown: string; other: string; heading: string }> {
   await runSeed("week-lists", e2eDatabaseUrl());
   await signIn(page, request, LENNY, "/admin");
-  await page.goto("/admin/lists");
+  await page.goto(LISTS);
   const shown = await weekSelect(page).inputValue();
   const other = (await weekSelect(page).locator("option").last().getAttribute("value")) ?? "";
   expect(other, "the last week is the one already showing").not.toBe(shown);
@@ -41,7 +48,7 @@ async function onWeeklyLists(page: Page, request: Parameters<typeof signIn>[1]):
 }
 
 test.describe("AC1 (issue 235) — a pick loads its week", () => {
-  test("AC1: with the script running, picking another week shows /admin/lists?week=<that week> with that week's list, without a full page load", async ({ page, request }) => {
+  test("AC1: with the script running, picking another week shows Weekly lists with ?week=<that week> and that week's list, without a full page load", async ({ page, request }) => {
     const { other, heading } = await onWeeklyLists(page, request);
     await scriptHasRun(weekSelect(page));
     await page.evaluate(() => Object.assign(window, { haulSamePage: true }));
@@ -65,7 +72,7 @@ test.describe("AC5 (issue 235) — Back after a pick", () => {
 
     await page.goBack();
 
-    await expect(page).toHaveURL((url) => url.pathname === "/admin/lists" && !url.searchParams.has("week"));
+    await expect(page).toHaveURL((url) => url.pathname === LISTS && !url.searchParams.has("week"));
     await expect(listHeading(page)).toHaveText(heading);
     await expect(weekSelect(page)).toHaveValue(shown);
   });
@@ -81,7 +88,7 @@ test.describe("AC16 (issue 235) — a pick made before the script starts", () =>
       await released;
       await route.continue();
     });
-    await page.goto("/admin/lists", { waitUntil: "commit" });
+    await page.goto(LISTS, { waitUntil: "commit" });
     await weekSelect(page).waitFor();
     const running = await weekSelect(page).evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps$")));
     expect(running, "the script ran before the pick").toBe(false);

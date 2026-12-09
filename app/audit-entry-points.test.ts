@@ -66,12 +66,12 @@ describe("AC13 — the list is exactly these forty-one entries, and issue 56's o
         "app/supper-club/actions.ts#verifyPaneAccountCode": { records: ["sign_in_by_code", "lock"] },
         "app/supper-club/actions.ts#resendPaneAccountCode": { records: ["rate_limit_refusal"] },
         "app/supper-club/continue/route.ts#GET": { none: "sets a cookie only" },
-        "app/admin/members.csv/route.ts#GET": { none: "reads" },
+        "app/admin/products/[product]/members.csv/route.ts#GET": { none: "reads" },
         // Issue 149: the weeks screen's actions write rows the audit trigger records, and record no event.
-        "app/admin/weeks/actions.ts#closeWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
-        "app/admin/weeks/actions.ts#reopenWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
-        "app/admin/weeks/actions.ts#saveWeekNote": { none: "writes pickup_weeks and week_credits; audited by trigger" },
-        "app/admin/weeks/actions.ts#moveWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
+        "app/admin/products/[product]/weeks/actions.ts#closeWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
+        "app/admin/products/[product]/weeks/actions.ts#reopenWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
+        "app/admin/products/[product]/weeks/actions.ts#saveWeekNote": { none: "writes pickup_weeks and week_credits; audited by trigger" },
+        "app/admin/products/[product]/weeks/actions.ts#moveWeek": { none: "writes pickup_weeks and week_credits; audited by trigger" },
         // Issue 137: a member's Skip and Unskip write a ledger row the audit trigger records, and record no event.
         "app/account/weeks/actions.ts#skipWeek": { none: "writes ledger; audited by trigger" },
         "app/account/weeks/actions.ts#unskipWeek": { none: "writes ledger; audited by trigger" },
@@ -79,7 +79,7 @@ describe("AC13 — the list is exactly these forty-one entries, and issue 56's o
         "app/account/weeks/actions.ts#switchMeal": { none: "writes subscription_options and subscriptions; audited by trigger" },
         // Issue 139: the member's cancel and the admin's write the subscription's status, which the trigger records.
         "app/account/cancel/actions.ts#cancelSubscription": { none: "writes subscriptions; audited by trigger" },
-        "app/admin/members/[subscription]/actions.ts#cancelForMember": { none: "writes subscriptions; audited by trigger" },
+        "app/admin/products/[product]/members/[subscription]/actions.ts#cancelForMember": { none: "writes subscriptions; audited by trigger" },
         // Issue 145: a member's card save records a refused card or a declined retry, and a charge with no answer.
         "app/account/card/actions.ts#saveCard": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved"] },
         // Issue 156: Your details. A save and a resend count in sign-in's request limit; a confirm records the change;
@@ -89,14 +89,14 @@ describe("AC13 — the list is exactly these forty-one entries, and issue 56's o
         "app/account/details-actions.ts#resendEmailChange": { records: ["rate_limit_refusal"] },
         "app/account/details-actions.ts#keepOldEmail": AUDIT_ENTRY_POINTS["app/account/details-actions.ts#keepOldEmail"] ?? { none: "an entry for keepOldEmail" },
         // Issue 140: the menu library's actions and a week's menu write rows the audit trigger records, and record no event.
-        "app/admin/menus/actions.ts#createMenu": { none: "writes menus and menu_texts; audited by trigger" },
-        "app/admin/menus/actions.ts#saveMenu": { none: "writes menus and menu_texts; audited by trigger" },
-        "app/admin/weeks/actions.ts#assignMenu": { none: "writes week_menus; audited by trigger" },
+        "app/admin/products/[product]/menus/actions.ts#createMenu": { none: "writes menus and menu_texts; audited by trigger" },
+        "app/admin/products/[product]/menus/actions.ts#saveMenu": { none: "writes menus and menu_texts; audited by trigger" },
+        "app/admin/products/[product]/weeks/actions.ts#assignMenu": { none: "writes week_menus; audited by trigger" },
         // Issue 135: the cron route fires the charge run, which records a decline and an outcome it cannot know.
         "app/api/charge-run/route.ts#GET": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved"] },
         // Issue 142: the weekly lists' two downloads read the week's meals and skips, and record no event.
-        "app/admin/lists/pick-list.csv/route.ts#GET": { none: "reads" },
-        "app/admin/lists/skips.csv/route.ts#GET": { none: "reads" },
+        "app/admin/products/[product]/lists/pick-list.csv/route.ts#GET": { none: "reads" },
+        "app/admin/products/[product]/lists/skips.csv/route.ts#GET": { none: "reads" },
         // Issue 141: the menu run's cron route records the missing-menu reminder; the off link and the menu emails page's
         // two buttons write the member's preference, which the trigger records (their reasons are the entries' own).
         // Issue 231: and the missing-note reminder.

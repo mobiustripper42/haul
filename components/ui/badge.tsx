@@ -19,6 +19,10 @@ const LOOKS = {
   locked: OUTLINE,
   /** An account whose email is not confirmed (issue 263): the plain outline, no icon. */
   unconfirmed: OUTLINE,
+  /** A product on sale (issue 291): the success look. */
+  onSale: "bg-sage-soft text-success",
+  /** A product that has ended (issue 291): the plain outline, no icon. */
+  ended: OUTLINE,
 } as const;
 
 export type BadgeKind = keyof typeof LOOKS;
