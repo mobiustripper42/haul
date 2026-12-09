@@ -1,4 +1,6 @@
-import { renderEmail } from "./email-templates.js";
+import { adminMemberPath } from "./admin-paths.js";
+import { createTranslator, pluralKey, type Language, type Translator } from "./i18n.js";
+import { renderEmail, siteLink } from "./email-templates.js";
 import {
   chargeLine,
   logStepFailure,
@@ -11,13 +13,14 @@ import {
   settlePaid,
   weekNamed,
 } from "./ledger-charge.js";
-import { formatUsdWhole } from "./money.js";
+import { formatUsd, formatUsdWhole } from "./money.js";
 import { clevelandDate, cutoffInstant, latestCutoffWeek, pickupOver } from "./pickup-week.js";
-import type { Member } from "./members.js";
+import { memberDisplayName, type Member } from "./members.js";
 import type { EmailPort } from "./ports/email.js";
 import { PaymentsError, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, AuditEventDetail, PendingCharge, Repository } from "./ports/repository.js";
 import { isPrepaid, requireSupperClub, type ProductWithOptions } from "./products.js";
+import { recordEventAs } from "./record-event.js";
 import { deliverShareConfirmation, deliverSignupConfirmation } from "./signup-email.js";
 
 /**
@@ -59,6 +62,8 @@ export type ChargeRunReport = {
   dropped: number;
   skipped: boolean;
   locked: number;
+  /** Issue 296: the admin emails this firing sent about rows it could not confirm. */
+  told: number;
 };
 
 export const CHARGE_RUN_ACTOR: Actor = { system: "charge-run" };
@@ -70,8 +75,11 @@ export const CHARGE_RUN_LEASE = "charge-run";
 
 /** The report with every count 0: the run's starting point, and what a skipped firing returns. */
 function zeroReport(weekOf: string | null, skipped: boolean): ChargeRunReport {
-  return { weekOf, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped, locked: 0 };
+  return { weekOf, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped, locked: 0, told: 0 };
 }
+
+/** Issue 296: a row the firing recorded unknown, with what Square took when it took another amount. */
+type UnknownRow = { product: ProductWithOptions; row: PendingCharge; chargedCents?: number };
 
 /**
  * Turns the ledger into charges for the latest week whose cutoff has passed, and settles every `pending` row. One firing
@@ -95,6 +103,7 @@ async function chargeRunBody(deps: ChargeRunDeps): Promise<ChargeRunReport> {
   const product = await requireSupperClub(repo);
   const weekOf = latestCutoffWeek(product, now);
   const report = zeroReport(weekOf, false);
+  const unknownRows: UnknownRow[] = [];
   if (weekOf !== null) {
     const enrolled = await repo.withActor(CHARGE_RUN_ACTOR, (scoped) => scoped.enrolWeek(product.id, weekOf, cutoffInstant(product, weekOf)));
     report.enrolled = enrolled.pending + enrolled.zeroCents + enrolled.byWeekCredit.length + enrolled.locked.length;
@@ -116,13 +125,65 @@ async function chargeRunBody(deps: ChargeRunDeps): Promise<ChargeRunReport> {
     }
     for (const row of rows) {
       try {
-        await settle(deps, each, row, report);
+        await settle(deps, each, row, report, unknownRows);
       } catch (error) {
         logFailure("row", error);
       }
     }
   }
+  await tellAdmins(deps, unknownRows, report);
   return report;
+}
+
+/**
+ * Issue 296: each admin's one email listing the firing's rows no admin has been told about yet, in the order the run
+ * recorded them. A row counts as told once any admin's send succeeded, which a `charge_unknown_told` event per admin per
+ * row records; a row every send failed for is tried again by the next firing. A failed step is logged and stops nothing.
+ */
+async function tellAdmins(deps: ChargeRunDeps, rows: UnknownRow[], report: ChargeRunReport): Promise<void> {
+  if (rows.length === 0) return;
+  const { repo, email, siteUrl } = deps;
+  let untold: UnknownRow[];
+  let admins: Member[];
+  try {
+    untold = [];
+    for (const each of rows) if (!(await repo.hasEventForLedger("charge_unknown_told", each.row.ledgerId))) untold.push(each);
+    if (untold.length === 0) return;
+    admins = await repo.listAdmins();
+  } catch (error) {
+    logFailure("tell", error);
+    return;
+  }
+  for (const admin of admins) {
+    try {
+      const t = createTranslator(admin.language);
+      const lines: string[] = [];
+      for (const each of untold) lines.push(await unknownLine(deps, t, admin.language, each));
+      const count = t(pluralKey(admin.language, "email.chargeUnknown.count", untold.length), { n: untold.length });
+      const message = renderEmail("chargeUnknown", admin.language, { count, rows: lines.join("\n") }, siteUrl);
+      await email.send({ to: admin.email, subject: message.subject, text: message.text });
+      report.told++;
+      for (const each of untold) {
+        await recordEventAs(repo, CHARGE_RUN_ACTOR, { kind: "charge_unknown_told", memberId: admin.id, detail: { ledgerId: each.row.ledgerId } });
+      }
+    } catch (error) {
+      logFailure("admin email", error);
+    }
+  }
+}
+
+/** One row's line in the admins' email: its member, product, the week when the product names one, the amount and the admin's page for the subscription. */
+async function unknownLine(deps: ChargeRunDeps, t: Translator, language: Language, { product, row, chargedCents }: UnknownRow): Promise<string> {
+  const found = await deps.repo.findMemberById(row.memberId);
+  if (!found) throw new Error("the member of an unknown row is gone");
+  const name = memberDisplayName(found);
+  const member = name === null ? found.email : t("email.chargeUnknown.member", { name, email: found.email });
+  const owed = formatUsd(row.amountCents);
+  const amount = chargedCents === undefined ? owed : t("email.chargeUnknown.amountTaken", { amount: owed, taken: formatUsd(chargedCents) });
+  const link = siteLink(deps.siteUrl, adminMemberPath(product.id, row.subscriptionId));
+  if (isPrepaid(product)) return t("email.chargeUnknown.rowShare", { member, product: product.name, amount, link });
+  const week = await weekNamed(deps.repo, product, row.pickupDate, language);
+  return t("email.chargeUnknown.row", { member, product: product.name, week, amount, link });
 }
 
 /** The log line for a failure: its name and code, never its message, which can carry the provider's text. */
@@ -137,7 +198,13 @@ function logFailure(step: string, error: unknown): void {
  * confirmed, a found payment of a card the member entered saving its card as the member's own charge would; a decline is recorded; anything else
  * leaves the row `pending` and records that the outcome is unknown.
  */
-async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: PendingCharge, report: ChargeRunReport): Promise<void> {
+async function settle(
+  deps: ChargeRunDeps,
+  product: ProductWithOptions,
+  row: PendingCharge,
+  report: ChargeRunReport,
+  unknownRows: UnknownRow[],
+): Promise<void> {
   const { repo, payments, clock } = deps;
   const stranded = row.subscriptionStatus === "pending";
   try {
@@ -190,7 +257,7 @@ async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: Pen
           ).confirmed;
     if (confirmed === "mismatch") {
       // What Square took is not the ledger's amount: nothing turns paid, and nothing is emailed.
-      await recordUnknown(repo, row, report, { chargedCents, ledgerCents: row.amountCents });
+      await recordUnknown(repo, product, row, report, { chargedCents, ledgerCents: row.amountCents }, unknownRows);
       return;
     }
     if (confirmed === "confirmed") {
@@ -199,7 +266,7 @@ async function settle(deps: ChargeRunDeps, product: ProductWithOptions, row: Pen
     }
   } catch (error) {
     logFailure("charge", error);
-    await recordUnknown(repo, row, report, error instanceof PaymentsError ? { code: error.code } : {});
+    await recordUnknown(repo, product, row, report, error instanceof PaymentsError ? { code: error.code } : {}, unknownRows);
   }
 }
 
@@ -222,9 +289,20 @@ function dropRow(repo: Repository, ledgerId: string): Promise<boolean> {
   return repo.withActor(CHARGE_RUN_ACTOR, (scoped) => scoped.dropClosedWeekRow(ledgerId));
 }
 
-/** Counts the unknown outcome and records it, with the ledger id and whatever the case adds. */
-async function recordUnknown(repo: Repository, row: PendingCharge, report: ChargeRunReport, more: AuditEventDetail): Promise<void> {
+/**
+ * Counts the unknown outcome and records it, with the ledger id and whatever the case adds. Issue 296: the row joins the
+ * firing's list, which `tellAdmins` sends at the end, with what Square took when it took another amount.
+ */
+async function recordUnknown(
+  repo: Repository,
+  product: ProductWithOptions,
+  row: PendingCharge,
+  report: ChargeRunReport,
+  more: AuditEventDetail,
+  unknownRows: UnknownRow[],
+): Promise<void> {
   report.unknown++;
+  unknownRows.push(more.chargedCents === undefined ? { product, row } : { product, row, chargedCents: more.chargedCents });
   await recordOutcomeUnknown(repo, CHARGE_RUN_ACTOR, row.memberId, row.ledgerId, more);
 }
 

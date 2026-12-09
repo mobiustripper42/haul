@@ -582,6 +582,19 @@ describe("issue 56 — the pay action", () => {
     });
   });
 
+  // Issue 296, AC6: only the charge run tells the admins about a charge it can't confirm; a signup's unknown is left to
+  // the run's next firing, which looks it up. What the run sends is src/charge-run.test.ts's.
+  describe("AC6 (issue 296) — a signup that ends unknown tells no admin", () => {
+    it("AC6: with an admin on file, a pay with no answer records charge_outcome_unknown, emails no admin and records no charge_unknown_told", async () => {
+      const lenny = await repo.createMember({ email: "lenny@example.com", role: "admin" });
+      await stranded();
+      await runScheduled();
+      expect(repo.events().map((event) => event.kind)).toContain("charge_outcome_unknown");
+      expect(repo.events().filter((event) => event.kind === "charge_unknown_told")).toEqual([]);
+      expect((services.email as FakeEmail).sent.filter((message) => message.to === lenny.email)).toEqual([]);
+    });
+  });
+
   describe("joinSupperClub, while a charge is out", () => {
     it("AC10: a paid result lands on /supper-club/done", async () => {
       await stranded();

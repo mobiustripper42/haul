@@ -445,3 +445,18 @@ describe("AC20 — a refused pay lands on the buy card", () => {
     expect(new URL(to, services.siteUrl).hash).toBe("#buy");
   });
 });
+
+// Issue 296, AC6: only the charge run tells the admins about a charge it can't confirm; a share's unknown is left to the
+// run's next firing, which looks it up. What the run sends is src/charge-run.test.ts's.
+describe("AC6 (issue 296) — a share purchase that ends unknown tells no admin", () => {
+  it("AC6: with an admin on file, a pay with no answer records charge_outcome_unknown, emails no admin and records no charge_unknown_told", async () => {
+    const lenny = await repo.createMember({ email: "lenny@example.com", role: "admin" });
+    signIn();
+    vi.spyOn(services.payments, "charge").mockRejectedValue(noAnswer());
+    await buy(pay());
+    await runScheduled();
+    expect(repo.events().map((event) => event.kind)).toContain("charge_outcome_unknown");
+    expect(repo.events().filter((event) => event.kind === "charge_unknown_told")).toEqual([]);
+    expect(services.email.sent.filter((message) => message.to === lenny.email)).toEqual([]);
+  });
+});

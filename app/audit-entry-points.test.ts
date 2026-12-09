@@ -93,7 +93,7 @@ describe("AC13 — the list is exactly these forty-one entries, and issue 56's o
         "app/admin/products/[product]/menus/actions.ts#saveMenu": { none: "writes menus and menu_texts; audited by trigger" },
         "app/admin/products/[product]/weeks/actions.ts#assignMenu": { none: "writes week_menus; audited by trigger" },
         // Issue 135: the cron route fires the charge run, which records a decline and an outcome it cannot know.
-        "app/api/charge-run/route.ts#GET": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved"] },
+        "app/api/charge-run/route.ts#GET": { records: ["card_declined", "charge_outcome_unknown", "card_not_saved", "charge_unknown_told"] },
         // Issue 142: the weekly lists' two downloads read the week's meals and skips, and record no event.
         "app/admin/products/[product]/lists/pick-list.csv/route.ts#GET": { none: "reads" },
         "app/admin/products/[product]/lists/skips.csv/route.ts#GET": { none: "reads" },

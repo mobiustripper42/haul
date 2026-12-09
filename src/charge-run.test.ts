@@ -10,12 +10,13 @@ import { FakeEmail } from "./adapters/fake-email.js";
 import { FakePayments } from "./adapters/fake-payments.js";
 import { InMemoryRepository } from "./adapters/in-memory-repository.js";
 import { upcomingRows } from "./account-weeks.js";
+import { adminMemberPath } from "./admin-paths.js";
 import { CHARGE_RUN_ACTOR, CHARGE_RUN_LEASE, CHARGE_RUN_LEASE_MS, runCharges, type ChargeRunReport } from "./charge-run.js";
-import { renderEmail } from "./email-templates.js";
-import { createTranslator, type Language } from "./i18n.js";
-import { chargeLine, orderKey } from "./ledger-charge.js";
-import type { Member } from "./members.js";
-import { formatUsdWhole } from "./money.js";
+import { renderEmail, siteLink } from "./email-templates.js";
+import { createTranslator, pluralKey, type Language } from "./i18n.js";
+import { chargeLine, orderKey, weekNamed } from "./ledger-charge.js";
+import { memberDisplayName, type Member } from "./members.js";
+import { formatUsd, formatUsdWhole } from "./money.js";
 import { formatPickupDate, pickupWeek, upcomingWeeks, weekTitle } from "./pickup-week.js";
 import { EmailSendError } from "./ports/email.js";
 import { PaymentsError } from "./ports/payments.js";
@@ -153,6 +154,8 @@ const report = (over: Partial<ChargeRunReport> = {}): ChargeRunReport => ({
   skipped: false,
   // Issue 196: the rows enrolWeek wrote locked; a subset of enrolled.
   locked: 0,
+  // Issue 296: the admin emails sent about rows the run could not confirm.
+  told: 0,
   ...over,
 });
 
@@ -1066,7 +1069,7 @@ describe("issue 174 — one firing at a time", () => {
       findPaymentByReference: vi.spyOn(payments, "findPaymentByReference"),
       send: vi.spyOn(email, "send"),
     };
-    expect(await run(at, () => answeredAt)).toEqual({ weekOf: null, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: true, locked: 0 });
+    expect(await run(at, () => answeredAt)).toEqual({ weekOf: null, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: true, locked: 0, told: 0 });
     expect(Object.entries(spies).filter(([, spy]) => spy.mock.calls.length > 0).map(([method]) => method)).toEqual([]);
 
     vi.restoreAllMocks();
@@ -1614,5 +1617,337 @@ describe("issue 282 — a lost charge on another product", () => {
     });
     await expect(run()).resolves.toMatchObject({ paid: 1 });
     expect((await repo.listMemberWeeks(other.subscriptionId)).paid.map((row) => row.weekOf)).toEqual([otherWeek]);
+  });
+});
+
+// Issue 296: the admins are emailed about the rows a firing could not confirm, each row once. Which rows end unknown is
+// the settle's (above, AC4a, AC5, AC6, AC9); here, what the run tells the admins about them: one email per admin per
+// firing, checked against renderEmail("chargeUnknown", …) with its rows rebuilt from the catalog's row keys in the
+// admin's language; the charge_unknown_told events that make it once per row; and the report's count. Whether a row was
+// told is hasEventForLedger's (src/adapters/repository-contract.ts). The template's words are checked at the hand-back.
+describe("issue 296 — the admins are told about a charge the run can't confirm", () => {
+  const ORDER_SHARE_FIRST = "2027-06-06";
+  const SHARE_CENTS = 79500;
+  let admins = 0;
+
+  /** An admin, holding no subscription, so every email they get is the run's to the admins. */
+  const admin = (language: Language = "en"): Promise<Member> => repo.createMember({ email: `admin-${++admins}@example.com`, role: "admin", language });
+
+  const toldEvents = () => repo.events().filter((event) => event.kind === "charge_unknown_told");
+  const unknownLedgerIds = () => repo.events().filter((event) => event.kind === "charge_outcome_unknown").map((event) => ("detail" in event ? event.detail?.ledgerId : undefined));
+  const sentTo = (who: Member) => email.sent.filter((message) => message.to === who.email);
+  const toldEvent = (who: Member, ledgerId: string | undefined) => ({ kind: "charge_unknown_told", memberId: who.id, detail: { ledgerId }, actor: CHARGE_RUN });
+
+  /**
+   * A row as the admins' email names it: its member, product and subscription; `pickupDate` its week, null for a prepaid
+   * product's row, which names no week; the ledger's amount; and `takenCents`, what Square took when it took another amount.
+   */
+  type Row = { ledgerId: string; member: Member; product: ProductWithOptions; subscriptionId: string; pickupDate: string | null; ledgerCents: number; takenCents?: number };
+
+  /** The row's line in `language`, from the catalog's keys: the member, the product, the week or none, the amount and the admin's page for the subscription. */
+  async function line(language: Language, row: Row): Promise<string> {
+    const t = createTranslator(language);
+    const name = memberDisplayName(row.member);
+    const member = name === null ? row.member.email : t("email.chargeUnknown.member", { name, email: row.member.email });
+    const owed = formatUsd(row.ledgerCents);
+    const amount = row.takenCents === undefined ? owed : t("email.chargeUnknown.amountTaken", { amount: owed, taken: formatUsd(row.takenCents) });
+    const link = siteLink(SITE_URL, adminMemberPath(row.product.id, row.subscriptionId));
+    if (row.pickupDate === null) return t("email.chargeUnknown.rowShare", { member, product: row.product.name, amount, link });
+    const week = await weekNamed(repo, row.product, row.pickupDate, language);
+    return t("email.chargeUnknown.row", { member, product: row.product.name, week, amount, link });
+  }
+
+  /** The one email `who` gets about `rows`, in their language, a line each in the order given. */
+  async function toldEmail(who: Member, rows: Row[]) {
+    const t = createTranslator(who.language);
+    const lines = await Promise.all(rows.map((row) => line(who.language, row)));
+    const count = t(pluralKey(who.language, "email.chargeUnknown.count", rows.length), { n: rows.length });
+    return { to: who.email, ...renderEmail("chargeUnknown", who.language, { count, rows: lines.join("\n") }, SITE_URL) };
+  }
+
+  /** A stranded signup for FIRST whose payment Square holds for `takenCents`, not the row's 5000: the run can't confirm it. */
+  async function wrongAmount(takenCents = 4200): Promise<Row> {
+    const stranded = await subscriber({ paid: false });
+    // Under a key of the row's own, so two such rows' earlier tries are two payments.
+    await payments.charge({
+      customerId: stranded.customerId,
+      sourceId: stranded.sourceId,
+      amountCents: takenCents,
+      idempotencyKey: `${stranded.signup.ledgerId}:0`,
+      referenceId: stranded.signup.ledgerId,
+      customerInitiated: true,
+      ...sentFor({ ...stranded.signup, amountCents: takenCents }),
+    });
+    return { ledgerId: stranded.signup.ledgerId, member: stranded.member, product, subscriptionId: stranded.signup.subscriptionId, pickupDate: FIRST, ledgerCents: 5000, takenCents };
+  }
+
+  /** A stranded signup for FIRST, Square holding nothing for it yet: the row as the run names it when no amount came back. */
+  async function strandedRow(): Promise<{ who: Subscriber; row: Row }> {
+    const who = await subscriber({ paid: false });
+    return { who, row: { ledgerId: who.signup.ledgerId, member: who.member, product, subscriptionId: who.signup.subscriptionId, pickupDate: FIRST, ledgerCents: 5000 } };
+  }
+
+  /**
+   * A prepaid Summer Share beside the Supper Club, and a member's pending share whose charge is out and whose payment
+   * Square holds for $1 less than the row: the run looks it up and can't confirm it.
+   */
+  async function shareTookOtherAmount(): Promise<Row> {
+    const share = repo.addProduct({
+      name: "Summer Share",
+      cap: 300,
+      firstPickupDate: ORDER_SHARE_FIRST,
+      cutoffWeekday: 1,
+      cutoffTime: "24:00:00",
+      billing: "prepaid",
+      lastPickupDate: "2027-10-31",
+      optionTypes: [{ name: "Share size", position: 1, options: [{ name: "Full share", priceCents: SHARE_CENTS, position: 1 }] }],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const n = ++members;
+    const emailAddress = `member-${n}@example.com`;
+    const saved = await repo.saveAccount({ email: emailAddress, firstName: `Member${n}`, lastName: "Lovelace", phone: "216-555-0100", language: "en" });
+    const customerId = payments.addCustomer({ email: emailAddress, createdAt: SIGNED_UP_AT, updatedAt: SIGNED_UP_AT }).id;
+    await repo.setMemberSquareCustomer(saved.id, customerId);
+    const [size] = share.optionTypes;
+    const signup = await repo.savePendingSignup({
+      memberId: saved.id,
+      productId: share.id,
+      choices: { [size?.id ?? "no size type"]: size?.options[0]?.id ?? "no such size" },
+      firstChargeCents: SHARE_CENTS,
+      weeklyCents: SHARE_CENTS,
+      pickupDate: ORDER_SHARE_FIRST,
+      consentText: "I agree to one charge for the season.",
+      consentAt: SIGNED_UP_AT,
+    });
+    await repo.startSignupCharge(signup.subscriptionId, SIGNED_UP_AT);
+    const takenCents = SHARE_CENTS - 100;
+    const line = chargeLine(share, signup);
+    await payments.charge({
+      customerId,
+      sourceId: `cnon:card-${n}`,
+      amountCents: takenCents,
+      idempotencyKey: `${signup.ledgerId}:0`,
+      referenceId: signup.ledgerId,
+      customerInitiated: true,
+      line,
+      orderKey: orderKey({ ...signup, amountCents: takenCents }, line),
+    });
+    const member = await repo.findMemberById(saved.id);
+    if (!member) throw new Error("the member just saved is gone");
+    return { ledgerId: signup.ledgerId, member, product: share, subscriptionId: signup.subscriptionId, pickupDate: null, ledgerCents: SHARE_CENTS, takenCents };
+  }
+
+  /** A send that throws for the admins `failing` names, as Resend down would; any other goes to the fake. */
+  function sendsFailFor(failing: (to: string) => boolean): EmailSendError {
+    const failure = new EmailSendError("Resend", 503, "the provider's whole reply, with an address in it");
+    const send = email.send.bind(email);
+    vi.spyOn(email, "send").mockImplementation(async (message) => (failing(message.to) ? Promise.reject(failure) : send(message)));
+    return failure;
+  }
+
+  describe("AC1 — Square took another amount", () => {
+    it("AC1: each admin gets one chargeUnknown email whose row line names the member by name and email, the Supper Club, the week, the ledger amount and what Square took, and links the subscription's admin page", async () => {
+      const lenny = await admin();
+      const michael = await admin();
+      const row = await wrongAmount();
+      await run();
+      expect(unknownLedgerIds()).toEqual([row.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+      expect(sentTo(michael)).toEqual([await toldEmail(michael, [row])]);
+    });
+
+    it("AC1: one charge_unknown_told event per admin emailed, on the admin's member id, holding the row's ledger id, under the charge run", async () => {
+      const lenny = await admin();
+      const michael = await admin();
+      const row = await wrongAmount();
+      await run();
+      expect(toldEvents()).toHaveLength(2);
+      expect(toldEvents()).toEqual(expect.arrayContaining([toldEvent(lenny, row.ledgerId), toldEvent(michael, row.ledgerId)]));
+    });
+
+    it("AC1: a member with no name on file is named by their email alone", async () => {
+      const lenny = await admin();
+      const row = await wrongAmount();
+      const unnamed = await repo.saveMemberDetails(row.member.id, { firstName: "", lastName: "", phone: "216-555-0100", language: "en", menuEmails: true });
+      expect(memberDisplayName(unnamed)).toBeNull();
+      await run();
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [{ ...row, member: unnamed }])]);
+    });
+  });
+
+  describe("AC2 — a lookup, a write or a charge that throws", () => {
+    it("AC2: a stranded signup whose lookup throws: each admin gets the email, its line carrying the ledger amount alone, and the told events are recorded", async () => {
+      const lenny = await admin();
+      const { row } = await strandedRow();
+      payments.failNext(new Error("socket hang up"));
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await run();
+      expect(unknownLedgerIds()).toEqual([row.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+      expect(toldEvents()).toEqual([toldEvent(lenny, row.ledgerId)]);
+    });
+
+    it("AC2: a payment found at the row's amount whose confirming write throws: each admin gets the email, its line carrying the ledger amount alone, and the told events are recorded", async () => {
+      const lenny = await admin();
+      const { who, row } = await strandedRow();
+      await squareTookSignup(who);
+      vi.spyOn(repo, "confirmSignupRows").mockRejectedValueOnce(new Error("connection reset"));
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await run();
+      expect(unknownLedgerIds()).toEqual([row.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+      expect(toldEvents()).toEqual([toldEvent(lenny, row.ledgerId)]);
+    });
+
+    it("AC2: a week's charge that throws twice: each admin gets the email naming that week, its line carrying the ledger amount alone, and the told events are recorded", async () => {
+      const lenny = await admin();
+      const ada = await subscriber();
+      const charge = chargeGetsNoAnswer(2);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await run();
+      const ledgerId = charge.mock.calls[0]?.[0].referenceId ?? "no charge was sent";
+      expect(unknownLedgerIds()).toEqual([ledgerId]);
+      const row: Row = { ledgerId, member: ada.member, product, subscriptionId: ada.signup.subscriptionId, pickupDate: WEEK, ledgerCents: 5000 };
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+      expect(toldEvents()).toEqual([toldEvent(lenny, ledgerId)]);
+    });
+  });
+
+  describe("AC3 — a week for the Supper Club, none for a share", () => {
+    it("AC3: an admin whose language is Spanish gets the email in Spanish, the row's week as weekNamed gives it in Spanish", async () => {
+      const ana = await admin("es");
+      const row = await wrongAmount();
+      await run();
+      expect(sentTo(ana)).toEqual([await toldEmail(ana, [row])]);
+    });
+
+    it("AC3: a moved week is named by its moved days, as weekNamed gives it", async () => {
+      const lenny = await admin();
+      const row = await wrongAmount();
+      await repo.savePickupWeek(product.id, { weekOf: FIRST, closedAt: null, note: null, firstDay: "2027-01-02", lastDay: "2027-01-03" });
+      await run();
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+    });
+
+    it("AC3: a prepaid product's row gets the share's line: the product's name and no week", async () => {
+      const lenny = await admin();
+      const row = await shareTookOtherAmount();
+      await run();
+      expect(unknownLedgerIds()).toEqual([row.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+    });
+  });
+
+  describe("AC4 — each row once", () => {
+    it("AC4: a second firing that records the row unknown again emails no admin and writes no told event", async () => {
+      const lenny = await admin();
+      const row = await wrongAmount();
+      await run();
+      await run(new Date("2027-01-06T15:00:00.000Z"), () => new Date("2027-01-06T15:00:30.000Z"));
+      expect(unknownLedgerIds()).toEqual([row.ledgerId, row.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+      expect(toldEvents()).toEqual([toldEvent(lenny, row.ledgerId)]);
+    });
+
+    it("AC4: a row already carrying a charge_unknown_told event, the firing's only unknown row, gets no admin email at all and no new told event", async () => {
+      const lenny = await admin();
+      const michael = await admin();
+      const row = await wrongAmount();
+      await repo.withActor(CHARGE_RUN_ACTOR, (scoped) => scoped.recordEvent({ kind: "charge_unknown_told", memberId: lenny.id, detail: { ledgerId: row.ledgerId } }));
+      await run();
+      expect(unknownLedgerIds()).toEqual([row.ledgerId]);
+      expect(sentTo(lenny)).toEqual([]);
+      expect(sentTo(michael)).toEqual([]);
+      expect(toldEvents()).toEqual([toldEvent(lenny, row.ledgerId)]);
+    });
+  });
+
+  describe("AC5 — one email a firing", () => {
+    it("AC5: two rows newly unknown in one firing are one email to each admin, holding both lines in the order the run recorded them", async () => {
+      const lenny = await admin();
+      const ada = await wrongAmount(4200);
+      const grace = await wrongAmount(4100);
+      await run();
+      expect(unknownLedgerIds()).toEqual([ada.ledgerId, grace.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [ada, grace])]);
+      expect(toldEvents()).toEqual(expect.arrayContaining([toldEvent(lenny, ada.ledgerId), toldEvent(lenny, grace.ledgerId)]));
+      expect(toldEvents()).toHaveLength(2);
+    });
+
+    it("AC5: the order is the run's, product by product: the Summer Share's row, read first, comes before the Supper Club's, made first", async () => {
+      const lenny = await admin();
+      const supper = await wrongAmount();
+      const share = await shareTookOtherAmount();
+      await run();
+      expect(unknownLedgerIds()).toEqual([share.ledgerId, supper.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [share, supper])]);
+    });
+
+    it("AC5: one row already told and one new in the same firing: the email holds only the new row's line", async () => {
+      const lenny = await admin();
+      const ada = await wrongAmount();
+      await run();
+      const grace = await wrongAmount(4100);
+      await run(new Date("2027-01-06T15:00:00.000Z"), () => new Date("2027-01-06T15:00:30.000Z"));
+      expect(unknownLedgerIds()).toEqual([ada.ledgerId, ada.ledgerId, grace.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [ada]), await toldEmail(lenny, [grace])]);
+    });
+  });
+
+  describe("AC7 — a failed send", () => {
+    it("AC7: the first admin's send throws: the second is still emailed, told events are written for the second only, and the failure is logged with its errorFields, never its message", async () => {
+      const lenny = await admin();
+      const michael = await admin();
+      const row = await wrongAmount();
+      const failure = sendsFailFor((to) => to === lenny.email);
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await expect(run()).resolves.toMatchObject({ unknown: 1 });
+      expect(sentTo(michael)).toEqual([await toldEmail(michael, [row])]);
+      expect(toldEvents()).toEqual([toldEvent(michael, row.ledgerId)]);
+      expect(logged.mock.calls.flat()).toContainEqual(expect.objectContaining(errorFields(failure)));
+      expect(inspect(logged.mock.calls, { depth: 5 })).not.toContain("the provider's whole reply");
+    });
+
+    it("AC7: every admin's send throws: no told event for the row, and the next firing that records it unknown emails it again", async () => {
+      const lenny = await admin();
+      const michael = await admin();
+      const row = await wrongAmount();
+      sendsFailFor((to) => to === lenny.email || to === michael.email);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await run();
+      expect(toldEvents()).toEqual([]);
+      vi.restoreAllMocks();
+      await run(new Date("2027-01-06T15:00:00.000Z"), () => new Date("2027-01-06T15:00:30.000Z"));
+      expect(unknownLedgerIds()).toEqual([row.ledgerId, row.ledgerId]);
+      expect(sentTo(lenny)).toEqual([await toldEmail(lenny, [row])]);
+      expect(sentTo(michael)).toEqual([await toldEmail(michael, [row])]);
+      expect(toldEvents()).toHaveLength(2);
+    });
+  });
+
+  describe("AC8 — the report counts the emails", () => {
+    it("AC8: told is the admin emails the firing sent: two admins told of two rows is 2, beside unknown 2", async () => {
+      await admin();
+      await admin();
+      await wrongAmount(4200);
+      await wrongAmount(4100);
+      expect(await run()).toEqual(report({ unknown: 2, told: 2 }));
+    });
+
+    it("AC8: a send that throws is not counted: with the first of two admins' sends throwing, told is 1", async () => {
+      const lenny = await admin();
+      await admin();
+      await wrongAmount();
+      sendsFailFor((to) => to === lenny.email);
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      expect(await run()).toEqual(report({ unknown: 1, told: 1 }));
+    });
+
+    it("AC8: a firing whose every unknown row is already told reports told 0", async () => {
+      await admin();
+      await wrongAmount();
+      await run();
+      expect(await run(new Date("2027-01-06T15:00:00.000Z"), () => new Date("2027-01-06T15:00:30.000Z"))).toEqual(report({ unknown: 1 }));
+    });
   });
 });

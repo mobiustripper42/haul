@@ -539,6 +539,17 @@ export const en = {
   "email.missingNote.body":
     "The menu email to members goes out with a note from the farm when the week has one. Add one to the week under Weeks: {link}.",
   "menu.note": "{note}",
+  // Issue 296: the admins' email about charges the charge run could not confirm. `{count}` is the subject's rendered
+  // count line; `{rows}` is the row lines, one per line; a row's `{amount}` is the ledger's alone or `amountTaken`'s line.
+  "email.chargeUnknown.subject": "{count}",
+  "email.chargeUnknown.count.one": "A charge to check in Square",
+  "email.chargeUnknown.count.other": "{n} charges to check in Square",
+  "email.chargeUnknown.body":
+    "The app couldn't confirm these charges, so Square may have taken money the app doesn't show as paid.\n\n{rows}\n\nLook each member up in Square. If Square took a payment the app doesn't show as paid, call Eric. If Square has no payment, nothing was taken and there's nothing to do.",
+  "email.chargeUnknown.row": "{member} · {product}, {week} · {amount} · {link}",
+  "email.chargeUnknown.rowShare": "{member} · {product} · {amount} · {link}",
+  "email.chargeUnknown.amountTaken": "{amount} owed, Square took {taken}",
+  "email.chargeUnknown.member": "{name} ({email})",
   "email.legalTerms": "Terms: {url}",
   "email.legalPrivacy": "Privacy: {url}",
   "legal.terms.title": "Terms of service",

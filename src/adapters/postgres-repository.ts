@@ -1167,6 +1167,15 @@ export class PostgresRepository implements Repository {
     return rows[0]?.found === true;
   }
 
+  /** Issue 296: whether an event of the kind carries `detail.ledgerId` equal to the id. */
+  async hasEventForLedger(kind: AuditEventKind, ledgerId: string): Promise<boolean> {
+    const { rows } = await this.db.query<{ found: boolean }>(
+      "select exists (select 1 from audit_log where operation = 'event' and event = $1 and detail ->> 'ledgerId' = $2) as found",
+      [kind, ledgerId],
+    );
+    return rows[0]?.found === true;
+  }
+
   async readSetting(key: string): Promise<string | null> {
     const { rows } = await this.db.query<{ value: string }>("select value from settings where key = $1", [key]);
     return rows[0]?.value ?? null;

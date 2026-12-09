@@ -291,3 +291,16 @@ describe("AC9 (issue 260) — a member who never joined", () => {
     expect(services.email.sent).toEqual([]);
   });
 });
+
+// Issue 296, AC6: only the charge run tells the admins about a charge it can't confirm; a card update's unknown is left
+// to the run's next firing, which looks it up. What the run sends is src/charge-run.test.ts's.
+describe("AC6 (issue 296) — a card update that ends unknown tells no admin", () => {
+  it("AC6: with an admin on file, a save whose charge gets no answer records charge_outcome_unknown, emails no admin and records no charge_unknown_told", async () => {
+    const lenny = await services.repo.createMember({ email: "lenny@example.com", role: "admin" });
+    const who = await ada();
+    await leftOut(who);
+    expect(services.repo.events().map((event) => event.kind)).toContain("charge_outcome_unknown");
+    expect(services.repo.events().filter((event) => event.kind === "charge_unknown_told")).toEqual([]);
+    expect(services.email.sent.filter((message) => message.to === lenny.email)).toEqual([]);
+  });
+});
