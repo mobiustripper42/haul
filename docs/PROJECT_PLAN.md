@@ -121,30 +121,88 @@ pickup.
 
 | # | Task | Points | Notes |
 |---|------|--------|-------|
-| 2.1a | Calendar: weeks from the rule, the `pickup_weeks` table, signup skips closed weeks and shows moved days | 5 | [#133](https://github.com/mobiustripper42/haul/issues/133) · Split from 2.1 (13) on 2026-11-10 into 2.1a, 2.1b and 2.2b; nothing seeded (spec §7.2) |
-| 2.1b | Admin calendar: close with a note, reopen before cutoff, move pickup days, week credit grant | 8 | [#149](https://github.com/mobiustripper42/haul/issues/149) · Split from 2.1 on 2026-11-10; menu assignment joins this screen in 2.8 |
-| 2.4a | Account pages: your box and the account nav | 5 | [#136](https://github.com/mobiustripper42/haul/issues/136) · Split from 2.4 (5) on 2026-11-11 into 2.4a, 2.4b and 2.4c (Eric): four screens, not one |
-| 2.4b | Account pages: upcoming weeks and history, read only | 5 | [#155](https://github.com/mobiustripper42/haul/issues/155) · Split from 2.4 on 2026-11-11; 2.5 and 2.6 add their buttons to its weeks screen |
-| 2.4c | Account pages: your details, the email change re-verifies | 5 | [#156](https://github.com/mobiustripper42/haul/issues/156) · Split from 2.4 on 2026-11-11 |
-| 2.5 | Skip one or more weeks | 3 | [#137](https://github.com/mobiustripper42/haul/issues/137) · Cutoff enforced on the server |
-| 2.6 | Switch size or preference | 3 | [#138](https://github.com/mobiustripper42/haul/issues/138) |
-| 2.7 | Cancel, by the member or by an admin for them | 4 | [#139](https://github.com/mobiustripper42/haul/issues/139) · Admin cancel runs the member's cancel and keeps the ledger; a declined subscription is never cancelled automatically. Re-pointed from 2 on 2026-10-26 |
-| 2.8 | Menu builder: library, duplicate, edit, assign | 8 | [#140](https://github.com/mobiustripper42/haul/issues/140) · Lenny builds on his phone. The missing-menu email moved to 2.9 on 2026-11-11 (Eric): the emails are built together |
-| 2.1c | Email members when a week closes | 3 | [#151](https://github.com/mobiustripper42/haul/issues/151) · Added 2026-11-10 with the split; after 2.1b. Moved 2026-11-11 with 2.2–2.3 beside 2.9: the emails and the charge run are built together, after skip, switch and cancel, which they read (Eric) |
-| 2.2 | Charge run against the ledger | 8 | [#134](https://github.com/mobiustripper42/haul/issues/134) · **@architect pass.** Split at spec if it reads as 13. Also picks up stranded signup payments: a `pending` ledger row with a saved card whose charge got no answer (task 1.4, AC10). Also the receipt email for each successful charge (`docs/SPEC.md` §7.3, Eric 2026-11-07); re-point if it grows |
-| 2.2b | Spend a week credit in the charge run | — | [#150](https://github.com/mobiustripper42/haul/issues/150) · Split from 2.1 on 2026-11-10; after 2.2. Points set at its spec walk |
-| 2.3 | Cron route, real charges, decline email and flag | 5 | [#135](https://github.com/mobiustripper42/haul/issues/135) |
-| 2.9 | Weekly menu email and public menu page; missing-menu email | 5 | [#141](https://github.com/mobiustripper42/haul/issues/141) · Unsubscribe link and the preference it sets. The missing-menu email (`docs/SPEC.md` §7.5) moved here from 2.8 on 2026-11-11; re-point at spec if it grows |
-| 2.10 | Pick list, skips CSV, printable pickup list | 5 | [#142](https://github.com/mobiustripper42/haul/issues/142) |
-| 2.11 | Health endpoint for sheepdog | 3 | [#143](https://github.com/mobiustripper42/haul/issues/143) · Sheepdog itself is out of this plan; includes runtime-error alerts (recipient and channel decided at spec) |
-| 2.12 | Backups and witnessed restore drill | 3 | [#144](https://github.com/mobiustripper42/haul/issues/144) |
-| 2.13 | Update card and retry declined weeks | 8 | [#145](https://github.com/mobiustripper42/haul/issues/145) |
-| 2.14 | Menu translation: port, provider, stored translations | 5 | [#146](https://github.com/mobiustripper42/haul/issues/146) |
-| 2.15 | Admin handbook for Lenny, with phone screenshots | 3 | [#147](https://github.com/mobiustripper42/haul/issues/147) · Written last; linked from the admin area |
-| 2.16 | Rehearsal week in production with real early members | 3 | [#148](https://github.com/mobiustripper42/haul/issues/148) · Eric, Annabel, Lenny as real subscriptions starting that week — no test flag (spec §7.10). After 2.1–2.15. Needs one real Monday cutoff before the first January charge (date pending spec open questions 1, 2, 5); real charges, refunded by hand; fixes it finds are extra |
-| 2.17 | Promo code at the Supper Club's pay step | 5 | [#317](https://github.com/mobiustripper42/haul/issues/317) · Added 2026-12-03 (Eric). A code the operator writes with SQL or a seed takes its percent off the first charge; later weeks are full price (spec §7.14). No admin screen (DEC-007), no use limit, no end date. The first code is the employee test code, 10%. `/csa` is left out: it has no pay step until task 3.5 |
-| 2.18 | Employee mark on a member, set by an admin | 5 | [#315](https://github.com/mobiustripper42/haul/issues/315) · Added 2026-12-03 (Eric). A yes/no on the member, set on the person's admin page, reached from either list on the admin members page: subscribers, and members with no subscription. Re-pointed from 3 to 5: a person who only made an account has no admin page yet, so it is built here, ahead of 4.8, holding the name and the mark. An admin counts as an employee with no mark. The percent is a setting, 10% as the example. Changes no charge by itself. Split from 2.19: as one row they read as 13 |
-| 2.19 | A marked member pays the percent off every charge | 8 | [#316](https://github.com/mobiustripper42/haul/issues/316) · Added 2026-12-03 (Eric). After 2.18. The signup charge, every weekly charge and the weekly amount after a switch, plus every screen and email that shows a member their price. The weekly run reuses the comp's 0-cent override in `enrolWeek` (issue 194). A week already on the ledger keeps its amount, and the member is not asked to agree again (spec §7.14) |
+| 2.1a | Calendar: weeks from the rule, the `pickup_weeks` table, signup skips closed weeks and shows moved days | 5 | [x] [#133](https://github.com/mobiustripper42/haul/issues/133) · Split from 2.1 (13) on 2026-11-10 into 2.1a, 2.1b and 2.2b; nothing seeded (spec §7.2) |
+| 2.1b | Admin calendar: close with a note, reopen before cutoff, move pickup days, week credit grant | 8 | [x] [#149](https://github.com/mobiustripper42/haul/issues/149) · Split from 2.1 on 2026-11-10; menu assignment joins this screen in 2.8 |
+| 2.4a | Account pages: your box and the account nav | 5 | [x] [#136](https://github.com/mobiustripper42/haul/issues/136) · Split from 2.4 (5) on 2026-11-11 into 2.4a, 2.4b and 2.4c (Eric): four screens, not one |
+| 2.4b | Account pages: upcoming weeks and history, read only | 5 | [x] [#155](https://github.com/mobiustripper42/haul/issues/155) · Split from 2.4 on 2026-11-11; 2.5 and 2.6 add their buttons to its weeks screen |
+| 2.4c | Account pages: your details, the email change re-verifies | 5 | [x] [#156](https://github.com/mobiustripper42/haul/issues/156) · Split from 2.4 on 2026-11-11 |
+| 2.5 | Skip one or more weeks | 3 | [x] [#137](https://github.com/mobiustripper42/haul/issues/137) · Cutoff enforced on the server |
+| 2.6 | Switch size or preference | 3 | [x] [#138](https://github.com/mobiustripper42/haul/issues/138) |
+| 2.7 | Cancel, by the member or by an admin for them | 4 | [x] [#139](https://github.com/mobiustripper42/haul/issues/139) · Admin cancel runs the member's cancel and keeps the ledger; a declined subscription is never cancelled automatically. Re-pointed from 2 on 2026-10-26 |
+| 2.8 | Menu builder: library, duplicate, edit, assign | 8 | [x] [#140](https://github.com/mobiustripper42/haul/issues/140) · Lenny builds on his phone. The missing-menu email moved to 2.9 on 2026-11-11 (Eric): the emails are built together |
+| 2.1c | Email members when a week closes | 3 | [x] [#151](https://github.com/mobiustripper42/haul/issues/151) · Added 2026-11-10 with the split; after 2.1b. Moved 2026-11-11 with 2.2–2.3 beside 2.9: the emails and the charge run are built together, after skip, switch and cancel, which they read (Eric) |
+| 2.2 | Charge run against the ledger | 8 | [x] [#134](https://github.com/mobiustripper42/haul/issues/134) · **@architect pass.** Split at spec if it reads as 13. Also picks up stranded signup payments: a `pending` ledger row with a saved card whose charge got no answer (task 1.4, AC10). Also the receipt email for each successful charge (`docs/SPEC.md` §7.3, Eric 2026-11-07); re-point if it grows |
+| 2.2b | Spend a week credit in the charge run | — | [x] [#150](https://github.com/mobiustripper42/haul/issues/150) · Split from 2.1 on 2026-11-10; after 2.2. Points set at its spec walk |
+| 2.3 | Cron route, real charges, decline email and flag | 5 | [x] [#135](https://github.com/mobiustripper42/haul/issues/135) |
+| 2.9 | Weekly menu email and public menu page; missing-menu email | 5 | [x] [#141](https://github.com/mobiustripper42/haul/issues/141) · Unsubscribe link and the preference it sets. The missing-menu email (`docs/SPEC.md` §7.5) moved here from 2.8 on 2026-11-11; re-point at spec if it grows |
+| 2.10 | Pick list, skips CSV, printable pickup list | 5 | [x] [#142](https://github.com/mobiustripper42/haul/issues/142) |
+| 2.11 | Health endpoint for sheepdog | 3 | [x] [#143](https://github.com/mobiustripper42/haul/issues/143) · Sheepdog itself is out of this plan; includes runtime-error alerts (recipient and channel decided at spec) |
+| 2.12 | Backups and witnessed restore drill | 3 | [x] [#144](https://github.com/mobiustripper42/haul/issues/144) |
+| 2.13 | Update card and retry declined weeks | 8 | [x] [#145](https://github.com/mobiustripper42/haul/issues/145) |
+| 2.14 | Menu translation: port, provider, stored translations | 5 | [#146](https://github.com/mobiustripper42/haul/issues/146) · Closed as not planned |
+| 2.15 | Admin handbook for Lenny, with phone screenshots | 3 | [x] [#147](https://github.com/mobiustripper42/haul/issues/147) · Written last; linked from the admin area |
+| 2.16 | Rehearsal week in production with real early members | 3 | [#148](https://github.com/mobiustripper42/haul/issues/148) · Eric, Annabel, Lenny as real subscriptions starting that week — no test flag (spec §7.10). After 2.1–2.15. Needs one real Monday cutoff before the first January charge (date pending spec open questions 1, 2, 5); real charges, refunded by hand; fixes it finds are extra · Closed as not planned |
+| 2.17 | Promo code at the Supper Club's pay step | 5 | [#317](https://github.com/mobiustripper42/haul/issues/317) · Added 2026-12-03 (Eric). A code the operator writes with SQL or a seed takes its percent off the first charge; later weeks are full price (spec §7.14). No admin screen (DEC-007), no use limit, no end date. The first code is the employee test code, 10%. `/csa` is left out: it has no pay step until task 3.5 · Moved out of Phase 2, to after Phase 3 (Eric, 2026-12-04) |
+| 2.18 | Employee mark on a member, set by an admin | 5 | [x] [#315](https://github.com/mobiustripper42/haul/issues/315) · Added 2026-12-03 (Eric). A yes/no on the member, set on the person's admin page, reached from either list on the admin members page: subscribers, and members with no subscription. Re-pointed from 3 to 5: a person who only made an account has no admin page yet, so it is built here, ahead of 4.8, holding the name and the mark. An admin counts as an employee with no mark. The percent is a setting, 10% as the example. Changes no charge by itself. Split from 2.19: as one row they read as 13 |
+| 2.19 | A marked member pays the percent off every charge | 8 | [x] [#316](https://github.com/mobiustripper42/haul/issues/316) · Added 2026-12-03 (Eric). After 2.18. The signup charge, every weekly charge and the weekly amount after a switch, plus every screen and email that shows a member their price. The weekly run reuses the comp's 0-cent override in `enrolWeek` (issue 194). A week already on the ledger keeps its amount, and the member is not asked to agree again (spec §7.14) |
+| — | Phase 2 — the signed-in header: one Menu at every width, like Muster's, with admin mode | 5 | [x] [#159](https://github.com/mobiustripper42/haul/issues/159) · Added during P2 retro |
+| — | Split the repository contract and the Postgres repository along their run*Contract seams | 2 | [x] [#161](https://github.com/mobiustripper42/haul/issues/161) · Added during P2 retro |
+| — | UI Polish | — | [#164](https://github.com/mobiustripper42/haul/issues/164) · Closed as not planned · Added during P2 retro |
+| — | Phase 2.2c — Charge run confirms stranded signups from Square | 3 | [#172](https://github.com/mobiustripper42/haul/issues/172) · Closed as not planned · Added during P2 retro |
+| — | Phase 2.2d — One charge-run firing at a time | 3 | [x] [#174](https://github.com/mobiustripper42/haul/issues/174) · Added during P2 retro |
+| — | Setup cron on production host to run charge-run | — | [x] [#177](https://github.com/mobiustripper42/haul/issues/177) · Added during P2 retro |
+| — | Phase 2.10b — Weekly lists count the week's members, not today's | 2 | [x] [#183](https://github.com/mobiustripper42/haul/issues/183) · Added during P2 retro |
+| — | Phase 2.9b — Drop the unused menuUrl; prefix the menu-email off-link token | 2 | [x] [#186](https://github.com/mobiustripper42/haul/issues/186) · Added during P2 retro |
+| — | Language strategy — how Spanish gets tested, and whether it ships in the first release | — | [x] [#187](https://github.com/mobiustripper42/haul/issues/187) · Added during P2 retro |
+| — | Phase 2 — Comp subscription: real, never charged | 3 | [x] [#194](https://github.com/mobiustripper42/haul/issues/194) · Added during P2 retro |
+| — | Phase 2.13a — Lock a subscription after a declined week | — | [x] [#196](https://github.com/mobiustripper42/haul/issues/196) · Added during P2 retro |
+| — | Cancel page: the refund sentence is singular after several credits | 1 | [x] [#197](https://github.com/mobiustripper42/haul/issues/197) · Added during P2 retro |
+| — | Phase 2.13b — No skip or switch while a subscription is locked | 5 | [x] [#198](https://github.com/mobiustripper42/haul/issues/198) · Added during P2 retro |
+| — | Phase 2.13c — Show a locked week as Locked on Upcoming weeks and History | — | [#199](https://github.com/mobiustripper42/haul/issues/199) · Closed as a duplicate · Added during P2 retro |
+| — | Next pickup and next charge ignore the member's skipped weeks | 2 | [x] [#202](https://github.com/mobiustripper42/haul/issues/202) · Added during P2 retro |
+| — | Unify the account home and Upcoming weeks | — | [#205](https://github.com/mobiustripper42/haul/issues/205) · Closed as not planned · Added during P2 retro |
+| — | Stop the workflow from writing tests that check words | — | [x] [#206](https://github.com/mobiustripper42/haul/issues/206) · Added during P2 retro |
+| — | Phase 2.13d — The Locked line after a card update | 2 | [x] [#217](https://github.com/mobiustripper42/haul/issues/217) · Added during P2 retro |
+| — | Phase 2 — one account page (merge Your meal, Upcoming weeks, History, card; findable Cancel) | 8 | [x] [#219](https://github.com/mobiustripper42/haul/issues/219) · Added during P2 retro |
+| — | Phase 2 — list actions app-wide: a new pattern instead of rows of buttons | 5 | [x] [#220](https://github.com/mobiustripper42/haul/issues/220) · Added during P2 retro |
+| — | Phase 2 — three wrong sentences (Close week confirm, $42 for Portioned for 2, Nothing was charged) | — | [x] [#221](https://github.com/mobiustripper42/haul/issues/221) · Added during P2 retro |
+| — | Phase 2 — form fields: Square card placeholder, phone mask (and the iPhone footer gap) | — | [x] [#222](https://github.com/mobiustripper42/haul/issues/222) · Added during P2 retro |
+| — | Phase 2 — layout follow-ups: sample week bullets, account side by side, week-row badges | 5 | [x] [#230](https://github.com/mobiustripper42/haul/issues/230) · Added during P2 retro |
+| — | Phase 2 — a note to members on each week, in the menu email and on the menu page | 8 | [x] [#231](https://github.com/mobiustripper42/haul/issues/231) · Added during P2 retro |
+| — | Phase 2 — a dropdown that applies on change, as a shared component | — | [x] [#235](https://github.com/mobiustripper42/haul/issues/235) · Added during P2 retro |
+| — | Phase 2 — account card follow-ups: Update your card, Cancel, Skip a week, two gold Saves, the switch-your-meal intro | — | [x] [#238](https://github.com/mobiustripper42/haul/issues/238) · Added during P2 retro |
+| — | Phase 2 — tap feedback: a press cue and a pending spinner on every button and link | 5 | [x] [#240](https://github.com/mobiustripper42/haul/issues/240) · Added during P2 retro |
+| — | Upcoming weeks and History on one page, side by side on desktop | — | [x] [#243](https://github.com/mobiustripper42/haul/issues/243) · Added during P2 retro |
+| — | The current week's menu on the member's week list, linking to /menu | — | [x] [#244](https://github.com/mobiustripper42/haul/issues/244) · Added during P2 retro |
+| — | Phase 2 — every in-app link is a next/link | 5 | [x] [#245](https://github.com/mobiustripper42/haul/issues/245) · Added during P2 retro |
+| — | A select's chevron: right spacing matches the left | — | [x] [#249](https://github.com/mobiustripper42/haul/issues/249) · Added during P2 retro |
+| — | Phase 2 — a card that asks for a bank check is declined at signup in the sandbox | — | [x] [#251](https://github.com/mobiustripper42/haul/issues/251) · Added during P2 retro |
+| — | Phase 2 — charge the card the member just entered, then save it from that payment (signup and card update) | — | [x] [#254](https://github.com/mobiustripper42/haul/issues/254) · Added during P2 retro |
+| — | Dates: a non-breaking space between the month and the day, and the short month everywhere | — | [x] [#257](https://github.com/mobiustripper42/haul/issues/257) · Added during P2 retro |
+| — | The quiet button is always underlined | — | [x] [#258](https://github.com/mobiustripper42/haul/issues/258) · Added during P2 retro |
+| — | One way for a signed-in member without an active subscription: Supper Club in the menu, a notice on Your account, no redirects | — | [x] [#260](https://github.com/mobiustripper42/haul/issues/260) · Added during P2 retro |
+| — | Cards: equal padding on every side, and less of it on a phone | — | [x] [#262](https://github.com/mobiustripper42/haul/issues/262) · Added during P2 retro |
+| — | Members list: see at once who is active and who is cancelled | — | [x] [#263](https://github.com/mobiustripper42/haul/issues/263) · Added during P2 retro |
+| — | Admin and member sessions: signed in as one or the other, with a switch | 5 | [x] [#266](https://github.com/mobiustripper42/haul/issues/266) · Added during P2 retro |
+| — | Weekly lists: 12 weeks in calendar order, the current week selected | — | [x] [#272](https://github.com/mobiustripper42/haul/issues/272) · Added during P2 retro |
+| — | Weekly lists: only active subscriptions get a box | — | [#276](https://github.com/mobiustripper42/haul/issues/276) · Closed as not planned · Added during P2 retro |
+| — | Square shows each charge as Custom Amount: name the subscription instead | — | [x] [#297](https://github.com/mobiustripper42/haul/issues/297) · Added during P2 retro |
+| — | Emails carry a Reply-To, so a member's reply reaches the inbox the farm reads | — | [x] [#300](https://github.com/mobiustripper42/haul/issues/300) · Added during P2 retro |
+| — | Phase 1 retro: context review | 2 | [x] [#301](https://github.com/mobiustripper42/haul/issues/301) · Added during P2 retro |
+| — | Move pickup days: a week's last day may run up to the next week's pickup, not its cutoff | 3 | [x] [#309](https://github.com/mobiustripper42/haul/issues/309) · Added during P2 retro |
+| — | A menu is five dishes, one per kind, with the Omnivore dish where it differs | — | [x] [#321](https://github.com/mobiustripper42/haul/issues/321) · Added during P2 retro |
+| — | The Supper Club page: Gavin's Write-Up, the photo and a fixed sample week | — | [x] [#322](https://github.com/mobiustripper42/haul/issues/322) · Added during P2 retro |
+| — | Lenny's nine menus loaded on production as a library | — | [x] [#323](https://github.com/mobiustripper42/haul/issues/323) · Added during P2 retro |
+| — | Mockups: the menu editor, the menu page and the Supper Club page, reworked 2026-12-04 | 1 | [x] [#324](https://github.com/mobiustripper42/haul/issues/324) · Added during P2 retro |
+| — | The two boxes are Herbivore and Omnivore, Herbivore first | — | [x] [#325](https://github.com/mobiustripper42/haul/issues/325) · Added during P2 retro |
+| — | The menu page shows its join panel to a member who already has the Supper Club | — | [x] [#330](https://github.com/mobiustripper42/haul/issues/330) · Added during P2 retro |
+| — | Web basics before go-live: favicon, robots.txt, link previews, security headers | 3 | [x] [#334](https://github.com/mobiustripper42/haul/issues/334) · Added during P2 retro |
+| — | Cloudflare in front of members.: proxy it, or say we don't | — | [#335](https://github.com/mobiustripper42/haul/issues/335) · Closed as not planned · Added during P2 retro |
+| — | Link-preview image from the Supper Club photo | 1 | [x] [#339](https://github.com/mobiustripper42/haul/issues/339) · Added during P2 retro |
+| — | Every event is logged: a new record, run firings, exports, sign-out, and the gate | 5 | [x] [#340](https://github.com/mobiustripper42/haul/issues/340) · Added during P2 retro |
+| — | Every email sent writes an audit event with Resend's message id | 3 | [x] [#341](https://github.com/mobiustripper42/haul/issues/341) · Added during P2 retro |
+| — | Member-data exports and sign-out write audit events | 1 | [#342](https://github.com/mobiustripper42/haul/issues/342) · Closed as not planned · Added during P2 retro |
+| — | The audit gate enforces every event is logged | 2 | [#343](https://github.com/mobiustripper42/haul/issues/343) · Closed as not planned · Added during P2 retro |
 
 **Phase 2 total: 115 pts + 2.2b** (2.18 re-pointed from 3 to 5 on 2026-12-03, 2 more; 2.17–2.19's 16 added on 2026-12-03, to 97: the 95 here before had missed 2.7's re-point from 2 to 4; 2.1's 13 re-split as 5 + 8 on 2026-11-10, 2.1c's 3 added; 2.2b unpointed; 2.4's 5 re-split as 5 + 5 + 5 on 2026-11-11)
 
@@ -260,7 +318,7 @@ One row per phase, written by `/retro` at close.
 |-------|--------|--------|------|--------------|-----------|
 | 0 | 2026-11-02 | 67 / 27 | 7.6 | 3 | +8 |
 | 1 | 2026-11-30 | 135 / 50 | 31.0 | 6 | +8 |
-| 2 | — | — | — | — | — |
+| 2 | 2026-12-06 | 193 / 115 | 26.0 | 5 | +5 |
 
 **Points** is done / planned. **Net drift** is final points minus original estimates; positive means tasks ran bigger than pointed.
 

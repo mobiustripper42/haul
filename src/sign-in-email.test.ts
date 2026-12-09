@@ -5,6 +5,7 @@ import { FakeEmail } from "./adapters/fake-email.js";
 import { renderEmail } from "./email-templates.js";
 import type { Language } from "./i18n.js";
 import type { Member } from "./members.js";
+import type { EmailMessage } from "./ports/email.js";
 import {
   deliverEmailChangeCode,
   deliverEmailChangedNotice,
@@ -39,7 +40,7 @@ describe("AC10 (issue 9) — deliverSignInCode", () => {
       await deliverSignInCode(email, { subject, code: "042517", codeHash: hashCode("042517") }, SITE_URL);
 
       const rendered = renderEmail("signInCode", language, { code: "042517", minutes: 10 }, SITE_URL);
-      expect(email.sent).toEqual([{ to: "ada@example.com", subject: rendered.subject, text: rendered.text }]);
+      expect(email.sent).toEqual([{ to: "ada@example.com", memberId: subject.id, subject: rendered.subject, text: rendered.text, template: "signInCode" }]);
     },
   );
 
@@ -60,7 +61,7 @@ describe("AC16 (issue 22) — deliverSignInLink and signInLinkUrl", () => {
       await deliverSignInLink(email, member(language), URL_A, SITE_URL);
 
       const rendered = renderEmail("signInLink", language, { link: URL_A, minutes: 10 }, SITE_URL);
-      expect(email.sent).toEqual([{ to: "ada@example.com", subject: rendered.subject, text: rendered.text }]);
+      expect(email.sent).toEqual([{ to: "ada@example.com", memberId: member(language).id, subject: rendered.subject, text: rendered.text, template: "signInLink" }]);
     },
   );
 
@@ -81,7 +82,7 @@ describe("AC7 (issue 156) — deliverEmailChangeCode", () => {
     async (language) => {
       const email = new FakeEmail();
       await deliverEmailChangeCode(email, { member: member(language), newEmail: NEW_EMAIL, code: "042517" }, SITE_URL);
-      expect(email.sent).toEqual([{ to: NEW_EMAIL, ...renderEmail("emailChangeCode", language, { code: "042517", minutes: 10 }, SITE_URL) }]);
+      expect(email.sent).toEqual([{ to: NEW_EMAIL, memberId: member(language).id, ...renderEmail("emailChangeCode", language, { code: "042517", minutes: 10 }, SITE_URL) }]);
     },
   );
 });
@@ -92,7 +93,7 @@ describe("AC19 (issue 156) — deliverEmailChangedNotice", () => {
     async (language) => {
       const email = new FakeEmail();
       await deliverEmailChangedNotice(email, { member: { ...member(language), email: NEW_EMAIL }, oldEmail: "ada@example.com", newEmail: NEW_EMAIL }, SITE_URL);
-      expect(email.sent).toEqual([{ to: "ada@example.com", ...renderEmail("emailChanged", language, { email: NEW_EMAIL }, SITE_URL) }]);
+      expect(email.sent).toEqual([{ to: "ada@example.com", memberId: member(language).id, ...renderEmail("emailChanged", language, { email: NEW_EMAIL }, SITE_URL) }]);
     },
   );
 });
@@ -111,5 +112,37 @@ describe("AC7 (issue 63) — the footer on both sign-in emails", () => {
     const link = "https://elsewhere.example.test/sign-in/link?token=AbC_-123";
     await deliverSignInLink(email, member("en"), link, OTHER_SITE);
     expect(email.last()?.text).toBe(renderEmail("signInLink", "en", { link, minutes: 10 }, OTHER_SITE).text);
+  });
+});
+
+// Issue 341: each message carries the member it is for and its template, for the email_sent row; the two email-change
+// emails go to an address that is not the member's current one, and still name the member.
+describe("AC2 (issue 341) — the sign-in and email-change emails name their member and template", () => {
+  const ADA = member("en");
+  /** Where a message went, whom it is for and which email it is. */
+  const tagOf = ({ to, memberId, template }: EmailMessage) => ({ to, memberId, template });
+
+  it("AC2 (issue 341): the sign-in code email carries the member's id and signInCode", async () => {
+    const email = new FakeEmail();
+    await deliverSignInCode(email, { subject: ADA, code: "042517", codeHash: hashCode("042517") }, SITE_URL);
+    expect(email.sent.map(tagOf)).toEqual([{ to: ADA.email, memberId: ADA.id, template: "signInCode" }]);
+  });
+
+  it("AC2 (issue 341): the sign-in link email carries the member's id and signInLink", async () => {
+    const email = new FakeEmail();
+    await deliverSignInLink(email, ADA, signInLinkUrl(SITE_URL, "AbC_-123"), SITE_URL);
+    expect(email.sent.map(tagOf)).toEqual([{ to: ADA.email, memberId: ADA.id, template: "signInLink" }]);
+  });
+
+  it("AC2 (issue 341): the email-change code goes to the new address and carries the member's id and emailChangeCode", async () => {
+    const email = new FakeEmail();
+    await deliverEmailChangeCode(email, { member: ADA, newEmail: NEW_EMAIL, code: "042517" }, SITE_URL);
+    expect(email.sent.map(tagOf)).toEqual([{ to: NEW_EMAIL, memberId: ADA.id, template: "emailChangeCode" }]);
+  });
+
+  it("AC2 (issue 341): the email-changed notice goes to the old address and carries the member's id and emailChanged", async () => {
+    const email = new FakeEmail();
+    await deliverEmailChangedNotice(email, { member: { ...ADA, email: NEW_EMAIL }, oldEmail: ADA.email, newEmail: NEW_EMAIL }, SITE_URL);
+    expect(email.sent.map(tagOf)).toEqual([{ to: ADA.email, memberId: ADA.id, template: "emailChanged" }]);
   });
 });

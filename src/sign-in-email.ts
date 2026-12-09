@@ -9,19 +9,19 @@ export function deliverSignInCode(
   pending: PendingSignInCode<Member>,
   siteUrl: string,
 ): Promise<EmailReceipt> {
-  const { subject, text } = renderEmail(
+  const rendered = renderEmail(
     "signInCode",
     pending.subject.language,
     { code: pending.code, minutes: CODE_TTL_MS / 60_000 },
     siteUrl,
   );
-  return email.send({ to: pending.subject.email, subject, text });
+  return email.send({ to: pending.subject.email, memberId: pending.subject.id, ...rendered });
 }
 
 /** The link email, in the member's language, through the email port. */
 export function deliverSignInLink(email: EmailPort, member: Member, url: string, siteUrl: string): Promise<EmailReceipt> {
-  const { subject, text } = renderEmail("signInLink", member.language, { link: url, minutes: LINK_TTL_MS / 60_000 }, siteUrl);
-  return email.send({ to: member.email, subject, text });
+  const rendered = renderEmail("signInLink", member.language, { link: url, minutes: LINK_TTL_MS / 60_000 }, siteUrl);
+  return email.send({ to: member.email, memberId: member.id, ...rendered });
 }
 
 /**
@@ -33,8 +33,8 @@ export function deliverEmailChangeCode(
   change: { member: Member; newEmail: string; code: string },
   siteUrl: string,
 ): Promise<EmailReceipt> {
-  const { subject, text } = renderEmail("emailChangeCode", change.member.language, { code: change.code, minutes: CODE_TTL_MS / 60_000 }, siteUrl);
-  return email.send({ to: change.newEmail, subject, text });
+  const rendered = renderEmail("emailChangeCode", change.member.language, { code: change.code, minutes: CODE_TTL_MS / 60_000 }, siteUrl);
+  return email.send({ to: change.newEmail, memberId: change.member.id, ...rendered });
 }
 
 /** The notice to the old address once a change is confirmed, naming the new one, in the member's email language. */
@@ -43,8 +43,8 @@ export function deliverEmailChangedNotice(
   change: { member: Member; oldEmail: string; newEmail: string },
   siteUrl: string,
 ): Promise<EmailReceipt> {
-  const { subject, text } = renderEmail("emailChanged", change.member.language, { email: change.newEmail }, siteUrl);
-  return email.send({ to: change.oldEmail, subject, text });
+  const rendered = renderEmail("emailChanged", change.member.language, { email: change.newEmail }, siteUrl);
+  return email.send({ to: change.oldEmail, memberId: change.member.id, ...rendered });
 }
 
 /** Where a link's token lands: the one-button page, which redeems nothing until it is pressed. */

@@ -129,9 +129,34 @@ silently. It is written down because the gate cannot.
 
 ## Model selection
 
-Agents pin model and effort in frontmatter, fixed per agent rather than chosen per task. The rule
-is the cheapest model and effort that does the job at full quality (DEC-J016). `@architect` and
-`@test-writer` are `model: opus` — one judges designs, the other's tests define what correct means;
-the rest are `model: sonnet`. All six run `effort: high`, so they hold their level when the
-session default is `medium`. New agents start at `sonnet` and `high`. Aliases only, never a
-version: an alias resolves forward on its own, so no per-release edit is needed.
+_As of 2026-12-08. Revisit when an alias moves to a model that does the job worse, the plan's
+allowance changes, or `/build-task` receipts show an agent's rounds piling up on one kind of task._
+
+The rule is the cheapest model and effort that does the job at full quality. Quality comes first.
+The subscription meters usage per five-hour window and per week, and each step up in model or
+effort draws it down faster, so both are chosen rather than defaulted upward. Aliases only, never
+a version: an alias resolves forward on its own, so no per-release edit is needed.
+
+Sessions:
+
+- Specs are walked on Fable while the allowance allows, otherwise on Opus. As of 2026-10-19,
+  Haul's Fable-walked specs (pull requests 173, 176, 178 and 180) built with 0 Stops and the test
+  lock intact in all four. The operator's read was that the walks go more smoothly, with no
+  difference in quality at the build.
+- Everything else runs on Opus, the `/build-task` Lead included. No reason recorded (operator,
+  2026-11-14).
+- The operator switches models by hand. Nothing reminds a session or checks which model it runs.
+- Effort is `medium` by default, set by `effortLevel` in each machine's user settings,
+  `~/.claude/settings.json`, which jig's `settings-policy --write` fills from jig's master. It was
+  Claude Code's own default for Opus when chosen (2026-09-25).
+- `xhigh` for an 8-point task; `max` rarely, for spec and analysis, never for writing code. No
+  reason recorded (operator, 2026-09-24).
+
+Agents pin model and effort in frontmatter, fixed per agent rather than chosen per task. Nothing
+shows that points predict where effort helps, and a setting that varied would confound the
+comparison `/build-task`'s receipts exist to make. `@architect` and `@test-writer` are
+`model: opus`: one judges designs, and the other's tests define what correct means, which
+`@implementer` cannot change. The rest are `model: sonnet`, which is safe for `@implementer`
+because the tests fence it. All six run `effort: high`, so they hold their level under a `medium`
+session: the reviewers earned that cost by re-running claims, which is what effort buys. New
+agents start at `sonnet` and `high`. A step up waits for a miss traced to the model (2026-12-07).

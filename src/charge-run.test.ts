@@ -18,7 +18,7 @@ import { chargeLine, orderKey, weekNamed } from "./ledger-charge.js";
 import { memberDisplayName, type Member } from "./members.js";
 import { formatUsd, formatUsdWhole } from "./money.js";
 import { formatPickupDate, pickupWeek, upcomingWeeks, weekTitle } from "./pickup-week.js";
-import { EmailSendError } from "./ports/email.js";
+import { EmailSendError, type EmailMessage } from "./ports/email.js";
 import { PaymentsError } from "./ports/payments.js";
 import type { Actor, PendingCharge, PendingSignup } from "./ports/repository.js";
 import { priceOfChoices, type Billing, type ProductWithOptions } from "./products.js";
@@ -201,6 +201,9 @@ function pendingAtEachCharge(): PendingCharge[][] {
   });
   return seen;
 }
+
+/** Issue 341: whom a message is for and which email it is. */
+const tagOf = ({ memberId, template }: EmailMessage) => ({ memberId, template });
 
 /** Issue 297: what a row's charge carries besides the payment: the line chargeLine gives the row, and the key orderKey gives for it. */
 const sentFor = (row: PendingCharge | PendingSignup) => {
@@ -504,6 +507,7 @@ describe("AC7 — the receipt", () => {
   /** The receipt `who` gets, in their language, for `amount` charged on `date` for `week`. */
   const receipt = (who: Subscriber, values: { amount: string; date: string; week: string }) => ({
     to: who.member.email,
+    memberId: who.member.id,
     ...renderEmail("receipt", who.member.language, values, SITE_URL),
   });
 
@@ -513,6 +517,12 @@ describe("AC7 — the receipt", () => {
     const week = weekTitle(en, pickupWeek(product, WEEK, null), "en");
     const date = formatPickupDate("2027-01-05", "en");
     expect(email.sent).toEqual([receipt(ada, { amount: formatUsdWhole(8500), date, week })]);
+  });
+
+  it("AC2 (issue 341): the receipt carries its member's id and receipt", async () => {
+    const ada = await subscriber();
+    await run();
+    expect(email.sent.map(tagOf)).toEqual([{ memberId: ada.member.id, template: "receipt" }]);
   });
 
   it("AC7: a member whose language is Spanish gets the receipt in Spanish", async () => {
@@ -728,7 +738,7 @@ describe("issue 150 — a week paid by a week credit", () => {
   });
 
   /** The week credit receipt `who` gets for the week titled `week`, in their language. */
-  const weekCreditReceipt = (who: Subscriber, week: string) => ({ to: who.member.email, ...renderEmail("weekCreditReceipt", who.member.language, { week }, SITE_URL) });
+  const weekCreditReceipt = (who: Subscriber, week: string) => ({ to: who.member.email, memberId: who.member.id, ...renderEmail("weekCreditReceipt", who.member.language, { week }, SITE_URL) });
 
   /** The weeks of `who`'s paid rows a week credit paid. */
   const paidByWeekCredit = async (who: Subscriber): Promise<string[]> =>
@@ -742,6 +752,13 @@ describe("issue 150 — a week paid by a week credit", () => {
     await close(FIRST);
     await run();
     expect(email.sent).toEqual([weekCreditReceipt(ada, TITLE)]);
+  });
+
+  it("AC2 (issue 341): the week credit receipt carries its member's id and weekCreditReceipt", async () => {
+    const ada = await subscriber();
+    await close(FIRST);
+    await run();
+    expect(email.sent.map(tagOf)).toEqual([{ memberId: ada.member.id, template: "weekCreditReceipt" }]);
   });
 
   it("AC3: a member whose language is Spanish gets it in Spanish", async () => {
@@ -867,6 +884,7 @@ describe("issue 135 — AC3: the decline email", () => {
   /** The decline email `who` gets, in their language, for `amount` and `week`, its link CARD_URL unless `link` is given. */
   const declinedEmail = (who: Subscriber, values: { amount: string; week: string; link?: string }) => ({
     to: who.member.email,
+    memberId: who.member.id,
     ...renderEmail("cardDeclined", who.member.language, { link: CARD_URL, ...values }, SITE_URL),
   });
 
@@ -883,6 +901,13 @@ describe("issue 135 — AC3: the decline email", () => {
     await run();
     const week = weekTitle(es, pickupWeek(product, WEEK, null), "es");
     expect(email.sent).toEqual([declinedEmail(ana, { amount: formatUsdWhole(5000), week })]);
+  });
+
+  it("AC2 (issue 341): the decline email carries its member's id and cardDeclined", async () => {
+    const ada = await subscriber();
+    payments.declineCard(ada.cardId ?? "no card", "GENERIC_DECLINE");
+    await run();
+    expect(email.sent.map(tagOf)).toEqual([{ memberId: ada.member.id, template: "cardDeclined" }]);
   });
 
   it("AC3: the link is the account URL the run is given, not one the run builds from the site address", async () => {
@@ -973,6 +998,7 @@ describe("issue 196 — a locked week", () => {
   /** The locked email `who` gets, in their language, for `week` (TITLE unless given), its link `link`. */
   const lockedEmail = (who: Subscriber, link: string = CARD_URL, week: string = TITLE) => ({
     to: who.member.email,
+    memberId: who.member.id,
     ...renderEmail("cardLocked", who.member.language, { week, link }, SITE_URL),
   });
 
@@ -995,6 +1021,12 @@ describe("issue 196 — a locked week", () => {
     await runLocked();
     const week = weekTitle(es, pickupWeek(product, NEXT, null), "es");
     expect(email.sent).toEqual([lockedEmail(ana, CARD_URL, week)]);
+  });
+
+  it("AC2 (issue 341): the locked notice carries its member's id and cardLocked", async () => {
+    const ada = await declined();
+    await runLocked();
+    expect(email.sent.map(tagOf)).toEqual([{ memberId: ada.member.id, template: "cardLocked" }]);
   });
 
   it("AC3: the link is the card URL the run is given, as the declined email's is", async () => {
@@ -1216,7 +1248,7 @@ describe("issue 194 — a comped subscription", () => {
     repo.markComped(ada.signup.subscriptionId);
     await run();
     expect(payments.charges).toEqual([]);
-    expect(email.sent).toEqual([{ to: ada.member.email, ...renderEmail("weekCreditReceipt", ada.member.language, { week: TITLE }, SITE_URL) }]);
+    expect(email.sent).toEqual([{ to: ada.member.email, memberId: ada.member.id, ...renderEmail("weekCreditReceipt", ada.member.language, { week: TITLE }, SITE_URL) }]);
   });
 });
 
@@ -1261,6 +1293,7 @@ describe("issue 254 — a charge out, and no card", () => {
 
   const noCardEmail = (who: Subscriber) => ({
     to: who.member.email,
+    memberId: who.member.id,
     ...renderEmail("cardDeclined", who.member.language, { week: TITLE, amount: formatUsdWhole(5000), link: CARD_URL }, SITE_URL),
   });
 
@@ -1360,6 +1393,7 @@ describe("issue 254 — a charge out, and no card", () => {
     expect(email.sent).toEqual([
       {
         to: out.ada.member.email,
+        memberId: out.ada.member.id,
         ...renderEmail("receipt", "en", { amount: formatUsdWhole(5000), date: formatPickupDate("2027-01-05", "en"), week: TITLE }, SITE_URL),
       },
     ]);
@@ -1635,7 +1669,7 @@ describe("issue 296 — the admins are told about a charge the run can't confirm
   const admin = (language: Language = "en"): Promise<Member> => repo.createMember({ email: `admin-${++admins}@example.com`, role: "admin", language });
 
   const toldEvents = () => repo.events().filter((event) => event.kind === "charge_unknown_told");
-  const unknownLedgerIds = () => repo.events().filter((event) => event.kind === "charge_outcome_unknown").map((event) => ("detail" in event ? event.detail?.ledgerId : undefined));
+  const unknownLedgerIds = () => repo.events().filter((event) => event.kind === "charge_outcome_unknown").map((event) => ("detail" in event && !("path" in event) ? event.detail?.ledgerId : undefined));
   const sentTo = (who: Member) => email.sent.filter((message) => message.to === who.email);
   const toldEvent = (who: Member, ledgerId: string | undefined) => ({ kind: "charge_unknown_told", memberId: who.id, detail: { ledgerId }, actor: CHARGE_RUN });
 
@@ -1663,7 +1697,7 @@ describe("issue 296 — the admins are told about a charge the run can't confirm
     const t = createTranslator(who.language);
     const lines = await Promise.all(rows.map((row) => line(who.language, row)));
     const count = t(pluralKey(who.language, "email.chargeUnknown.count", rows.length), { n: rows.length });
-    return { to: who.email, ...renderEmail("chargeUnknown", who.language, { count, rows: lines.join("\n") }, SITE_URL) };
+    return { to: who.email, memberId: who.id, ...renderEmail("chargeUnknown", who.language, { count, rows: lines.join("\n") }, SITE_URL) };
   }
 
   /** A stranded signup for FIRST whose payment Square holds for `takenCents`, not the row's 5000: the run can't confirm it. */
@@ -1968,7 +2002,7 @@ describe("issue 296 — the admins are told about a charge the run can't confirm
       expect(sentTo(michael)).toEqual([await toldEmail(michael, [grace])]);
       expect(logged.mock.calls.flat()).toContainEqual(expect.objectContaining(errorFields(failure)));
       expect(inspect(logged.mock.calls, { depth: 5 })).not.toContain("postgres://haul:secret");
-      expect(toldEvents().filter((event) => "detail" in event && event.detail?.ledgerId === ada.ledgerId)).toEqual([]);
+      expect(toldEvents().filter((event) => "detail" in event && !("path" in event) && event.detail?.ledgerId === ada.ledgerId)).toEqual([]);
       expect(toldEvents()).toEqual(expect.arrayContaining([toldEvent(lenny, grace.ledgerId), toldEvent(michael, grace.ledgerId)]));
       expect(toldEvents()).toHaveLength(2);
     });

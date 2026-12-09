@@ -20,6 +20,8 @@ export function runEmailContract(name: string, make: (now: () => Date) => EmailP
         to: "ada@example.com",
         subject: "Your OCF Member Portal sign-in code",
         text: "Your sign-in code is 042517.",
+        memberId: "6f1c2a52-8f7e-4c3b-9d0a-1b2c3d4e5f60",
+        template: "signInCode",
       });
       expect(receipt.sentAt).toBeInstanceOf(Date);
       expect(receipt.sentAt.getTime()).toBe(INSTANT.getTime());

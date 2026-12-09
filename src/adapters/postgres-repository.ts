@@ -1,7 +1,7 @@
 import type { AccountDetails } from "../create-account.js";
 import { DEFAULT_LANGUAGE, type Language } from "../i18n.js";
 import { DEFAULT_ROLE, DuplicateEmailError, normalizeEmail, type Member, type Role } from "../members.js";
-import type { Menu, MenuInput } from "../menus.js";
+import type { DishKind, Menu, MenuInput } from "../menus.js";
 import type { Card } from "../ports/payments.js";
 import {
   SignupRefusedError,
@@ -93,6 +93,7 @@ type OptionRow = {
   option_name: string | null;
   price_cents: number | null;
   option_position: number | null;
+  option_detail: string | null;
 };
 
 type NamedPick = { typeName: string; optionName: string };
@@ -145,11 +146,27 @@ const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 /** A well-formed id no row holds, bound in place of a string that is not a UUID, which Postgres would refuse to cast. */
 const NO_SUCH_ID = "00000000-0000-0000-0000-000000000000";
 
-/** A menu's texts keyed by option id, aggregated from `menu_texts t` over `menus m` grouped by `m.id`: the one home of it, for every read of a menu. */
-const MENU_TEXTS_SQL = "coalesce(jsonb_object_agg(t.option_id, t.text) filter (where t.option_id is not null), '{}'::jsonb)";
+/**
+ * A menu's dishes over `menus m`, in kind position order, each with its kind's name and its swaps keyed by option id: the one
+ * home of it, for every read of a menu (issue 321).
+ */
+const MENU_DISHES_SQL = `coalesce((
+  select jsonb_agg(
+           jsonb_build_object(
+             'kindId', d.kind_id,
+             'kind', k.name,
+             'name', d.name,
+             'swaps', coalesce((select jsonb_object_agg(s.option_id, s.name) from menu_swaps s where s.menu_id = d.menu_id and s.kind_id = d.kind_id), '{}'::jsonb)
+           )
+           order by k.position
+         )
+    from menu_dishes d
+    join dish_kinds k on k.id = d.kind_id
+   where d.menu_id = m.id
+), '[]'::jsonb)`;
 
-type MenuRow = { id: string; name: string; updated_at: Date; texts: Record<string, string> };
-const menuOf = (row: MenuRow): Menu => ({ id: row.id, name: row.name, texts: row.texts, updatedAt: row.updated_at });
+type MenuRow = { id: string; name: string; updated_at: Date; dishes: Menu["dishes"] };
+const menuOf = (row: MenuRow): Menu => ({ id: row.id, name: row.name, dishes: row.dishes, updatedAt: row.updated_at });
 
 /** A timestamptz column as its day in Cleveland, `YYYY-MM-DD`. Only ever given a column name written in this file. */
 const clevelandDay = (column: string): string => `to_char(${column} at time zone 'America/New_York', 'YYYY-MM-DD')`;
@@ -445,7 +462,8 @@ export class PostgresRepository implements Repository {
     const { rows } = await this.db.query<OptionRow>(
       `select t.product_id, t.id as option_type_id, t.name as option_type_name, t.position as option_type_position,
               t.menu_texts as option_type_menu_texts,
-              o.id as option_id, o.name as option_name, o.price_cents, o.position as option_position
+              o.id as option_id, o.name as option_name, o.price_cents, o.position as option_position,
+              o.detail as option_detail
          from option_types t
          left join options o on o.option_type_id = t.id
         where t.product_id = any($1::uuid[])
@@ -472,6 +490,7 @@ export class PostgresRepository implements Repository {
             name: r.option_name as string,
             priceCents: r.price_cents as number,
             position: r.option_position as number,
+            detail: r.option_detail,
           });
         }
       }
@@ -1013,18 +1032,22 @@ export class PostgresRepository implements Repository {
     );
   }
 
-  /** The menus (all, or the one with `id`) with their texts keyed by option id, newest `updated_at` first. */
+  /** The menus (all, or the one with `id`) with their dishes in kind order, newest `updated_at` first. */
   private async readMenus(id: string | null): Promise<Menu[]> {
     const { rows } = await this.db.query<MenuRow>(
-      `select m.id, m.name, m.updated_at, ${MENU_TEXTS_SQL} as texts
+      `select m.id, m.name, m.updated_at, ${MENU_DISHES_SQL} as dishes
          from menus m
-         left join menu_texts t on t.menu_id = m.id
         where $1::uuid is null or m.id = $1::uuid
-        group by m.id
         order by m.updated_at desc, m.id`,
       [id],
     );
     return rows.map(menuOf);
+  }
+
+  /** Issue 321: every kind of dish, in position order. */
+  async listDishKinds(): Promise<DishKind[]> {
+    const { rows } = await this.db.query<DishKind>("select id, name, position from dish_kinds order by position");
+    return rows;
   }
 
   /** Issue 140: every menu, newest `updated_at` first. */
@@ -1037,36 +1060,45 @@ export class PostgresRepository implements Repository {
     return (await this.readMenus(id))[0] ?? null;
   }
 
-  /** The menu row and a row per text, in one transaction. */
+  /** The menu row, a row per dish and a row per swap, in one transaction. */
   async createMenu(input: MenuInput): Promise<Menu> {
     if (!this.scoped) return this.withActor(null, (repo) => repo.createMenu(input));
     const { rows } = await this.db.query<{ id: string }>("insert into menus (name) values ($1) returning id", [input.name]);
     const id = rows[0]?.id;
     if (id === undefined) throw new Error("createMenu: the insert returned no id");
-    await this.insertMenuTexts(id, input.texts);
+    await this.insertMenuDishes(id, input);
     const menu = await this.findMenu(id);
     if (!menu) throw new Error("createMenu: the menu vanished after the insert");
     return menu;
   }
 
-  /** Replaces the name and the texts whole, in one transaction; null, writing nothing, for an unknown id. */
+  /** Replaces the name, the dishes and the swaps whole, in one transaction; null, writing nothing, for an unknown id. */
   async saveMenu(id: string, input: MenuInput): Promise<Menu | null> {
     if (!UUID_SHAPE.test(id)) return null;
     if (!this.scoped) return this.withActor(null, (repo) => repo.saveMenu(id, input));
     const { rowCount } = await this.db.query("update menus set name = $2, updated_at = now() where id = $1", [id, input.name]);
     if (rowCount !== 1) return null;
-    await this.db.query("delete from menu_texts where menu_id = $1", [id]);
-    await this.insertMenuTexts(id, input.texts);
+    await this.db.query("delete from menu_swaps where menu_id = $1", [id]);
+    await this.db.query("delete from menu_dishes where menu_id = $1", [id]);
+    await this.insertMenuDishes(id, input);
     return this.findMenu(id);
   }
 
-  private async insertMenuTexts(menuId: string, texts: Record<string, string>): Promise<void> {
-    const entries = Object.entries(texts);
-    if (entries.length === 0) return;
-    await this.db.query("insert into menu_texts (menu_id, option_id, text) select $1, o, t from unnest($2::uuid[], $3::text[]) as x(o, t)", [
+  /** The menu's dish rows, then its swap rows, which reference them. */
+  private async insertMenuDishes(menuId: string, input: MenuInput): Promise<void> {
+    if (input.dishes.length === 0) return;
+    await this.db.query("insert into menu_dishes (menu_id, kind_id, name) select $1, k, n from unnest($2::uuid[], $3::text[]) as x(k, n)", [
       menuId,
-      entries.map(([optionId]) => optionId),
-      entries.map(([, text]) => text),
+      input.dishes.map((dish) => dish.kindId),
+      input.dishes.map((dish) => dish.name),
+    ]);
+    const swaps = input.dishes.flatMap((dish) => Object.entries(dish.swaps).map(([optionId, name]) => ({ kindId: dish.kindId, optionId, name })));
+    if (swaps.length === 0) return;
+    await this.db.query("insert into menu_swaps (menu_id, kind_id, option_id, name) select $1, k, o, n from unnest($2::uuid[], $3::uuid[], $4::text[]) as x(k, o, n)", [
+      menuId,
+      swaps.map((swap) => swap.kindId),
+      swaps.map((swap) => swap.optionId),
+      swaps.map((swap) => swap.name),
     ]);
   }
 
@@ -1102,12 +1134,10 @@ export class PostgresRepository implements Repository {
     const found = new Map<string, { menu: Menu; sentAt: Date | null }>();
     if (!UUID_SHAPE.test(productId) || weekOfs.length === 0) return found;
     const { rows } = await this.db.query<MenuRow & { week_of: string; sent_at: Date | null }>(
-      `select to_char(w.week_of, 'YYYY-MM-DD') as week_of, w.sent_at, m.id, m.name, m.updated_at, ${MENU_TEXTS_SQL} as texts
+      `select to_char(w.week_of, 'YYYY-MM-DD') as week_of, w.sent_at, m.id, m.name, m.updated_at, ${MENU_DISHES_SQL} as dishes
          from week_menus w
          join menus m on m.id = w.menu_id
-         left join menu_texts t on t.menu_id = m.id
-        where w.product_id = $1 and w.week_of = any($2::date[])
-        group by w.week_of, w.sent_at, m.id`,
+        where w.product_id = $1 and w.week_of = any($2::date[])`,
       [productId, weekOfs],
     );
     for (const row of rows) found.set(row.week_of, { menu: menuOf(row), sentAt: row.sent_at });
@@ -1991,6 +2021,15 @@ export class PostgresRepository implements Repository {
            jsonb_build_object('bucket', $2::text, 'key', $3::text, 'window_start', $4::timestamptz), null::jsonb)`,
         [event.kind, event.bucket, event.key, event.windowStart],
       );
+      return;
+    }
+    if ("path" in event) {
+      // Issue 340: a firing belongs to no member; its row is keyed on the cron path.
+      await this.db.query("select public.audit_event($1, 'cron', jsonb_build_object('path', $2::text), $3::jsonb)", [
+        event.kind,
+        event.path,
+        JSON.stringify(event.detail),
+      ]);
       return;
     }
     await this.db.query("select public.audit_event($1, 'members', jsonb_build_object('id', $2::text), $3::jsonb)", [

@@ -1,4 +1,4 @@
-// Issue #53 — the `supper-club` seed, AC1–AC4; issue 77, AC14, renames its option types and sizes; issue 102, AC3 and AC4, takes Lenny's first pickup, sizes and prices. Every test runs against a database of this suite's
+// Issue #53 — the `supper-club` seed, AC1–AC4; issue 77, AC14, renames its option types and sizes; issue 321, AC10, loads the kinds of dish; issue 102, AC3 and AC4, takes Lenny's first pickup, sizes and prices; issue 325, AC2, renames the menu options Herbivore and Omnivore and gives each a detail. Every test runs against a database of this suite's
 // own, `<test db>_supper_club`, created if absent, migrated once, and emptied (every table but the
 // migration ledger) before each test. Without a reachable Postgres they skip locally and fail in CI
 // (DEC-014). The seed is run as `npm run db:seed:supper-club` runs it, through `runSeed`.
@@ -67,6 +67,20 @@ describe.skipIf(!up)(`AC1–AC4 — the supper-club seed against <test db>_suppe
       )
     ).rows;
 
+  /** Issue 325: one of the Supper Club's option types' options with its second word, in position order. */
+  const detailsOf = async (typeName: string) =>
+    (
+      await pool.query<{ id: string; name: string; detail: string | null; price_cents: number; position: number }>(
+        `select o.id, o.name, o.detail, o.price_cents, o.position
+           from options o
+           join option_types t on t.id = o.option_type_id
+           join products p on p.id = t.product_id
+          where p.name = 'Supper Club' and t.name = $1
+          order by o.position, o.name`,
+        [typeName],
+      )
+    ).rows;
+
   it("AC1, AC3 (issue 102): from an emptied database, products holds Supper Club with cap 50, first pickup 2026-10-25, cutoff Monday (1) at 24:00:00", async () => {
     await seed();
 
@@ -107,15 +121,39 @@ describe.skipIf(!up)(`AC1–AC4 — the supper-club seed against <test db>_suppe
       expect(new Set(rows.map((r) => r.position)).size).toBe(rows.length);
     });
 
-    it('AC14 (issue 77): "Which menu?" has, by position, Standard then Vegan, both at 0 cents, at distinct positions', async () => {
+    it('AC2 (issue 325), AC14 (issue 77): "Which menu?" has exactly, by position, Herbivore with detail Vegan then Omnivore with detail Non-Vegan, both at 0 cents, at distinct positions', async () => {
       await seed();
 
-      const rows = await optionsOf("Which menu");
-      expect(rows.map(({ name, price_cents }) => ({ name, price_cents }))).toEqual([
-        { name: "Standard", price_cents: 0 },
-        { name: "Vegan", price_cents: 0 },
+      const rows = await detailsOf("Which menu");
+      expect(rows.map(({ name, detail, price_cents }) => ({ name, detail, price_cents }))).toEqual([
+        { name: "Herbivore", detail: "Vegan", price_cents: 0 },
+        { name: "Omnivore", detail: "Non-Vegan", price_cents: 0 },
       ]);
       expect(new Set(rows.map((r) => r.position)).size).toBe(rows.length);
+    });
+
+    it('AC2 (issue 325): both "How many people?" options have a null detail', async () => {
+      await seed();
+
+      expect((await detailsOf("How many people")).map(({ name, detail }) => ({ name, detail }))).toEqual([
+        { name: "Portioned for 4", detail: null },
+        { name: "Portioned for 2", detail: null },
+      ]);
+    });
+
+    it("AC2 (issue 325): with Herbivore's detail edited to Plants, a re-run puts back Vegan and keeps Herbivore's id", async () => {
+      await seed();
+      const herbivore = (await detailsOf("Which menu")).find((o) => o.name === "Herbivore");
+      expect(herbivore, "the seed makes Herbivore").toBeDefined();
+
+      await pool.query("update options set detail = 'Plants' where id = $1", [herbivore?.id]);
+      expect((await detailsOf("Which menu")).find((o) => o.id === herbivore?.id)?.detail).toBe("Plants");
+
+      await seed();
+
+      expect((await detailsOf("Which menu")).filter((o) => o.name === "Herbivore").map(({ id, detail }) => ({ id, detail }))).toEqual([
+        { id: herbivore?.id, detail: "Vegan" },
+      ]);
     });
   });
 
@@ -197,6 +235,32 @@ describe.skipIf(!up)(`AC1–AC4 — the supper-club seed against <test db>_suppe
 
   // Issue 231, AC10: the two reminders' day counts are settings rows the seed writes, upserted on `key` as it upserts
   // every row it names: a re-run writes its values back over an edited one.
+  // Issue 321, AC10: the kinds of dish are seed data, like the product: inserted on their name, so a second run leaves
+  // the same rows.
+  describe("AC10 (issue 321) — the kinds of dish", () => {
+    const kinds = async () => (await pool.query<{ id: string; name: string; position: number }>("select id, name, position from dish_kinds order by position")).rows;
+    const FIVE = [
+      ["Protein Main", 1],
+      ["Grain or Bread", 2],
+      ["Vegetable Side", 3],
+      ["Salad", 4],
+      ["Soup or Stew", 5],
+    ];
+
+    it("AC10 (issue 321): from an emptied database, dish_kinds holds Protein Main, Grain or Bread, Vegetable Side, Salad and Soup or Stew at positions 1 to 5", async () => {
+      await seed();
+      expect((await kinds()).map((kind) => [kind.name, kind.position])).toEqual(FIVE);
+    });
+
+    it("AC10 (issue 321): a second run leaves the same five rows, ids and all", async () => {
+      await seed();
+      const first = await kinds();
+      await seed();
+      expect(first.map((kind) => [kind.name, kind.position])).toEqual(FIVE);
+      expect(await kinds()).toEqual(first);
+    });
+  });
+
   describe("AC10 (issue 231) — the settings rows", () => {
     const settings = async () => (await pool.query<{ key: string; value: string }>("select key, value from settings order by key")).rows;
 

@@ -2,12 +2,13 @@ import { CLOUDFLARE_RANGES } from "./cloudflare-ips.js";
 import { ipInRange, parseCidr, parseIp, type ParsedCidr } from "./ip.js";
 
 /**
- * The client address behind a request — the only place that reads one. The trusted-proxy rule
- * (DEC-002), as muster's `app/lib/client-ip.ts` applies it:
+ * The client address behind a request — the only place that reads one. The trusted-proxy rule, as
+ * muster's `app/lib/client-ip.ts` applies it. Production has no proxy (DEC-002); the Cloudflare
+ * branch is kept so one can come back without a code change:
  *
  *  1. `x-forwarded-for` is the address that connected to Vercel, which overwrites it, so a visitor
  *     cannot choose it. Its first entry is the hop.
- *  2. Production sits behind Cloudflare, so that hop is a Cloudflare server and the visitor is
+ *  2. Behind Cloudflare's proxy, that hop is a Cloudflare server and the visitor is
  *     `cf-connecting-ip`.
  *  3. A hop outside Cloudflare's ranges reached Vercel directly and already IS the visitor. A
  *     `cf-connecting-ip` on such a request is ignored: anyone can write it, and believing it would

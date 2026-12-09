@@ -122,6 +122,29 @@ export function runProductContract(
       expect((await repo.findProductByName("Box"))?.optionTypes.map((type) => type.name)).toEqual(["Size", "Preference"]);
     });
 
+    // Issue 325, AC1: an option's second word. Most options carry none, and both adapters say so with null.
+    it("AC1 (issue 325): an option stored with the detail Vegan comes back with it, and one stored with none comes back with detail null", async () => {
+      await addProduct({
+        name: "Box",
+        ...SETTINGS,
+        optionTypes: [
+          {
+            name: "Menu",
+            position: 1,
+            options: [
+              { name: "Plants", priceCents: 0, position: 1, detail: "Vegan" },
+              { name: "Everything", priceCents: 0, position: 2 },
+            ],
+          },
+        ],
+      });
+      const options = (await repo.findProductByName("Box"))?.optionTypes[0]?.options ?? [];
+      expect(options.map((option) => ({ name: option.name, detail: option.detail }))).toStrictEqual([
+        { name: "Plants", detail: "Vegan" },
+        { name: "Everything", detail: null },
+      ]);
+    });
+
     it("AC1: a product with no option types is found, with none", async () => {
       await addProduct({ name: "Bare", ...SETTINGS, optionTypes: [] });
       expect(await repo.findProductByName("Bare")).toMatchObject({ name: "Bare", optionTypes: [] });

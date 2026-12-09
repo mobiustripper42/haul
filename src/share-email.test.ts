@@ -100,6 +100,18 @@ describe("AC1 — the send", () => {
   });
 });
 
+// Issue 385 stage 2: main's email port (issue 341) names each message's member and template, for its email_sent row; the
+// share confirmation, built by hand as the Supper Club's is, names itself shareConfirmation.
+describe("issue 385 — the confirmation names its member and template", () => {
+  it("AC1 (issue 385): the message carries the member's id and shareConfirmation", async () => {
+    const email = new FakeEmail();
+    await deliverShareConfirmation(email, member({ id: "0a7e5c1d-2b3f-4e5a-8c9d-0e1f2a3b4c5d" }), confirmation(), season, ACCOUNT_URL, SITE_URL);
+    expect(email.sent.map(({ memberId, template }) => ({ memberId, template }))).toEqual([
+      { memberId: "0a7e5c1d-2b3f-4e5a-8c9d-0e1f2a3b4c5d", template: "shareConfirmation" },
+    ]);
+  });
+});
+
 describe("AC2 — what was bought, what was charged, and when and where to collect it", () => {
   it("AC2: the body carries, in order, the option line, the charge date and amount, the first pickup, the pickup weekday twice, the season's first and last dates, the account link and the legal links", async () => {
     const { text } = await sent();

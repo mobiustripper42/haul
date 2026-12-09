@@ -80,6 +80,17 @@ describe("AC1 (issue 58) — the send", () => {
   });
 });
 
+// Issue 341: the confirmation, built by hand rather than by renderEmail, names its member and itself.
+describe("AC2 (issue 341) — the confirmation names its member and template", () => {
+  it("AC2 (issue 341): the message carries the member's id and signupConfirmation", async () => {
+    const email = new FakeEmail();
+    await deliverSignupConfirmation(email, member({ id: "0a7e5c1d-2b3f-4e5a-8c9d-0e1f2a3b4c5d" }), confirmation(), ACCOUNT_URL, SITE_URL);
+    expect(email.sent.map(({ memberId, template }) => ({ memberId, template }))).toEqual([
+      { memberId: "0a7e5c1d-2b3f-4e5a-8c9d-0e1f2a3b4c5d", template: "signupConfirmation" },
+    ]);
+  });
+});
+
 describe("AC4 (issue 58) — the values, in order", () => {
   it("AC4: the body carries the member's name, the option lines, the charge date and amount, the weekly amount and the first pickup, in that order", async () => {
     const { text } = await sent();

@@ -2,7 +2,8 @@ import type { Repository } from "./ports/repository.js";
 
 export const SUPPER_CLUB_PRODUCT_NAME = "Supper Club";
 
-export type ProductOption = { id: string; name: string; priceCents: number; position: number };
+/** `detail` is the option's second word (issue 325), shown beside its name in some places; absent or null reads as none. */
+export type ProductOption = { id: string; name: string; priceCents: number; position: number; detail?: string | null };
 
 /** `menuTexts` marks the type whose options each get a menu text (issue 140), at most one per product; absent reads as false. */
 export type ProductOptionType = { id: string; name: string; position: number; menuTexts?: boolean; options: ProductOption[] };
@@ -97,7 +98,7 @@ export function isPrepaid(product: Pick<ProductWithOptions, "billing">): boolean
   return product.billing === "prepaid";
 }
 
-/** The product's option type marked `menuTexts`, the one a menu has a text for each option of (issue 243). */
+/** The product's option type marked `menuTexts`, the one whose options are the meals a menu is read for (issue 243). */
 export function menuTextsType(product: ProductWithOptions): ProductOptionType | undefined {
   return product.optionTypes.find((candidate) => candidate.menuTexts === true);
 }

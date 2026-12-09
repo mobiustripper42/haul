@@ -1,5 +1,5 @@
-// Issue 9, AC22: clientIpFrom — believe cf-connecting-ip only behind a Cloudflare hop (DEC-002),
-// and the shipped range list is all CIDRs.
+// Issue 9, AC22: clientIpFrom — believe cf-connecting-ip only behind a Cloudflare hop, and the
+// shipped range list is all CIDRs.
 import { isIP } from "node:net";
 import { describe, expect, it } from "vitest";
 import { clientIpFrom } from "./client-ip.js";

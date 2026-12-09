@@ -1,5 +1,5 @@
 // Issue 142: the skips download at the route, with `next/headers` faked and the composition root mocked, as
-// app/admin/members.csv/route.test.ts calls its route. The response's headers are `csvResponse`'s
+// app/admin/products/[product]/members.csv/route.test.ts calls its route. The response's headers are `csvResponse`'s
 // (app/admin/csv-response.test.ts) and the CSV's rules `skipsCsv`'s (src/week-lists.test.ts): this checks the
 // filename and the body, for one offered and one fallen-back week.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,5 +137,25 @@ describe("issue 291 — the skips under their product", () => {
     const skips = vi.spyOn(services.repo, "listWeekBoxes");
     await expect(notFoundOf(getFor(season.id, `?week=${FEB_14}`))).resolves.toBe(true);
     expect(skips).not.toHaveBeenCalled();
+  });
+});
+
+// Issue 340, AC3: the download records the admin's own export event: the file, and the week's skips as rows, the
+// header not among them.
+describe("AC3 (issue 340) — the download is recorded", () => {
+  it("AC3: an admin's download records exactly one export event, keyed and acted by the admin, with the filename it sent and the week's two skips as rows", async () => {
+    await signInAs(services.repo, request.current, services.secret, "admin");
+    const [admin] = await services.repo.listAdmins();
+    if (!admin) throw new Error("no admin signed in");
+    await fourMembers(services.repo, product);
+    const tam = await subscribe(services.repo, product, { email: "tam@example.com", firstName: "Tam", lastName: "Okafor", phone: "2165551234" }, ["2 people", "Standard"]);
+    expect(await services.repo.skipWeek(tam.subscriptionId, FEB_14)).toBe(true);
+
+    // February 14: Lan's skip (fourMembers) and Tam's.
+    const response = await get(`?week=${FEB_14}`);
+
+    expect(services.repo.events()).toEqual([
+      { kind: "export", memberId: admin.id, detail: { file: filenameOf(response), rows: 2 }, actor: { member: admin.id } },
+    ]);
   });
 });

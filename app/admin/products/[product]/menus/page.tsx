@@ -1,4 +1,3 @@
-import { menuOptions } from "@core/menus.js";
 import { Button } from "../../../../../components/ui/button";
 import { Card } from "../../../../../components/ui/card";
 import { Heading } from "../../../../../components/ui/heading";
@@ -24,8 +23,8 @@ type Query = Record<string, string | string[] | undefined>;
 const one = (value: string | string[] | undefined): string | undefined => (Array.isArray(value) ? value[0] : value);
 
 /**
- * The menu library: every menu, most recently saved first, with search in the browser, New menu, and on each row Edit and
- * Duplicate (issue 140). A save lands here with `?saved=<menu id>`, which says "Saved {name}." for a menu that is there.
+ * The menu library: every menu, most recently saved first, with search in the browser, New menu, and on each row the menu's
+ * name, which opens its editor, and Duplicate (issue 140). A save lands here with `?saved=<menu id>`, which says "Saved {name}." for a menu that is there.
  */
 export default async function AdminMenus({ params, searchParams }: { params: Promise<{ product: string }>; searchParams: Promise<Query> }) {
   await requireAdmin();
@@ -40,10 +39,7 @@ export default async function AdminMenus({ params, searchParams }: { params: Pro
       {await SiteHeader({ account: "none", current: "admin-menus", product })}
       <Shell>
         <div className="flex w-full max-w-page flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <Heading>{t("admin.menus.title")}</Heading>
-            <Hint>{t("admin.menus.hint")}</Hint>
-          </div>
+          <Heading>{t("admin.menus.title")}</Heading>
           <div className="flex">
             <Button kind="primary" href={adminMenuNewPath(product.id)}>
               {t("admin.menus.new")}
@@ -60,13 +56,11 @@ export default async function AdminMenus({ params, searchParams }: { params: Pro
               <MenusList
                 menus={menus}
                 productId={product.id}
-                firstOption={menuOptions(calendar.product)[0]?.id ?? null}
                 assigned={Object.fromEntries(menus.map((menu) => [menu.id, assignedLine(menu.id, calendar, t, language)]))}
                 text={{
                   search: t("admin.menus.search"),
                   searchPlaceholder: t("admin.menus.searchPlaceholder"),
                   noMatch: t("admin.menus.noMatch", { q: "{q}" }),
-                  edit: t("admin.menus.edit"),
                   duplicate: t("admin.menus.duplicate"),
                 }}
               />

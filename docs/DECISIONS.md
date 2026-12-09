@@ -20,8 +20,8 @@ in the sibling repo and are background, not rulings for Haul.
 
 ### Stack & hosting
 - DEC-001 — Stack: Next.js and Postgres; the hosts are chosen when their accounts exist
-- DEC-002 — Cloudflare's proxy sits in front of the app host
-- DEC-003 — Every scheduled run is idempotent; the scheduler is chosen with the host
+- DEC-002 — No proxy in front of Vercel
+- DEC-003 — Every scheduled run is idempotent; Vercel Cron fires it
 - DEC-010 — Outside services sit behind ports with fakes; real adapters are chosen late
 - DEC-011 — Vitest and ESLint; the gate type-checks, lints, tests and builds
 - DEC-012 — Dev and build run on webpack, not Turbopack
@@ -60,6 +60,9 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-033 — A week credit holds the picks in effect for the week it answers for
 - DEC-037 — The app connects as haul_app, which cannot rewrite the audit log or truncate
 - DEC-065 — A product's pickup days are day counts from its week's Sunday
+- DEC-070 — A menu is one dish per kind, with a swap per later meal
+- DEC-071 — Every event on the system is recorded
+- DEC-072 — A sent email is recorded at the email port
 
 ### Product rules
 - DEC-007 — Configuration is edited with SQL and seeds, not admin screens

@@ -31,7 +31,11 @@ export function MealPickers({
           options={type.options.map((option) => ({
             value: option.id,
             label: option.name,
-            ...(option.priceCents > 0 ? { detail: t(priceKey, { price: formatUsdWhole(option.priceCents) }) } : {}),
+            ...(option.priceCents > 0
+              ? { detail: t(priceKey, { price: formatUsdWhole(option.priceCents) }) }
+              : option.detail
+                ? { detail: option.detail }
+                : {}),
           }))}
           selected={selected[type.id] ?? ""}
         />

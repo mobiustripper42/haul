@@ -1,17 +1,17 @@
 "use server";
 
 // New menu's and Edit menu's server actions (issue 140). Each calls `requireAdmin` first, checks the form against the
-// product's current menu options, and writes under `withActor` so the audit trigger names the admin. A failed check
-// returns the state `useActionState` hands the form, with everything as typed and the errors, and writes nothing: two
-// menu texts can outgrow a cookie's 4 KB, so the draft is not kept in one.
+// dish kinds and the product's meals, and writes under `withActor` so the audit trigger names the admin. A failed check
+// returns the state `useActionState` hands the form, with everything as typed and the errors, and writes nothing: the
+// draft is not kept in a cookie. Issue 321: a dish for each kind and a swap for each meal after the first.
 import { redirect } from "next/navigation";
-import { checkMenu, menuOptions, menuText, type MenuErrors, type MenuInput } from "@core/menus.js";
+import { checkMenu, mealRoles, type MenuErrors, type MenuInput } from "@core/menus.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { requireAdminProduct } from "../../../admin-product";
 import { adminProductPath } from "../../../../paths";
 import { getRepository } from "../../../../services";
 import { requireAdmin } from "../../../../session";
-import { MENU_NAME_FIELD, MENU_SAVED_PARAM, menuTextField, type MenuFormState } from "./shared";
+import { dishField, MENU_NAME_FIELD, MENU_SAVED_PARAM, swapField, type MenuFormState } from "./shared";
 
 /** A form value exactly as posted: neither trimmed nor with its line breaks changed; "" when not posted. */
 const posted = (formData: FormData, field: string): string => {
@@ -19,19 +19,42 @@ const posted = (formData: FormData, field: string): string => {
   return typeof value === "string" ? value : "";
 };
 
-const hasErrors = (errors: MenuErrors): boolean => errors.name !== undefined || Object.keys(errors.texts).length > 0;
+const hasErrors = (errors: MenuErrors): boolean =>
+  errors.name !== undefined || errors.menu !== undefined || Object.keys(errors.dishes).length > 0 || Object.keys(errors.swaps).length > 0;
 
 /**
- * What the form posted, checked against the product's menu options: the state to hand back when something is at fault,
- * or the input to store, cleaned.
+ * What the form posted, checked against the dish kinds and the product's meals: the state to hand back when something is
+ * at fault, or the input to store, cleaned: trimmed, a blank dish or swap left out. A swap is read only for a meal after
+ * the first, so none is saved against any other option.
  */
 async function readForm(product: ProductWithOptions, formData: FormData): Promise<{ state: MenuFormState } | { input: MenuInput }> {
-  const options = menuOptions(product);
+  const { first, later } = mealRoles(product);
+  const kinds = await getRepository().listDishKinds();
   const name = posted(formData, MENU_NAME_FIELD);
-  const texts = Object.fromEntries(options.map((option) => [option.id, posted(formData, menuTextField(option.id))]));
-  const errors = checkMenu({ name, texts }, options);
-  if (hasErrors(errors)) return { state: { name, texts, errors } };
-  return { input: { name: name.trim(), texts: Object.fromEntries(Object.entries(texts).map(([id, text]) => [id, menuText(text)])) } };
+  const typed = kinds.map((kind) => ({
+    kindId: kind.id,
+    name: posted(formData, dishField(kind.id)),
+    swaps: Object.fromEntries(later.map((meal) => [meal.id, posted(formData, swapField(kind.id, meal.id))])),
+  }));
+  const errors = checkMenu({ name, dishes: typed }, kinds, first ? [first, ...later] : []);
+  if (hasErrors(errors)) {
+    return {
+      state: {
+        name,
+        dishes: Object.fromEntries(typed.map((dish) => [dish.kindId, dish.name])),
+        swaps: Object.fromEntries(typed.map((dish) => [dish.kindId, dish.swaps])),
+        errors,
+      },
+    };
+  }
+  const dishes = typed
+    .filter((dish) => dish.name.trim() !== "")
+    .map((dish) => ({
+      kindId: dish.kindId,
+      name: dish.name.trim(),
+      swaps: Object.fromEntries(Object.entries(dish.swaps).flatMap(([optionId, swap]) => (swap.trim() === "" ? [] : [[optionId, swap.trim()]]))),
+    }));
+  return { input: { name: name.trim(), dishes } };
 }
 
 /** The product's list, with the menu just saved named in a notice. */
@@ -46,7 +69,7 @@ export async function createMenu(productId: string, _state: MenuFormState, formD
   redirect(savedPath(productId, menu.id));
 }
 
-/** Replaces the menu `id`'s name and texts. An unknown id goes back to the list with no notice, writing nothing. */
+/** Replaces the menu `id`'s name, dishes and swaps. An unknown id goes back to the list with no notice, writing nothing. */
 export async function saveMenu(productId: string, id: string, _state: MenuFormState, formData: FormData): Promise<MenuFormState> {
   const admin = await requireAdmin();
   const form = await readForm(await requireAdminProduct(productId, "menus"), formData);

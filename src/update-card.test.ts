@@ -176,6 +176,7 @@ function chargesTakenWithNoAnswer() {
 /** The receipt the charge run sends for a week, as its member reads it. */
 const receipt = (week: PickupWeek, cents: number) => ({
   to: ada.member.email,
+  memberId: ada.member.id,
   ...renderEmail("receipt", "en", { amount: formatUsdWhole(cents), date: formatPickupDate(clevelandDate(PAID_AT), "en"), week: weekTitle(en, week, "en") }, SITE_URL),
 });
 
