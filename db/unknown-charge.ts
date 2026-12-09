@@ -1,6 +1,6 @@
 /**
- * `npm run db:unknown-charge [email] [url]` (issue 296): sets one member's paid signup row back to `pending`, its
- * `charge_sent_at` still set, and raises its `amount_cents` by 100, so the charge run's next lookup finds Square's payment
+ * `npm run db:unknown-charge [email] [url]` (issue 296): sets one member's paid signup row back to `pending` with its charge
+ * out (`charge_sent_at` set again: marking a row paid clears it), and raises its `amount_cents` by 100, so the charge run's next lookup finds Square's payment
  * for the wrong amount, can't confirm it and emails the admins. By-hand tooling for the recipe, not a seed: it needs a
  * subscription the app made. No test.
  *
@@ -36,7 +36,6 @@ export async function unknownCharge({ email, url }: { email: string | null; url:
          join subscriptions s on s.id = l.subscription_id
          join members m on m.id = s.member_id
         where l.status = 'paid'
-          and l.charge_sent_at is not null
           and l.pickup_date = (select min(first.pickup_date) from ledger first where first.subscription_id = s.id)
           and ($1::text is null or lower(m.email) = lower($1))
         order by l.pickup_date, l.id`,
@@ -47,7 +46,7 @@ export async function unknownCharge({ email, url }: { email: string | null; url:
       const which = email === null ? "paid signup rows" : `paid signup rows for ${email}`;
       throw new Error(`Expected exactly one of ${which}, found ${rows.length}. ${email === null && rows.length > 1 ? "Pass the member's email." : ""}`.trim());
     }
-    await db.query("update ledger set status = 'pending', paid_at = null, square_payment_id = null, amount_cents = amount_cents + 100 where id = $1", [found.id]);
+    await db.query("update ledger set status = 'pending', charge_sent_at = now(), paid_at = null, square_payment_id = null, amount_cents = amount_cents + 100 where id = $1", [found.id]);
     return found.email;
   } finally {
     await db.end();
