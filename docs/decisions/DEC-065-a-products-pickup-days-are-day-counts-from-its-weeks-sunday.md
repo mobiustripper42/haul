@@ -1,16 +1,16 @@
 ---
-schema: 1
+schema: 2
 id: DEC-065
 title: "A product's pickup days are day counts from its week's Sunday"
 topic: "Data model"
 status: "active"
 date: "2026-12-02"
-ruling: "A product's ordinary pickup days are two whole numbers on its row, counted from its week's Sunday: 0 is that Sunday, -3 the Thursday before. The week keeps its Sunday label (DEC-031)."
-claims:
-  - kind: "column"
-    target: "products.pickup_first_offset"
-  - kind: "file"
-    target: "src/pickup-week.ts"
+shapes:
+  - "docs/SPEC.md §7.2"
+choice: "A product's pickup days are two whole numbers on its row, counted from its week's Sunday; the week keeps its Sunday label (DEC-031)."
+rejected:
+  - option: "A database check on the two numbers"
+    why: "The developer writes them (DEC-007), in a seed read in its pull request."
 revisit_if: "An admin can write a product's pickup days (task 4.1), or they must change mid-season without changing past weeks"
 ---
 

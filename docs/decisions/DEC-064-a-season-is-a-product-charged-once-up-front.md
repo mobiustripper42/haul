@@ -1,22 +1,18 @@
 ---
-schema: 1
+schema: 2
 id: DEC-064
 title: "A season is a product charged once up front"
 topic: "Payments"
 status: "active"
 date: "2026-11-30"
-ruling: "A season is a product charged once up front. A share is a subscription to it, and its one payment is the ledger row for its first pickup week. The charge run resolves every product's lost charges and enrols weeks for weekly products only."
-claims:
-  - kind: "column"
-    target: "products.billing"
-  - kind: "file"
-    target: "src/charge-run.ts"
+shapes:
+  - "docs/SPEC.md §6.2"
+  - "docs/SPEC.md §7.3"
+choice: "A season is a product charged once up front: a share is a subscription to it, paid by its first pickup week's ledger row."
+rejected:
+  - option: "Mark a share by subscriptions.weekly_cents"
+    why: "Enrolment never reads weekly_cents, so products.billing marks it and code reads billing (isPrepaid)."
 revisit_if: "A share is paid in more than one payment or pro-rated, or task 4.4 enrols a prepaid product's weeks"
-amends_spec:
-  - section: "6.2"
-    scope: "a share is paid once, on its first pickup week's ledger row"
-  - section: "7.3"
-    scope: "the charge run resolves every product's lost charges"
 ---
 
 ## DEC-064: A season is a product charged once up front
