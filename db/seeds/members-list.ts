@@ -34,10 +34,10 @@ const PETRA: Person = { email: "petra.lindqvist@example.com", firstName: "Petra"
 const KIT = { email: "kit.vandermeer@example.com", firstName: "Kit", lastName: "Vandermeer", phone: "(216) 555-0138", createdAt: "2026-11-21T15:00:00Z" } as const;
 
 const HELD: readonly Held[] = [
-  { who: NIA, picks: ["Portioned for 2", "Vegan"], joined: "2026-11-03", cancelled: "2026-11-17" },
-  { who: NIA, picks: ["Portioned for 4", "Standard"], joined: "2026-11-24", cancelled: null },
-  { who: PETRA, picks: ["Portioned for 2", "Standard"], joined: "2026-10-05", cancelled: "2026-10-26", unspentCredit: true },
-  { who: PETRA, picks: ["Portioned for 4", "Vegan"], joined: "2026-11-09", cancelled: "2026-11-30" },
+  { who: NIA, picks: ["Portioned for 2", "Herbivore"], joined: "2026-11-03", cancelled: "2026-11-17" },
+  { who: NIA, picks: ["Portioned for 4", "Omnivore"], joined: "2026-11-24", cancelled: null },
+  { who: PETRA, picks: ["Portioned for 2", "Omnivore"], joined: "2026-10-05", cancelled: "2026-10-26", unspentCredit: true },
+  { who: PETRA, picks: ["Portioned for 4", "Herbivore"], joined: "2026-11-09", cancelled: "2026-11-30" },
 ];
 
 /** A fixed subscription id for the nth subscription, apart from the `subscribers` seed's, so a second run finds the row it made. */

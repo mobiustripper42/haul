@@ -1,5 +1,5 @@
 import { adminMemberPath } from "./admin-paths.js";
-import { renderEmail, siteLink } from "./email-templates.js";
+import { renderEmail, siteLink, type EmailTemplateName } from "./email-templates.js";
 import { employeeDiscountPercent, memberSignupConfirmation } from "./employee-discount.js";
 import { createTranslator, pluralKey, type Language, type Translator } from "./i18n.js";
 import {
@@ -180,7 +180,7 @@ async function tellAdmins(deps: ChargeRunDeps, rows: UnknownRow[], report: Charg
       if (sent.length === 0) continue;
       const count = t(pluralKey(admin.language, "email.chargeUnknown.count", sent.length), { n: sent.length });
       const message = renderEmail("chargeUnknown", admin.language, { count, rows: lines.join("\n") }, siteUrl);
-      await email.send({ to: admin.email, subject: message.subject, text: message.text });
+      await email.send({ to: admin.email, memberId: admin.id, template: "chargeUnknown", subject: message.subject, text: message.text });
       report.told++;
       for (const each of sent) {
         await recordEventAs(repo, CHARGE_RUN_ACTOR, { kind: "charge_unknown_told", memberId: admin.id, detail: { ledgerId: each.row.ledgerId } });
@@ -329,7 +329,7 @@ async function recordUnknown(
 const sendMemberEmail = (
   deps: ChargeRunDeps,
   memberId: string,
-  render: (member: Member) => Promise<{ subject: string; text: string } | null>,
+  render: (member: Member) => Promise<{ template: EmailTemplateName; subject: string; text: string } | null>,
 ): Promise<void> => sendEmailTo(deps, "charge run", memberId, render);
 
 /**

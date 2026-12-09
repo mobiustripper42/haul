@@ -535,6 +535,16 @@
 }
 
 /*
+ * Hidden from lg: the Supper Club page's jump to the join card (issue 322), which sits beside the column from there.
+ * Outside every @layer, as `.wide-only` is.
+ */
+@media (width >= 64rem) {
+  .narrow-only {
+    display: none;
+  }
+}
+
+/*
  * Hidden below lg: a pane page's left column, its "Back to your choices" and the header's account link.
  * Outside every @layer on purpose: an unlayered rule beats the utilities layer, so a `flex` beside it
  * on the same element cannot show it again. 64rem is Tailwind's lg.

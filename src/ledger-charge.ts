@@ -1,5 +1,5 @@
 import { sha256Key } from "./customer-match.js";
-import { renderEmail } from "./email-templates.js";
+import { renderEmail, type EmailTemplateName } from "./email-templates.js";
 import { createTranslator, type Language } from "./i18n.js";
 import type { Member } from "./members.js";
 import { formatUsdWhole } from "./money.js";
@@ -291,13 +291,13 @@ export async function sendMemberEmail(
   deps: { repo: Repository; email: EmailPort },
   source: string,
   memberId: string,
-  render: (member: Member) => Promise<{ subject: string; text: string } | null>,
+  render: (member: Member) => Promise<{ template: EmailTemplateName; subject: string; text: string } | null>,
 ): Promise<void> {
   try {
     const member = await deps.repo.findMemberById(memberId);
     if (!member) return;
     const message = await render(member);
-    if (message) await deps.email.send({ to: member.email, subject: message.subject, text: message.text });
+    if (message) await deps.email.send({ to: member.email, memberId: member.id, template: message.template, subject: message.subject, text: message.text });
   } catch (error) {
     logStepFailure(source, "email", error);
   }
@@ -317,7 +317,7 @@ export async function renderReceipt(
   paidAt: Date,
   member: Member,
   siteUrl: string,
-): Promise<{ subject: string; text: string }> {
+): Promise<{ template: "receipt"; subject: string; text: string }> {
   const week = await weekNamed(repo, product, row.pickupDate, member.language);
   return renderEmail(
     "receipt",

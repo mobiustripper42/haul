@@ -48,6 +48,27 @@ describe.skipIf(!up)(`AC12's seed — subscribers against <test db>_subscribers$
       )
     ).rows;
 
+  /**
+   * Issue 325: each Supper Club subscription's set of picks (one per `from_week`) that is not one option of each of the
+   * product's option types, with the option types it picks from: [] when every subscription holds exactly one of each.
+   */
+  const picksShort = async () =>
+    (
+      await pool.query<{ subscription_id: string; picked: string[] }>(
+        `select s.id as subscription_id,
+                coalesce(array_agg(t.name order by t.position) filter (where so.option_id is not null), '{}') as picked
+           from subscriptions s
+           join products p on p.id = s.product_id
+           left join subscription_options so on so.subscription_id = s.id
+           left join options o on o.id = so.option_id and o.option_type_id = so.option_type_id
+           left join option_types t on t.id = o.option_type_id
+          where p.name = 'Supper Club'
+          group by s.id, so.from_week, p.id
+         having count(distinct o.option_type_id) <> (select count(*) from option_types where product_id = p.id)
+             or count(so.option_id) <> count(distinct so.option_type_id)`,
+      )
+    ).rows;
+
   it("AC12 (seed): from an emptied database, 12 members each hold one active Supper Club subscription with a paid ledger row", async () => {
     await runSeed("subscribers", url);
 
@@ -62,11 +83,19 @@ describe.skipIf(!up)(`AC12's seed — subscribers against <test db>_subscribers$
     await runSeed("subscribers", url);
 
     expect([...new Set((await subscriptions()).map((row) => row.meal))].sort()).toEqual([
-      "Portioned for 2 · Standard",
-      "Portioned for 2 · Vegan",
-      "Portioned for 4 · Standard",
-      "Portioned for 4 · Vegan",
+      "Portioned for 2 · Herbivore",
+      "Portioned for 2 · Omnivore",
+      "Portioned for 4 · Herbivore",
+      "Portioned for 4 · Omnivore",
     ]);
+  });
+
+  // Issue 325, AC6: the seed picks by the menu options' new names, one option of each option type per subscription.
+  it("AC6 (issue 325): from an emptied database, every subscription the seed makes holds one option of each of the Supper Club's option types", async () => {
+    await runSeed("subscribers", url);
+
+    expect(await picksShort()).toEqual([]);
+    expect((await subscriptions()).length, "the seed makes subscriptions").toBeGreaterThan(0);
   });
 
   it("AC5 (issue 102): every member's first pickup is 2026-10-25", async () => {

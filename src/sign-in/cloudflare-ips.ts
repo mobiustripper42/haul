@@ -1,6 +1,7 @@
 /**
  * Cloudflare's published address ranges — the list `client-ip.ts` checks the hop against before it
- * believes `cf-connecting-ip` (DEC-002).
+ * believes `cf-connecting-ip`. Production has no proxy (DEC-002); the list is kept for one that
+ * comes back.
  *
  * Copied by hand from https://www.cloudflare.com/ips (IPv4 and IPv6), which Cloudflare says to
  * re-check regularly: this is muster's copy, `muster/app/lib/cloudflare-ips.ts`, with its date. When

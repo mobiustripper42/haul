@@ -1,7 +1,8 @@
 /**
  * Dev seeds: named, re-runnable data for by-hand checks. `npm run db:seed:<name>` loads one into
- * haul_dev (or the URL given). Production's configuration is edited with SQL (DEC-007); the one
- * exception is the first write of `supper-club` or `summer-2027` with `--production` (issues 60, 284), below.
+ * haul_dev (or the URL given). Production's configuration is edited with SQL (DEC-007); the
+ * exceptions are the first writes of `supper-club`, `summer-2027` and `menu-library` with `--production` (issues 60, 284,
+ * 323), below.
  *
  * The rules every seed keeps; `db/seed.test.ts` runs every seed in `SEEDS` against them:
  * - Alone (AC3): a seed that needs another seed's rows makes them itself.
@@ -11,7 +12,7 @@
  * - Only its own rows (AC6): a seed puts back the columns it names on the rows it names, and
  *   touches nothing else. Upsert, never delete-and-reinsert: an `id` survives a re-run.
  * - Local only (AC9): `runSeed` refuses a URL whose host is not the dev box, before connecting;
- *   the exception is `supper-club` or `summer-2027` with `production` (issues 60, 284).
+ *   the exceptions are `supper-club`, `summer-2027` and `menu-library` with `production` (issues 60, 284, 323).
  * - Rows only: schema changes go through migrations (DEC-013).
  *
  * Adding a seed: a file `db/seeds/<name>.ts` exporting `seed`, a key in `SEEDS`, and a
@@ -22,6 +23,7 @@ import { createClient, LOCAL_HOSTS, OVERRIDE_HOST_PARAMS } from "../src/adapters
 import type { Client } from "../src/adapters/pg-connect.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../src/products.js";
 import { DEFAULT_DATABASE_URL } from "./migrate.js";
+import { loadMenuLibrary } from "./menu-library.js";
 import { seed as accountWeeks } from "./seeds/account-weeks.js";
 import { seed as details } from "./seeds/details.js";
 import { seed as fall2026 } from "./seeds/fall-2026.js";
@@ -79,33 +81,42 @@ export function assertLocalUrl(url: string): void {
 }
 
 /**
- * Each seed `production` may run (issues 60 and 284), to the name of the product it writes. A seed
- * here is refused when a product of that name is already there, so each writes once, per product.
+ * The seeds `production` may run, each with what must not be there yet, so it writes once: `supper-club` writes
+ * production's Supper Club configuration (issue 60) and `summer-2027` its season (issue 284), each refused when a product
+ * of its name is already there, so each writes once, per product; `menu-library` writes Lenny's ten menus on no week
+ * (issue 323), refused unless `menus` is empty. `menu-library` is not in `SEEDS`: it is not an npm script, and a dev run
+ * refuses it as an unknown name.
  */
-const PRODUCTION_SEEDS: Readonly<Record<string, string>> = {
-  "supper-club": SUPPER_CLUB_PRODUCT_NAME,
-  "summer-2027": SUMMER_CSA_2027_PRODUCT_NAME,
+const PRODUCTION_SEEDS: Readonly<Record<string, { run: Seed; absent: { product: string } | { empty: "menus" } }>> = {
+  "supper-club": { run: supperClub, absent: { product: SUPPER_CLUB_PRODUCT_NAME } },
+  "summer-2027": { run: summer2027, absent: { product: SUMMER_CSA_2027_PRODUCT_NAME } },
+  "menu-library": {
+    run: async (db) => {
+      await loadMenuLibrary(db);
+    },
+    absent: { empty: "menus" },
+  },
 };
 
 /**
  * Runs the seed called `name` against the database at `url`, in one transaction.
  *
- * `production` skips the local-host guard for the seeds in `PRODUCTION_SEEDS` alone, and refuses when
- * the product a seed writes is already there, so it writes that product once; after that it is edited
- * with SQL (DEC-007).
+ * `production` skips the local-host guard for the seeds in `PRODUCTION_SEEDS` alone, and refuses when what the seed
+ * writes is already there, so it writes once; after that it is edited with SQL (DEC-007). Any other name gets the
+ * production refusal.
  */
 export async function runSeed(
   name: string,
   url: string = DEFAULT_DATABASE_URL,
   { production = false }: { production?: boolean } = {},
 ): Promise<void> {
-  const run = Object.hasOwn(SEEDS, name) ? SEEDS[name] : undefined;
+  const allowed = production && Object.hasOwn(PRODUCTION_SEEDS, name) ? PRODUCTION_SEEDS[name] : undefined;
+  if (production && !allowed) {
+    throw new Error(`Refusing to run: --production runs only ${Object.keys(PRODUCTION_SEEDS).join(", ")}.`);
+  }
+  const run = allowed?.run ?? (Object.hasOwn(SEEDS, name) ? SEEDS[name] : undefined);
   if (!run) {
     throw new Error(`No seed named "${name}". Seeds: ${Object.keys(SEEDS).join(", ")}.`);
-  }
-  const productionProduct = Object.hasOwn(PRODUCTION_SEEDS, name) ? PRODUCTION_SEEDS[name] : undefined;
-  if (production && productionProduct === undefined) {
-    throw new Error(`Refusing to run: --production runs only ${Object.keys(PRODUCTION_SEEDS).join(", ")}.`);
   }
   if (!production) assertLocalUrl(url);
   const db = createClient(url);
@@ -113,8 +124,14 @@ export async function runSeed(
   try {
     await db.query("begin");
     try {
-      if (production && (await db.query("select 1 from products where name = $1", [productionProduct])).rows.length > 0) {
-        throw new Error(`Refusing to run: the product "${productionProduct}" is already there. It is written once; edit it with SQL.`);
+      if (allowed && "product" in allowed.absent) {
+        const product = allowed.absent.product;
+        if ((await db.query("select 1 from products where name = $1", [product])).rows.length > 0) {
+          throw new Error(`Refusing to run: the product "${product}" is already there. It is written once; edit it with SQL.`);
+        }
+      }
+      if (allowed && "empty" in allowed.absent && (await db.query(`select 1 from ${allowed.absent.empty} limit 1`)).rows.length > 0) {
+        throw new Error(`Refusing to run: ${allowed.absent.empty} is not empty. Production's ${name} is written once; edit it with SQL.`);
       }
       await run(db);
       await db.query("commit");
@@ -134,7 +151,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const production = args.includes("--production");
   const [name, url] = args.filter((a) => a !== "--production");
   if (!name) {
-    console.error(`Usage: tsx db/seed.ts <name> [url] [--production]. Seeds: ${Object.keys(SEEDS).join(", ")}.`);
+    console.error(
+      `Usage: tsx db/seed.ts <name> [url] [--production]. Seeds: ${Object.keys(SEEDS).join(", ")}. With --production: ${Object.keys(PRODUCTION_SEEDS).join(", ")}.`,
+    );
     process.exit(1);
   }
   if (production && !url) {

@@ -28,9 +28,12 @@ const outbox = (route: { GET: (request: Request) => Response | Promise<Response>
   Promise.resolve(route.GET(new Request(`http://localhost:4100/dev/outbox${query}`)));
 
 const SUBJECT = "Your OCF Member Portal sign-in code";
-const eric1 = { to: "eric@ocf.xx", subject: SUBJECT, text: "Your sign-in code is 111111." };
-const lenny = { to: "lenny@ocf.xx", subject: SUBJECT, text: "Your sign-in code is 222222." };
-const eric2 = { to: "eric@ocf.xx", subject: SUBJECT, text: "Your sign-in code is 333333." };
+// Issue 341: a message names its member and template; the outbox lists only { to, subject, text }.
+const sentAs = (to: string, text: string) => ({ to, subject: SUBJECT, text, memberId: "6f1c2a52-8f7e-4c3b-9d0a-1b2c3d4e5f60", template: "signInCode" as const });
+const listed = ({ to, subject, text }: { to: string; subject: string; text: string }) => ({ to, subject, text });
+const eric1 = sentAs("eric@ocf.xx", "Your sign-in code is 111111.");
+const lenny = sentAs("lenny@ocf.xx", "Your sign-in code is 222222.");
+const eric2 = sentAs("eric@ocf.xx", "Your sign-in code is 333333.");
 
 afterEach(() => {
   vi.doUnmock("../../services");
@@ -46,17 +49,17 @@ describe("AC6 — on the e2e server (E2E=1) outside production, GET /dev/outbox?
 
     const response = await outbox(route, `?to=${encodeURIComponent("eric@ocf.xx")}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ messages: [eric1, eric2] });
+    expect(await response.json()).toEqual({ messages: [eric1, eric2].map(listed) });
   });
 
   it("AC6: matches ignoring case and surrounding space, on the query and on each message's to, and returns to as it was sent", async () => {
     const { services, route } = await load({ NODE_ENV: "development", E2E: "1" });
-    const shouted = { to: " Eric@OCF.xx ", subject: SUBJECT, text: "Your sign-in code is 444444." };
+    const shouted = sentAs(" Eric@OCF.xx ", "Your sign-in code is 444444.");
     for (const message of [shouted, lenny, eric1]) await services.getEmail().send(message);
 
     const response = await outbox(route, `?to=${encodeURIComponent("  ERIC@ocf.XX ")}`);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ messages: [shouted, eric1] });
+    expect(await response.json()).toEqual({ messages: [shouted, eric1].map(listed) });
   });
 
   it("AC6: an address with no messages returns 200 and { messages: [] }", async () => {

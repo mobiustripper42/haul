@@ -1,12 +1,13 @@
 /**
  * The `supper-club` seed (issue #53): the Supper Club product, its two option types and four
- * options. Each row is upserted on its unique name and puts back only the columns it names, so an
+ * options, and (issue 321) the five kinds of dish. Each row is upserted on its unique name and puts back only the columns it names, so an
  * `id` survives a second run and a row the seed doesn't name (another product, another option) is
  * left alone. Names, prices and the first pickup are Lenny's answers (`docs/sources/2026-11-07-lenny-answers.md`).
  *
  * Cutoff is Monday (ISO weekday 1) at `24:00`, the end of the day, in America/New_York (DEC-017).
  */
 import type { Client } from "../../src/adapters/pg-connect.js";
+import { SEED_DISH_KINDS } from "../../src/menus.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../../src/products.js";
 import {
   EMPLOYEE_DISCOUNT_PERCENT_DEFAULT,
@@ -40,7 +41,7 @@ const OPTION_TYPES: ReadonlyArray<{
   position: number;
   /** The type whose options each get a menu text (issue 140). */
   menuTexts: boolean;
-  options: ReadonlyArray<{ name: string; priceCents: number; position: number }>;
+  options: ReadonlyArray<{ name: string; priceCents: number; position: number; detail?: string }>;
 }> = [
   {
     name: "How many people",
@@ -56,8 +57,8 @@ const OPTION_TYPES: ReadonlyArray<{
     position: 2,
     menuTexts: true,
     options: [
-      { name: "Standard", priceCents: 0, position: 1 },
-      { name: "Vegan", priceCents: 0, position: 2 },
+      { name: "Herbivore", detail: "Vegan", priceCents: 0, position: 1 },
+      { name: "Omnivore", detail: "Non-Vegan", priceCents: 0, position: 2 },
     ],
   },
 ];
@@ -86,6 +87,12 @@ export async function seed(db: Client): Promise<void> {
     );
   }
 
+  // Issue 321: the kinds of dish, in `SEED_DISH_KINDS`' order, inserted on their name so a second run leaves the same rows.
+  // Production's are a hand-run insert, since its seed runs once (docs/RUNBOOK.md).
+  for (const [at, name] of SEED_DISH_KINDS.entries()) {
+    await db.query("insert into dish_kinds (name, position) values ($1, $2) on conflict (name) do nothing", [name, at + 1]);
+  }
+
   for (const type of OPTION_TYPES) {
     const row = await db.query<{ id: string }>(
       `insert into option_types (product_id, name, position, menu_texts)
@@ -99,11 +106,11 @@ export async function seed(db: Client): Promise<void> {
 
     for (const option of type.options) {
       await db.query(
-        `insert into options (option_type_id, name, price_cents, position)
-         values ($1, $2, $3, $4)
+        `insert into options (option_type_id, name, price_cents, position, detail)
+         values ($1, $2, $3, $4, $5)
          on conflict (option_type_id, name) do update
-           set price_cents = excluded.price_cents, position = excluded.position`,
-        [typeId, option.name, option.priceCents, option.position],
+           set price_cents = excluded.price_cents, position = excluded.position, detail = excluded.detail`,
+        [typeId, option.name, option.priceCents, option.position, option.detail ?? null],
       );
     }
   }

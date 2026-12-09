@@ -37,9 +37,9 @@ import { cutoffInstant, pastWeeks } from "../../src/pickup-week.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../../src/products.js";
 import { seed as supperClub } from "./supper-club.js";
 
-const PICKS = ["Portioned for 4", "Standard"];
+const PICKS = ["Portioned for 4", "Omnivore"];
 /** Issue 219: the second set of the member whose switch is pending. */
-const SWITCH_PICKS = ["Portioned for 2", "Vegan"];
+const SWITCH_PICKS = ["Portioned for 2", "Herbivore"];
 
 /**
  * A member and the fixed subscription id that lets a second run find the row it made. The subscribers seed's ids run from

@@ -1,8 +1,8 @@
 /**
- * The audit entry-point check (DEC-028). Every server action and route handler is declared in one
+ * The audit entry-point check (DEC-028, DEC-071). Every server action and route handler is declared in one
  * list with the event kinds it records, or a reason it records none, and this fails on an undeclared
- * entry, a stale one, an unclaimed kind, a claimed kind no test names, and a directive that is not at
- * the top of its file. Pure: the caller reads the files, with `sourcesUnder`. Every source rule is read
+ * entry, a stale one, an unclaimed kind, a claimed kind no test names, a directive that is not at
+ * the top of its file, a scheduled run whose route does not record its firing, and a CSV route that records no export. Pure: the caller reads the files, with `sourcesUnder`. Every source rule is read
  * with the TypeScript parser, never a regular expression.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -10,11 +10,20 @@ import { join, relative, sep } from "node:path";
 import ts from "typescript";
 import type { AuditEventKind } from "./ports/repository.js";
 
+/**
+ * Why an entry records no event (DEC-071): its writes are audited by trigger, it only reads, it only touches the session,
+ * it exists in development only, or the table it writes is exempt from the trigger. A fixed list, never free text.
+ */
+export type NoneReason = "audited by trigger" | "reads only" | "session only" | "dev only" | "exempt table";
+
 /** Every server action and route handler, keyed `path#export`: the events it records, or why none. */
-export type AuditEntryPoints = Record<string, { records: AuditEventKind[] } | { none: string }>;
+export type AuditEntryPoints = Record<string, { records: AuditEventKind[] } | { none: NoneReason }>;
+
+/** Issue 341: kinds recorded at a port, not by an entry point; counted as claimed. */
+export const PORT_KINDS: readonly AuditEventKind[] = ["email_sent"];
 
 export type Finding = {
-  kind: "undeclared" | "stale" | "unclaimed-kind" | "untested-kind" | "inline-use-server";
+  kind: "undeclared" | "stale" | "unclaimed-kind" | "untested-kind" | "inline-use-server" | "cron-unrecorded" | "csv-unrecorded";
   name: string;
 };
 
@@ -32,6 +41,7 @@ const USE_SERVER = "use server";
 const HTTP_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 
 const isTestFile = (path: string): boolean => /\.test\.tsx?$/.test(path);
+const isCsvRoute = (path: string): boolean => /^app\/(?:.*\/)?[^/]*\.csv\/route\.ts$/.test(path);
 const isRouteFile = (path: string): boolean => /^app\/(?:.*\/)?route\.ts$/.test(path);
 
 const parse = (path: string, source: string): ts.SourceFile =>
@@ -141,6 +151,8 @@ export function checkAuditEntryPoints(input: {
   entries: AuditEntryPoints;
   kinds: readonly AuditEventKind[];
   sources: Record<string, string>;
+  /** `vercel.json`'s cron paths, each with the kind its run's firing records. */
+  crons: { path: string; kind: AuditEventKind }[];
 }): Finding[] {
   const findings: Finding[] = [];
 
@@ -155,7 +167,7 @@ export function checkAuditEntryPoints(input: {
     }
   }
 
-  const claimed = new Set<AuditEventKind>();
+  const claimed = new Set<AuditEventKind>(PORT_KINDS);
   const testFacts = new Map<string, ReturnType<typeof testFileFacts> | undefined>();
   for (const [key, entry] of Object.entries(input.entries)) {
     const at = key.indexOf("#");
@@ -165,6 +177,7 @@ export function checkAuditEntryPoints(input: {
       if ("records" in entry) for (const kind of entry.records) claimed.add(kind);
       continue;
     }
+    if (isCsvRoute(path) && !("records" in entry && entry.records.includes("export"))) findings.push({ kind: "csv-unrecorded", name: key });
     if (!("records" in entry)) continue;
 
     const testPath = siblingTest(path, input.sources);
@@ -174,6 +187,12 @@ export function checkAuditEntryPoints(input: {
       claimed.add(kind);
       if (!facts?.callsEvents || !facts.strings.has(kind)) findings.push({ kind: "untested-kind", name: `${key}:${kind}` });
     }
+  }
+
+  // Vercel fires a cron with GET, so the route's GET entry is the one that must record the firing.
+  for (const { path, kind } of input.crons) {
+    const entry = input.entries[`app${path}/route.ts#GET`];
+    if (!(entry && "records" in entry && entry.records.includes(kind))) findings.push({ kind: "cron-unrecorded", name: path });
   }
 
   for (const kind of input.kinds) if (!claimed.has(kind)) findings.push({ kind: "unclaimed-kind", name: kind });

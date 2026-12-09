@@ -15,6 +15,7 @@
 // Like its generator, this file is byte-identical across projects — every project-specific
 // knob is in `docs/decisions/_config.json`.
 
+import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 // Named import, not default: js-yaml is CommonJS, and `import yaml from 'js-yaml'` resolves
 // under vitest's transform but throws under plain node — which is how this script actually
@@ -44,7 +45,9 @@ import {
   generate,
   load,
   referencePattern,
+  schemaVersion,
   sectionNumber,
+  sectionText,
   specSections,
 } from './gen-decisions-index.mjs'
 
@@ -131,7 +134,7 @@ const MAX_BYTES = 2000
  *                       a reviewer sees.
  *   listed, unchanged → skipped. Genuinely old, and left alone.
  *   listed, edited    → fails. Legacy records are frozen. Needing to change one is the signal to
- *                       convert it to v1 — splitting it if it turns out to be several decisions.
+ *                       convert it to schema 2 — splitting it if it turns out to be several decisions.
  *
  * jig's baseline is empty, so it grandfathers nothing. That is where its strictness comes from
  * now: a fact about its corpus rather than a branch hardcoded to one repo's history.
@@ -259,12 +262,14 @@ function validateAgainstSchema(schema, value, path, root, errs) {
  */
 export function validateSchemaRecord(meta, body, bytes, schema = JSON.parse(readFileSync(SCHEMA_PATH, 'utf8'))) {
   // The topic enum is injected here rather than baked into the schema: the list is a
-  // project fact and the schema file is not project-specific.
+  // project fact and the schema file is not project-specific. Schema 2 lives beside schema 1
+  // under `$defs.v2`; anything that is not version 2 is checked against the top-level shape.
+  const shape = schemaVersion(meta.schema) === 2 ? schema.$defs.v2 : schema
   const withTopics = {
-    ...schema,
-    properties: { ...schema.properties, topic: { ...schema.properties.topic, enum: TOPICS } },
+    ...shape,
+    properties: { ...shape.properties, topic: { ...shape.properties.topic, enum: TOPICS } },
   }
-  const errs = validateAgainstSchema(withTopics, meta, '', withTopics, [])
+  const errs = validateAgainstSchema(withTopics, meta, '', { ...schema, ...withTopics }, [])
 
   if (bytes > MAX_BYTES) {
     errs.push(`is ${bytes} bytes — the cap is ${MAX_BYTES}. A decision that will not fit is more than one decision`)
@@ -437,7 +442,94 @@ export function supersessionProblems(rewritten, seenIds) {
   return out
 }
 
-export function check() {
+/**
+ * `<id>-…` or `<id>.md`: the file holds the record with that id.
+ * @param {string} file
+ * @param {string} id
+ * @returns {boolean}
+ */
+function fileHasId(file, id) {
+  return file.startsWith(`${id}-`) || file === `${id}.md`
+}
+
+/**
+ * A `shapes` entry split at its first space: `docs/SPEC.md §5` → `{ file: 'docs/SPEC.md',
+ * heading: '§5' }`. Null when there is no space.
+ * @param {string} entry
+ * @returns {{ file: string, heading: string } | null}
+ */
+function parseShape(entry) {
+  const at = entry.indexOf(' ')
+  return at === -1 ? null : { file: entry.slice(0, at), heading: entry.slice(at + 1) }
+}
+
+/**
+ * The split point with `origin/main`, or null when `git merge-base HEAD origin/main` fails.
+ * `names` is every path under `docs/decisions` at that commit; `show` is that commit's text of a
+ * path, null when the path is absent there.
+ * @returns {{ names: string[], show(path: string): string | null } | null}
+ */
+export function gitBase() {
+  const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 })
+  let commit
+  try {
+    commit = git('merge-base', 'HEAD', 'origin/main').trim()
+  } catch {
+    return null
+  }
+  return {
+    names: git('ls-tree', '-r', '-z', '--name-only', commit, '--', DIR).split('\0').filter(Boolean),
+    show(path) {
+      try {
+        return git('show', `${commit}:${path}`)
+      } catch {
+        return null
+      }
+    },
+  }
+}
+
+/**
+ * The branch checks: a record added on this branch is schema 2, and each `shapes` entry names a
+ * file and heading that exist and a section this branch changed.
+ * @param {{ id: string, path: string, schema: unknown, shapes?: string[] }[]} records
+ * @param {{ names: string[], show(path: string): string | null }} base
+ * @param {(path: string) => string | null} read  reads from disk
+ * @returns {[string, string][]}
+ */
+export function branchProblems(records, base, read) {
+  const out = []
+  const baseFiles = base.names.map((n) => n.slice(n.lastIndexOf('/') + 1))
+  for (const r of records) {
+    if (baseFiles.some((f) => fileHasId(f, r.id))) continue
+    if (schemaVersion(r.schema) === 1) {
+      out.push([r.path, 'is new on this branch but is `schema: 1` — a new record is `schema: 2`: the heading it shaped, the choice, and what lost'])
+      continue
+    }
+    for (const entry of Array.isArray(r.shapes) ? r.shapes : []) {
+      const shape = typeof entry === 'string' ? parseShape(entry) : null
+      if (!shape) continue
+      const now = read(shape.file)
+      if (now === null) {
+        out.push([r.path, `shapes names \`${entry}\`, but \`${shape.file}\` does not exist`])
+        continue
+      }
+      const section = sectionText(now, shape.heading)
+      if (section === null) {
+        out.push([r.path, `shapes names \`${entry}\`, but \`${shape.file}\` has no such heading`])
+        continue
+      }
+      const then = base.show(shape.file)
+      if (then !== null && sectionText(then, shape.heading) === section) {
+        out.push([r.path, `shapes names \`${entry}\`, but this branch leaves that section as it was — the pull request that adds a record edits the section it names`])
+      }
+    }
+  }
+  return out
+}
+
+/** `base` is `gitBase()`'s answer; null turns the branch checks off. */
+export function check({ base = null } = {}) {
   const failures = []
   const fail = (where, msg) => failures.push(`${where} — ${msg}`)
 
@@ -452,6 +544,7 @@ export function check() {
   const baseline = loadBaseline()
   const seenIds = new Map()
   const rewritten = new Map()
+  const added = []
   const sweep = (dir, label) => {
     if (!existsSync(dir)) return
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.md') && f !== '_preamble.md')) {
@@ -488,9 +581,9 @@ export function check() {
         const verdict = legacyVerdict(id, text, baseline)
         if (verdict === 'frozen') continue
         if (verdict === 'edited') {
-          fail(path, `is frozen as legacy in ${BASELINE_PATH} and has been edited — convert it to schema v1 (splitting it if it is really several decisions) and drop its line from the baseline`)
+          fail(path, `is frozen as legacy in ${BASELINE_PATH} and has been edited — convert it to schema 2 (splitting it if it is really several decisions) and drop its line from the baseline`)
         } else {
-          fail(path, `has no \`schema:\` key and is not listed in ${BASELINE_PATH} — new records are v1, and omitting the key is not a way out of the schema, the byte cap or the lead-in rule`)
+          fail(path, `has no \`schema:\` key and is not listed in ${BASELINE_PATH} — new records are schema 2, and omitting the key is not a way out of the schema, the byte cap or the lead-in rule`)
         }
         continue
       }
@@ -501,12 +594,13 @@ export function check() {
         fail(path, `frontmatter is not valid YAML — ${e.message.split('\n')[0]}`)
         continue
       }
-      if (meta?.schema !== 1) {
-        fail(path, `\`schema:\` is ${JSON.stringify(meta?.schema)} — the only version is 1`)
+      const version = schemaVersion(meta?.schema)
+      if (version === null) {
+        fail(path, `\`schema:\` is \`${meta?.schema}\` — the versions are 1 and 2`)
         continue
       }
       if (!schemaFile) {
-        fail(path, `declares \`schema: 1\` but ${SCHEMA_PATH} does not exist`)
+        fail(path, `declares \`schema: ${version}\` but ${SCHEMA_PATH} does not exist`)
         continue
       }
       /**
@@ -523,6 +617,7 @@ export function check() {
        */
       for (const problem of validateSchemaRecord(meta, recordBody(text), sizeOf(text), schemaFile)) fail(path, problem)
       rewritten.set(meta.id, { ...meta, path })
+      added.push({ id: meta.id, path, schema: meta.schema, shapes: meta.shapes })
     }
   }
   // Same list the generator baselines. Drifting these apart is the bug that made an archived
@@ -530,6 +625,13 @@ export function check() {
   for (const dir of RECORD_DIRS) sweep(dir, dir === DIR ? '' : 'archive/')
 
   for (const [path, problem] of supersessionProblems(rewritten, seenIds)) fail(path, problem)
+
+  // Which records are new on this branch is a question for git, not for the files. With no base
+  // there is nothing to ask, and the command line says the checks were skipped.
+  if (base) {
+    const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null)
+    for (const [path, problem] of branchProblems(added, base, read)) fail(path, problem)
+  }
 
   let decisions
   try {
@@ -555,7 +657,7 @@ export function check() {
   for (const [id, d] of decisions) {
     const at = `${DIR}/${d.file}`
 
-    if (!d.file.startsWith(`${id}-`) && d.file !== `${id}.md`) {
+    if (!fileHasId(d.file, id)) {
       fail(at, `filename does not start with its id (${id})`)
     }
     if (!d.title) fail(at, 'no title')
@@ -670,7 +772,8 @@ export function check() {
 }
 
 if (process.argv[1]?.endsWith('check-decisions.mjs')) {
-  const failures = check()
+  const base = gitBase()
+  const failures = check({ base })
   if (failures.length) {
     console.error(`✗ decision record — ${failures.length} problem${failures.length === 1 ? '' : 's'}:\n`)
     for (const f of failures) console.error(`  ${f}`)
@@ -682,6 +785,7 @@ if (process.argv[1]?.endsWith('check-decisions.mjs')) {
   const specEdges = [...decisions.values()].reduce((n, d) => n + (d.amends_spec?.length ?? 0), 0)
   console.log(
     `✓ decision record — ${decisions.size} decisions in ${DIR}/, ` +
-      `${specEdges} spec amendments landed, index fresh, all references resolve`,
+      `${specEdges} spec amendments landed, index fresh, all references resolve` +
+      (base ? '' : '; branch checks skipped — no origin/main to compare with'),
   )
 }

@@ -608,7 +608,7 @@ describe("AC1, AC5, AC8–AC12 (issue 140) — a week's menu", () => {
     vi.mocked(Hint).mockClear();
   });
 
-  const menu = (name: string) => services.repo.createMenu({ name, texts: {} });
+  const menu = (name: string) => services.repo.createMenu({ name, dishes: [] });
   const assign = (weekOf: string, menuId: string) => services.repo.assignWeekMenu(product.id, weekOf, menuId);
 
   /** Every Hint the page drew, as the props it was given. */
@@ -669,7 +669,7 @@ describe("AC1, AC5, AC8–AC12 (issue 140) — a week's menu", () => {
   it("AC5: a week holds the menu itself: once the menu is saved under a new name, the week reads the new name", async () => {
     const autumn = await menu("Autumn harvest");
     await assign(OPEN, autumn.id);
-    await services.repo.saveMenu(autumn.id, { name: "Late autumn", texts: {} });
+    await services.repo.saveMenu(autumn.id, { name: "Late autumn", dishes: [] });
     const row = rowOf(await render(), TITLE_FEB_14, TITLE_FEB_21);
     expect(row.text).toContain("Late autumn");
     expect(row.text).not.toContain("Autumn harvest");
@@ -787,7 +787,7 @@ describe("AC1–AC5 (issue 220) — what each row passes RowActions", () => {
   });
 
   it("AC2 (issue 220): an open week with a menu: main is still its ?menu= link, the others as with no menu", async () => {
-    const autumn = await services.repo.createMenu({ name: "Autumn harvest", texts: {} });
+    const autumn = await services.repo.createMenu({ name: "Autumn harvest", dishes: [] });
     await services.repo.assignWeekMenu(product.id, OPEN, autumn.id);
     await render();
     const { main, others } = passedFor(OPEN);
@@ -887,7 +887,7 @@ describe("AC7 (issue 220) — the menu panel's Cancel", () => {
   });
 
   it("AC7 (issue 220): with menus in the library, the ?menu= panel has one too", async () => {
-    await services.repo.createMenu({ name: "Autumn harvest", texts: {} });
+    await services.repo.createMenu({ name: "Autumn harvest", dishes: [] });
     const { html } = await render({ menu: OPEN });
     expect(cancelsIn(html)).toHaveLength(1);
   });
@@ -932,7 +932,7 @@ describe("issue 230 — the open panel is scrolled to", () => {
     ["move", 'name="firstDay"'],
   ])("issue 230: ?%s gives the open panel's id to its week's row, the one element on the page that has it, and the row holds the panel", async (name, control) => {
     // With no menu in the library the menu panel offers New menu, not the select; one menu gives it its field.
-    if (name === "menu") await services.repo.createMenu({ name: "Autumn harvest", texts: {} });
+    if (name === "menu") await services.repo.createMenu({ name: "Autumn harvest", dishes: [] });
     const { html } = await render({ [name]: OPEN });
     expect(attributesOf(html, "[a-z]+").filter((attrs) => attrs.id === OPEN_PANEL)).toHaveLength(1);
     const at = html.indexOf(`id="${OPEN_PANEL}"`);

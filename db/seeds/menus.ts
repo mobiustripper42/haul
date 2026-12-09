@@ -1,71 +1,17 @@
 /**
- * The `menus` seed (issue 140): Lenny's four sample menus (`docs/sources/2026-10-24-lenny-answers.md:42`), split into
- * a Standard and a Vegan text, one dish per line. The first two are put on the calendar's first two weeks, worked out
- * from now as the admin calendar lists them; the others on none. It runs the `supper-club` seed first, so it needs
- * nothing else loaded. Re-runnable: a menu is found by its name and kept (its id survives), its texts put back, and
- * its assignments replaced by the ones above.
+ * The `menus` seed (issue 140): the ten menus of `MENU_LIBRARY` (issue 323), the same ones production's `menu-library` loads,
+ * as dishes and swaps by `loadMenuLibrary`. The first two are put on the calendar's first two weeks, worked out from now as
+ * the admin calendar lists them; the others on none. It runs the `supper-club` seed first, which loads the kinds, so it needs
+ * nothing else loaded. Re-runnable: the loader keeps a menu found by its name and puts its dishes and swaps back by upserts
+ * that change nothing on a second run, and its assignments are replaced by the ones above.
  */
 import type { Client } from "../../src/adapters/pg-connect.js";
 import { upcomingWeeks } from "../../src/pickup-week.js";
 import { SUPPER_CLUB_PRODUCT_NAME } from "../../src/products.js";
+import { loadMenuLibrary } from "../menu-library.js";
 import { seed as supperClub } from "./supper-club.js";
 
-const MENUS: ReadonlyArray<{ name: string; texts: Readonly<Record<"Standard" | "Vegan", string>> }> = [
-  {
-    name: "Cajun red beans",
-    texts: {
-      Standard: [
-        "Cajun Red Beans and Smoked Sausage",
-        "Jasmine Rice (uncooked with instructions)",
-        "Sherry Braised Vegan Collard Greens",
-        "Cabbage Slaw",
-        "Potato Onion Soup",
-      ].join("\n"),
-      Vegan: [
-        "Vegan Cajun Red Beans",
-        "Jasmine Rice (uncooked with instructions)",
-        "Sherry Braised Vegan Collard Greens",
-        "Cabbage Slaw",
-        "Potato Onion Soup",
-      ].join("\n"),
-    },
-  },
-  {
-    name: "Shakshuka",
-    texts: {
-      Standard: ["Egg Shakshuka", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with feta", "Lentil Soup"].join("\n"),
-      Vegan: ["Ful Maddamas", "Pita", "Za'atar Roasted Root Mix", "Carrot Fennel Salad with roasted chickpeas", "Lentil Soup"].join("\n"),
-    },
-  },
-  {
-    name: "Shish tawook",
-    texts: {
-      Standard: [
-        "Shish Tawook Chicken Skewers",
-        "Mujadara Rice and Lentils with Onions (uncooked with instructions)",
-        "Roasted/Grilled Squash",
-        "Shredded Carrot and Walnut Salad with Sumac",
-        "Butternut Squash Soup",
-      ].join("\n"),
-      Vegan: [
-        "Lebanese Chickpea Moussaka",
-        "Mujadara Rice and Lentils with Onions (uncooked with instructions)",
-        "Roasted/Grilled Squash",
-        "Shredded Carrot and Walnut Salad with Sumac",
-        "Butternut Squash Soup",
-      ].join("\n"),
-    },
-  },
-  {
-    name: "Chicken pulao",
-    texts: {
-      Standard: ["Chicken Drumstick Pulao", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
-      Vegan: ["Chana Masala and Rice", "Chapati", "Vegan Creamed Spinach", "Chickpea Chaat Salad with coconut shreds", "Home Style Chana Dal"].join("\n"),
-    },
-  },
-];
-
-/** How many of the menus above go on the calendar's first weeks, one each; the rest are on none. */
+/** How many of the library's menus go on the calendar's first weeks, one each; the rest are on none. */
 const ASSIGNED = 2;
 
 export async function seed(db: Client): Promise<void> {
@@ -80,32 +26,7 @@ export async function seed(db: Client): Promise<void> {
   ).rows[0];
   if (product === undefined) throw new Error("menus seed: the Supper Club product is missing");
 
-  const options = await db.query<{ id: string; name: string }>(
-    `select o.id, o.name
-       from options o join option_types t on t.id = o.option_type_id
-      where t.product_id = $1 and t.menu_texts`,
-    [product.id],
-  );
-  const optionId = (name: string): string => {
-    const found = options.rows.find((row) => row.name === name)?.id;
-    if (found === undefined) throw new Error(`menus seed: the menu option "${name}" is missing`);
-    return found;
-  };
-
-  const ids: string[] = [];
-  for (const menu of MENUS) {
-    const existing = await db.query<{ id: string }>("select id from menus where name = $1 order by created_at, id limit 1", [menu.name]);
-    const id = existing.rows[0]?.id ?? (await db.query<{ id: string }>("insert into menus (name) values ($1) returning id", [menu.name])).rows[0]?.id;
-    if (id === undefined) throw new Error("menus seed: the menu insert returned no id");
-    ids.push(id);
-    for (const [option, text] of Object.entries(menu.texts)) {
-      await db.query(
-        `insert into menu_texts (menu_id, option_id, text) values ($1, $2, $3)
-         on conflict (menu_id, option_id) do update set text = excluded.text`,
-        [id, optionId(option), text],
-      );
-    }
-  }
+  const ids = await loadMenuLibrary(db);
 
   const weeks = upcomingWeeks(
     {

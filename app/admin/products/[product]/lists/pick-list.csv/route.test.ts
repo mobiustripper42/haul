@@ -142,3 +142,21 @@ describe("issue 291 — the pick list under its product", () => {
     expect(boxes).not.toHaveBeenCalled();
   });
 });
+
+// Issue 340, AC3: the download records the admin's own export event: the file, and one row per option combination the
+// pick list holds, zeros included, the header and the "Meals to make" total not among them.
+describe("AC3 (issue 340) — the download is recorded", () => {
+  it("AC3: an admin's download records exactly one export event, keyed and acted by the admin, with the filename it sent and the pick list's four combinations as rows", async () => {
+    await signInAs(services.repo, request.current, services.secret, "admin");
+    const [admin] = await services.repo.listAdmins();
+    if (!admin) throw new Error("no admin signed in");
+    await fourMembers(services.repo, product);
+
+    // February 14: two sizes by two menus, one of them at zero meals.
+    const response = await get(`?week=${FEB_14}`);
+
+    expect(services.repo.events()).toEqual([
+      { kind: "export", memberId: admin.id, detail: { file: filenameOf(response), rows: 4 }, actor: { member: admin.id } },
+    ]);
+  });
+});

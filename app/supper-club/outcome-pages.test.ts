@@ -39,7 +39,11 @@ vi.mock("next/headers", async () => {
 });
 vi.mock("next/navigation", async () => ({ redirect: (await import("../screen-test-helpers")).throwingRedirect }));
 vi.mock("next/server", () => ({ after: () => {} }));
-vi.mock("../services", () => ({ getRepository: () => services.repo, getSessionSecret: () => services.secret }));
+vi.mock("../services", () => ({
+  getRepository: () => services.repo,
+  getSessionSecret: () => services.secret,
+  getFarmContactEmail: () => undefined,
+}));
 
 const NOW = new Date("2026-11-06T15:00:00.000Z");
 const EMAIL = "ada@example.com";

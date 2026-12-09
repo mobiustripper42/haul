@@ -1,5 +1,5 @@
 import { historyRows, lastPickup, lockedWeek, upcomingRows, type HistoryRow, type UpcomingRow } from "@core/account-weeks.js";
-import { memberMenuLines } from "@core/menus.js";
+import { memberDishes } from "@core/menus.js";
 import { firstWeek, nextPickup, pastWeeks, upcomingWeeks, weeksFrom, type AdminWeek, type ChangedWeek } from "@core/pickup-week.js";
 import type { MemberWeeks } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
@@ -75,7 +75,7 @@ export async function loadWeekMenus({ product }: Subscribed, rows: UpcomingRow[]
   for (const row of open) {
     const assigned = menus.get(row.week.weekOf);
     if (assigned === undefined) continue;
-    const dishes = memberMenuLines(product, assigned.menu, picks.get(row.week.weekOf) ?? []);
+    const dishes = memberDishes(product, assigned.menu, picks.get(row.week.weekOf) ?? []);
     if (dishes.length > 0) found.set(row.week.weekOf, { name: assigned.menu.name, proposed: assigned.sentAt === null, dishes });
   }
   return found;

@@ -163,6 +163,38 @@ describe("AC9 — runSeed refuses a non-local URL before connecting", () => {
   );
 });
 
+describe("AC4 (issue 323) — --production runs supper-club and menu-library, and no others", () => {
+  forbidConnecting();
+
+  const REMOTE_URL = "postgres://haul:haul@db.example.invalid:5432/haul";
+
+  it("AC4 (issue 323): menu-library with the production flag passes the local-host guard and reaches createClient", async () => {
+    await expect(runSeed("menu-library", REMOTE_URL, { production: true })).rejects.toThrow("createClient was called");
+  });
+
+  it.each(["members", "menus", "no-such-seed"])(
+    "AC4 (issue 323): %s with the production flag is refused as only supper-club, without connecting",
+    async (name) => {
+      await expect(runSeed(name, REMOTE_URL, { production: true })).rejects.toThrow(/only supper-club/);
+      expectNoConnection();
+    },
+  );
+
+  it("AC4 (issue 323): menu-library without the production flag is refused as an unknown name is, without connecting", async () => {
+    const refusal = async (name: string): Promise<string> => {
+      try {
+        await runSeed(name, LOCAL_URL);
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+      }
+      return "resolved";
+    };
+    const unknown = await refusal("no-such-seed");
+    expect(await refusal("menu-library")).toBe(unknown.replaceAll("no-such-seed", "menu-library"));
+    expectNoConnection();
+  });
+});
+
 describe("AC10 — assertLocalUrl accepts a local URL", () => {
   it.each(LOCAL_URLS)("AC10: accepts %s", (url) => {
     expect(() => assertLocalUrl(url)).not.toThrow();

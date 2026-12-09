@@ -7,7 +7,7 @@
 // warning `gen-dictionary-baseline.mjs` carries, for the same reason.
 //
 // WHAT THE FINGERPRINT IS FOR, and it is not tamper-proofing. A listed record is frozen: needing
-// to change one is the signal to convert it to schema v1, splitting it if it turns out to be
+// to change one is the signal to convert it to schema 2, splitting it if it turns out to be
 // several decisions. Without the fingerprint, "legacy" would mean a file that can be edited
 // forever with no gate reading it, which is the corner this repo keeps finding things rotting in.
 //
@@ -52,7 +52,7 @@ const header = [
   '# whole point is that getting on this list is a diff somebody reads.',
   '#',
   '# These files are FROZEN. Editing one fails the build. To change a legacy decision, convert it',
-  '# to schema v1 — splitting it if it is really several decisions — and delete its line here.',
+  '# to schema 2 — splitting it if it is really several decisions — and delete its line here.',
   '',
 ]
 writeFileSync(BASELINE_PATH, header.concat(lines, '').join('\n'))

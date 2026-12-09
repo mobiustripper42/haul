@@ -52,7 +52,7 @@ export async function deliverShareConfirmation(
     t("email.signupConfirmation.questions"),
   ];
   const text = withEmailEnding(t, blocks, t("email.shareConfirmation.footerReason"), siteUrl);
-  return email.send({ to: member.email, subject, text });
+  return email.send({ to: member.email, memberId: member.id, template: "shareConfirmation", subject, text });
 }
 
 /**
@@ -98,5 +98,5 @@ export function deliverSignupConfirmation(
     t("email.signupConfirmation.questions"),
   ];
   const text = withEmailEnding(t, blocks, t("email.signupConfirmation.footerReason"), siteUrl);
-  return email.send({ to: member.email, subject, text });
+  return email.send({ to: member.email, memberId: member.id, template: "signupConfirmation", subject, text });
 }

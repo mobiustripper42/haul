@@ -20,9 +20,8 @@ added 2026-11-30, the day they were done.
   a member's reply goes there and not to the From address. Unset, a reply goes to the From address.
 - **Payments:** Square **production**, the farm's own Square account, since 2026-11-30 (task 1.9).
   Real money moves.
-- **No Cloudflare proxy, for now.** `members.` points straight at Vercel. DEC-002 and
-  `.claude/CLAUDE-context.md` still describe Vercel behind Cloudflare's proxy; skipping it was Eric's
-  call on 2026-11-14 (session 6), and the proxy is revisited with the final hosts.
+- **No proxy.** `members.` points straight at Vercel (DEC-002); skipping Cloudflare's proxy was
+  Eric's call on 2026-11-14 (session 6).
 - **Final hosts:** decided after Phase 2. Azure, Cloudflare Workers and Amazon SES are all open
   (Eric, 2026-11-14, session 6; not elsewhere in the repo).
 
@@ -154,7 +153,9 @@ psql "$OWNER_URL" -1 -v ON_ERROR_STOP=1 -c "delete from ledger where subscriptio
 
 Vercel → Settings → Domains → add `members.ohiocityfarm.com` to Production, then add the CNAME
 Vercel shows to Wix DNS, host `members`. `SITE_URL` already names it, so sign-in links work as soon
-as the domain is green. This is the step that made production public.
+as the domain is green. This is the step that made production public. Since issue 334, a Vercel
+production build stops when `SITE_URL` is unset, empty or not https (`next.config.ts`), so the
+previous deploy stays live; a variable lost after a good build makes every page answer 500.
 
 ### 8. Square production — done 2026-11-30, task 1.9 (issue 61)
 
@@ -221,6 +222,68 @@ psql "$OWNER_URL" -c "update subscriptions set status = 'cancelled', cancelled_a
 It should print `UPDATE 1`; `UPDATE 0` means the id is wrong or the share is already ended. The spot is free for the next buyer
 once it is ended, and the member can buy again.
 
+## Backups and restore
+
+Crunchy Bridge backs the cluster up itself; how often was not recorded. A restore is a **fork**: a
+new cluster made from a backup, beside production, which is left as it is. The fork holds what the
+backup held, so anything written to production after it is missing. Haul's own independent dump is
+not built yet (issue 353).
+
+1. **Fork.** In Crunchy, open the production cluster, then Actions (top right) › Fork. The restore
+   point defaults to the latest backup. Create. It was ready in about five minutes.
+2. **Connect.** In the drill, `haul_app` logged in on the fork with production's password: its URL is
+   the one in the password manager with the fork's host in place of production's. Build it there,
+   never in a shell. Whether the `postgres` superuser's password carries over was not tried.
+3. **Stop the charge run first.** Once `vercel.json` is on `production`, a charge run fires every
+   hour against whatever `DATABASE_URL` points at, and a fork's ledger can be behind production's,
+   so it could charge a week that was already paid. Disable the cron jobs in Vercel (Settings ›
+   Cron Jobs) before the switch and turn them back on after.
+4. **Point the app at it.** Note production's host, then set Vercel's `DATABASE_URL` (Production
+   scope, sensitive) to the fork's `haul_app` URL and redeploy. From then on everything members do
+   is written to the fork, and nothing reaches the old cluster.
+5. **Then, in a drill:** set `DATABASE_URL` back to production's URL and redeploy. Whatever was
+   written to the fork in between is lost, so keep the window short and check the fork's `members`
+   for anyone who signed up. Then delete the fork.
+6. **Or, in a real restore:** the fork is production from now on. Keep the old cluster until nothing
+   more is needed from it, then delete that one. Never delete the fork.
+
+### Restore drill, 2026-12-06
+
+Run and witnessed by Eric. Forked production at its latest backup, ready in about five minutes.
+Pointed production's `DATABASE_URL` at the fork's `haul_app` URL and redeployed: the app ran on it.
+Created an account through the app; it was in the fork's `members` and not in production's. Pointed
+`DATABASE_URL` back after about five minutes. Nobody else signed up in that window. Production had
+no cron jobs yet (no `vercel.json` on `production`), so no charge run could fire.
+
+## Crunchy's production-ready check
+
+Crunchy's dashboard grades the cluster against its recommended settings. Gone through on 2026-12-08
+by Eric, the day after go-live; what is left red is red on purpose.
+
+- **Cluster protected:** on. It blocks deleting the cluster by mistake, and costs nothing.
+- **Statement timeout, query minimum log timeout, pgbouncer, exhausted primary keys:** green as
+  found.
+- **Production instance, high availability, consistent maintenance window:** left off. Each needs a
+  paid plan of at least $70 a month (Eric, 2026-12-08), for a club capped at 50 members whose load
+  Hobby carries. Without high availability, a dead server is down until Crunchy recovers it or a
+  fork replaces it (Backups and restore, above). Without a maintenance window, Crunchy picks when
+  to restart, so a restart can land in the charge run after Monday's cutoff; a charge it can't
+  confirm is recorded as an unknown outcome, not lost or doubled (`src/ledger-charge.ts`). Revisit
+  when Haul takes on CSA shares or more members, or after an outage lands on a cutoff.
+- **Log drain:** left off. It forwards Postgres's logs to a log service, and there is none; nobody
+  would read them. Charge outcomes are recorded in the database, and the app's errors are in
+  Vercel's runtime logs. If a log service is ever added, it is for Vercel's logs first.
+- **Connecting with Postgres user:** yellow, and wrong about us. It saw only `postgres`
+  connections, but the app's pool closes an idle connection after 10 seconds, so `haul_app` shows
+  only while a page is being served. Checked on 2026-12-08 by watching while loading a page:
+
+  ```
+  psql "$OWNER_URL" -c "select usename, count(*) from pg_stat_activity where datname = 'haul' group by 1" -c '\watch 1'
+  ```
+
+  `haul_app` appeared beside `postgres`. If it ever doesn't, Vercel's `DATABASE_URL` has the
+  superuser in it: swap in the `haul_app` URL and redeploy.
+
 ## The January cutover
 
 When Phase 2 promotes `main` to `production` with `/promote-production`:
@@ -231,17 +294,50 @@ When Phase 2 promotes `main` to `production` with `/promote-production`:
    in the scratch cluster before restoring, or the restore's grants fail. Restore into a scratch
    database, run the pinned commit's migrations against it as the superuser, and smoke-test.
 2. **Migrate production** as the superuser from a checkout of the pinned commit:
-   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 6 deploys, Phase 1's code runs against
+   `npm run -s db:migrate -- "$OWNER_URL"`. Until step 10 deploys, Phase 1's code runs against
    Phase 2's schema. That's expected: `main`'s migrations add, except `20261112020828_dated_picks.sql`,
    which updates `subscription_options`. Keep the window short.
 3. **Mark the menu option type by hand.** `main`'s menus migration adds
    `option_types.menu_texts` false everywhere (`db/migrations/20261112224505_menus.sql:10`):
    `update option_types set menu_texts = true where name = 'Which menu';`
-4. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
+4. **Rename the two menu options** (issue 325), as the owner, after the migrate step. Standard becomes
+   Omnivore (Non-Vegan, second) and Vegan becomes Herbivore (Vegan, first); the rows keep their ids, so
+   subscriptions follow. It refuses while a charge is out, and unless it changes exactly
+   two rows:
+   ```
+   psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c 'do $$ declare n int; begin if exists (select 1 from ledger where status = $v$pending$v$ and charge_sent_at is not null) then raise exception $e$a charge is out: wait for it to settle$e$; end if; update options o set name = case o.name when $v$Vegan$v$ then $v$Herbivore$v$ else $v$Omnivore$v$ end, detail = case o.name when $v$Vegan$v$ then $v$Vegan$v$ else $v$Non-Vegan$v$ end, position = case o.name when $v$Vegan$v$ then 1 else 2 end from option_types t where t.id = o.option_type_id and t.name = $v$Which menu$v$ and o.name in ($v$Standard$v$, $v$Vegan$v$); get diagnostics n = row_count; if n <> 2 then raise exception $e$options: % rows renamed, expected 2$e$, n; end if; end $$'
+   ```
+   Rehearse it on the dump, then look at the join card after the cutover.
+5. **Load the kinds of dish** (issue 321), as the owner, after the migrate step. The migration makes
+   `dish_kinds` empty, and production's seed has run and refuses again, so the five kinds go in by hand,
+   in the Write-Up's order. Without them the menu editor has no blocks. Re-runnable:
+   ```
+   psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c "insert into dish_kinds (name, position) values ('Protein Main', 1), ('Grain or Bread', 2), ('Vegetable Side', 3), ('Salad', 4), ('Soup or Stew', 5) on conflict (name) do nothing"
+   ```
+   The same five are `SEED_DISH_KINDS` in `src/menus.ts`. The first meal by position (Herbivore after
+   step 4) owns each menu's dish; the migration also drops `menu_texts`, and production has no menus to convert.
+6. **Load the menu library** (issue 323), as the owner, after the kinds of dish (step 5) and the menu options'
+   rename (step 4). Lenny's ten menus go in as dishes and swaps, on no week: the farm picks from them in the admin.
+   It refuses unless `menus` is empty, so it writes once, and refuses naming the kind of dish or the
+   meal it cannot find. Same `production` checkout, never `npx`, and no npm, so the URL is not echoed:
+   ```
+   ./node_modules/.bin/tsx db/seed.ts menu-library "$OWNER_URL" --production
+   ```
+7. **Raise the Supper Club's cap to 1000**, as the owner, after the migrate step (Eric, 2026-12-05).
+   Production keeps the cap its first `supper-club` seed wrote. It refuses unless exactly one row changes:
+   ```
+   psql "$OWNER_URL" -v ON_ERROR_STOP=1 -c "do \$\$ declare n int; begin update products set cap = 1000 where name = 'Supper Club'; get diagnostics n = row_count; if n <> 1 then raise exception 'products: % rows, expected 1', n; end if; end \$\$"
+   ```
+8. **New variables** from `main`'s `env.example`: `CRON_SECRET`, `MENU_EMAIL_WEEKDAY` and
    `EMAIL_REPLY_TO`, before the deploy.
-5. **The scheduler** that calls the charge run: issue 177.
-6. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
-   `EMAIL_REPLY_TO` address.
+9. **The scheduler** is Vercel Cron, declared in `vercel.json` (issue 177), so it ships with the
+   promote: the charge run hourly, the menu run at 13:00 and 14:00 UTC, the second a backup. The
+   times stay in UTC all year, so the menu email goes at 8am in winter and 9am in summer. Vercel
+   sends `CRON_SECRET` as the bearer, so step 8 must come first or every firing is a 404.
+10. Promote, wait for the deploy, smoke-test. Press Reply on the sign-in email: the To line is the
+    `EMAIL_REPLY_TO` address.
+11. **Watch the scheduler.** The project's Settings › Cron Jobs lists both jobs. At the next hour,
+    the charge run's log shows a 200. Its Run button fires one now, the way to see one sooner.
 
 The same steps serve a move to another host: dump, restore, migrate, point the variables.
 

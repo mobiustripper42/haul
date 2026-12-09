@@ -576,7 +576,7 @@ describe("AC7 (issue 243) — a cancelled member with no paid week to come", () 
   });
 });
 
-// Issue 243, from issue 244: a week's menu in its row. One member's dishes on a menu are memberMenuLines' (src/menus.test.ts),
+// Issue 243, from issue 244: a week's menu in its row. One member's dishes on a menu are memberDishes' (src/menus.test.ts),
 // the set in effect for a week findOptionsForWeeks' (src/adapters/week-credit-contract.ts), the week a credit's meal reads
 // upcomingRows' (src/account-weeks.test.ts) and the element Disclosure's; here each goes through the page.
 describe("issue 243 — the menus on the weeks", () => {
@@ -596,9 +596,16 @@ describe("issue 243 — the menus on the weeks", () => {
   /** The id of the option called `name`. */
   const optionId = (name: string): string => product.optionTypes.flatMap((type) => type.options).find((option) => option.name === name)?.id ?? "no such option";
 
-  /** A menu called `name` with a text for each choice given, put on `weeks`. */
-  const putMenu = async (weeks: string[], name = "Autumn harvest", dishes: Record<string, string[]> = { Standard: STANDARD_DISHES, Vegan: VEGAN_DISHES }): Promise<void> => {
-    const menu = await services.repo.createMenu({ name, texts: Object.fromEntries(Object.entries(dishes).map(([choice, lines]) => [optionId(choice), lines.join("\n")])) });
+  /**
+   * A menu called `name` put on `weeks` (issue 321): `dishes` in kind order, each the kind's dish and, when given, its Vegan
+   * swap. By default Standard's dishes, each swapped for Vegan's.
+   */
+  const putMenu = async (weeks: string[], name = "Autumn harvest", dishes: [string, string?][] = STANDARD_DISHES.map((dish, at) => [dish, VEGAN_DISHES[at]])): Promise<void> => {
+    const kinds = await services.repo.listDishKinds();
+    const menu = await services.repo.createMenu({
+      name,
+      dishes: dishes.map(([dish, swap], at) => ({ kindId: kinds[at]?.id ?? `no kind ${at}`, name: dish, swaps: swap === undefined ? {} : { [optionId("Vegan")]: swap } })),
+    });
     for (const weekOf of weeks) expect(await services.repo.assignWeekMenu(product.id, weekOf, menu.id)).toBe(true);
   };
 
@@ -703,11 +710,36 @@ describe("issue 243 — the menus on the weeks", () => {
       ]);
     });
 
-    it("AC10: a menu with no text for the member's choice gives no rolldown, and the first one after it is open", async () => {
+    it("AC10: a menu with no dishes gives no rolldown, and the first one after it is open", async () => {
       await subscribedAda();
-      await putMenu([FEB_7], "Vegan week", { Vegan: VEGAN_DISHES });
+      await putMenu([FEB_7], "Empty week", []);
       await putMenu([FEB_14]);
       expect((await rolldowns()).map(({ week, open }) => [week, open])).toEqual([[titleOf(FEB_14), true]]);
+    });
+  });
+
+  // Issue 321, AC7: the member's own meal's dishes, what mealDish gives it (src/menus.test.ts): one swapped and one
+  // unswapped case through the page. Kind order is the repository's: one case of it, a sixth kind added by SQL.
+  describe("AC7 (issue 321) — a member's own meal's dishes", () => {
+    it("AC7 (issue 321): a member whose meal is Vegan gets Vegan's swap where a dish has one and the dish where it has none, in kind order", async () => {
+      await switchToVegan(await subscribedAda(), FEB_14);
+      await putMenu([FEB_14], "Harvest", [["Squash soup", "Lentil soup"], ["Rye bread"]]);
+      expect(await dishesByWeek()).toEqual([[titleOf(FEB_14), ["Lentil soup", "Rye bread"]]]);
+    });
+
+    it("AC9 (issue 321): a dish for a sixth kind added by SQL is listed after the dishes of the kinds before it", async () => {
+      await subscribedAda();
+      const dessert = services.repo.addDishKind({ name: "Dessert", position: 6 });
+      const [protein] = await services.repo.listDishKinds();
+      const menu = await services.repo.createMenu({
+        name: "Harvest",
+        dishes: [
+          { kindId: dessert.id, name: "Apple cake", swaps: {} },
+          { kindId: protein?.id ?? "no protein", name: "Squash soup", swaps: {} },
+        ],
+      });
+      expect(await services.repo.assignWeekMenu(product.id, FEB_7, menu.id)).toBe(true);
+      expect(await dishesByWeek()).toEqual([[titleOf(FEB_7), ["Squash soup", "Apple cake"]]]);
     });
   });
 

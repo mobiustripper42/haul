@@ -7,11 +7,17 @@
 //
 // Issue 71 adds audit_event()'s fourth argument, `detail`, the actor every write carries through
 // withActor, and the trigger row's actor, which only this Postgres suite can see.
+//
+// Issue 340 adds the run firing's row, keyed on the cron path in table 'cron', and the admin's export row: the columns
+// the route tests' in-memory events cannot show.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "../src/adapters/pg-connect.js";
 import type { Client } from "../src/adapters/pg-connect.js";
 import { PostgresRepository } from "../src/adapters/postgres-repository.js";
+import { CHARGE_RUN_ACTOR, type ChargeRunReport } from "../src/charge-run.js";
+import { MENU_RUN_ACTOR, type MenuRunReport } from "../src/menu-run.js";
+import { errorFields } from "../src/record-event.js";
 import { migrateTestDatabase, requireTestDatabase, TEST_DATABASE_URL } from "../src/adapters/test-database.js";
 import { AUDIT_EVENT_KINDS, type AuditEvent } from "../src/ports/repository.js";
 
@@ -389,6 +395,62 @@ describe.skipIf(!up)(`issue 34 — audit_event() against <test db>_audit_events$
           where p.oid = to_regprocedure('public.audit_event(text,text,jsonb,jsonb)')`,
       );
       expect(rows).toEqual([{ definer: true, config: ["search_path=pg_catalog, pg_temp"], public_execute: false }]);
+    });
+  });
+
+  describe("issue 340 — the firing and export rows", () => {
+    /** Each row after `m`: the columns an event row is read by, and its detail. */
+    const eventRowsSince = async (m: string) =>
+      (
+        await db.query<{ table_name: string; operation: string; event: string | null; row_key: unknown; actor: string | null; detail: unknown }>(
+          "select table_name, operation, event, row_key, actor, detail from audit_log where id > $1::bigint order by id",
+          [m],
+        )
+      ).rows;
+
+    it("AC1: a charge_run event recorded under the charge run's actor is one row in table 'cron', keyed on its path, actor system:charge-run, the report in detail", async () => {
+      const report: ChargeRunReport = { weekOf: "2027-01-10", enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: false, locked: 0, told: 0 };
+      const m = await mark();
+      await repo.withActor(CHARGE_RUN_ACTOR, (r) => r.recordEvent({ kind: "charge_run", path: "/api/charge-run", detail: { report } }));
+      expect(await eventRowsSince(m)).toEqual([
+        { table_name: "cron", operation: "event", event: "charge_run", row_key: { path: "/api/charge-run" }, actor: "system:charge-run", detail: { report } },
+      ]);
+    });
+
+    it("AC2: a menu_run event recorded under the menu run's actor is one row in table 'cron', keyed on its path, actor system:menu-run, the report in detail", async () => {
+      const report: MenuRunReport = { menuEmail: { weekOf: null, sent: 0 }, reminder: { weeks: [], sent: 0 }, noteReminder: { weeks: [], sent: 0 } };
+      const m = await mark();
+      await repo.withActor(MENU_RUN_ACTOR, (r) => r.recordEvent({ kind: "menu_run", path: "/api/menu-run", detail: { report } }));
+      expect(await eventRowsSince(m)).toEqual([
+        { table_name: "cron", operation: "event", event: "menu_run", row_key: { path: "/api/menu-run" }, actor: "system:menu-run", detail: { report } },
+      ]);
+    });
+
+    it("AC8: a firing event with an error in place of a report is stored with the error in detail", async () => {
+      const error = errorFields(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+      const m = await mark();
+      await repo.withActor(CHARGE_RUN_ACTOR, (r) => r.recordEvent({ kind: "charge_run", path: "/api/charge-run", detail: { error } }));
+      expect(await eventRowsSince(m)).toEqual([
+        { table_name: "cron", operation: "event", event: "charge_run", row_key: { path: "/api/charge-run" }, actor: "system:charge-run", detail: { error } },
+      ]);
+    });
+
+    it("AC3: an export event recorded under the admin is one row in table 'members', keyed on the admin, actor member:<admin>, the file and rows in detail", async () => {
+      const admin = await repo.createMember({ email: email("admin") });
+      const m = await mark();
+      await repo.withActor({ member: admin.id }, (r) =>
+        r.recordEvent({ kind: "export", memberId: admin.id, detail: { file: "supper-club-members.csv", rows: 12 } }),
+      );
+      expect(await eventRowsSince(m)).toEqual([
+        {
+          table_name: "members",
+          operation: "event",
+          event: "export",
+          row_key: { id: admin.id },
+          actor: `member:${admin.id}`,
+          detail: { file: "supper-club-members.csv", rows: 12 },
+        },
+      ]);
     });
   });
 });

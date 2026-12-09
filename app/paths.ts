@@ -93,3 +93,6 @@ export const menuEmailsOffPath = (memberId: string, token: string): string => `$
 export const ADMIN_MEMBER_CANCEL_OPEN = "1";
 /** Issue 315: the admin's page for any member, subscriber or not. */
 export const adminAccountPath = (memberId: string): string => `/admin/members/account/${encodeURIComponent(memberId)}`;
+
+/** Issue 339: the link-preview image, a 1200×630 crop of week 1's photo: the one home for its path and size. */
+export const PREVIEW_IMAGE = { path: "/photos/supper-club-week-1-preview.jpg", width: 1200, height: 630 } as const;

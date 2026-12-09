@@ -314,7 +314,7 @@ describe("AC9–AC11, AC13, AC14 (issue 140) — assignMenu", () => {
   const LAST_LISTED = "2027-04-25";
   const UNKNOWN_MENU = "00000000-0000-4000-8000-000000000000";
 
-  const menu = (name: string) => services.repo.createMenu({ name, texts: {} });
+  const menu = (name: string) => services.repo.createMenu({ name, dishes: [] });
   const weekMenus = () => services.repo.listWeekMenus(product.id, product.firstPickupDate);
   const assign = (week: string, menuId: string) => redirectOf(assignMenu(product.id, form({ week, menu: menuId })));
 
@@ -454,11 +454,12 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
   const titleOf = (week: string, language: Language): string => weekTitle(createTranslator(language), pickupWeek(product, week, null), language);
 
   /**
-   * The email `to` gets: the template rendered for `week` in `language`, read from the catalog rather than typed; with
-   * `note`, the note block below the body (issue 231), and with none, no block.
+   * The email `who` gets: the template rendered for `week` in `language`, read from the catalog rather than typed; with
+   * `note`, the note block below the body (issue 231), and with none, no block. Issue 341: it names `who` as its member.
    */
-  const emailFor = (to: string, name: "weekClosedCredit" | "weekClosedNoCharge", week: string, note: string | null, language: Language = "en"): EmailMessage => ({
-    to,
+  const emailFor = (who: Member, name: "weekClosedCredit" | "weekClosedNoCharge", week: string, note: string | null, language: Language = "en"): EmailMessage => ({
+    to: who.email,
+    memberId: who.id,
     ...renderEmail(
       name,
       language,
@@ -473,14 +474,14 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
     expect(email.sent).toEqual([]);
     expect(scheduled.tasks).toHaveLength(1);
     await runScheduled();
-    expect(email.sent).toEqual([emailFor(member.email, "weekClosedCredit", OPEN, NOTE)]);
+    expect(email.sent).toEqual([emailFor(member, "weekClosedCredit", OPEN, NOTE)]);
   });
 
   it("AC2: a subscription from an earlier week with nothing for this one gets the won't-be-charged email", async () => {
     const { member } = await subscribed(PAST_CUTOFF);
     await close(OPEN, NOTE);
     await runScheduled();
-    expect(email.sent).toEqual([emailFor(member.email, "weekClosedNoCharge", OPEN, NOTE)]);
+    expect(email.sent).toEqual([emailFor(member, "weekClosedNoCharge", OPEN, NOTE)]);
   });
 
   it("AC3: a subscription that skipped the week gets nothing, while another that did not still does", async () => {
@@ -490,7 +491,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
     await close(OPEN);
     expect(scheduled.tasks).toHaveLength(1);
     await runScheduled();
-    expect(email.sent).toEqual([emailFor(other.member.email, "weekClosedNoCharge", OPEN, null)]);
+    expect(email.sent).toEqual([emailFor(other.member, "weekClosedNoCharge", OPEN, null)]);
   });
 
   describe("AC6 — the member's saved language", () => {
@@ -498,14 +499,14 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
       const { member } = await subscribed(OPEN, "es");
       await close(OPEN, NOTE);
       await runScheduled();
-      expect(email.sent).toEqual([emailFor(member.email, "weekClosedCredit", OPEN, NOTE, "es")]);
+      expect(email.sent).toEqual([emailFor(member, "weekClosedCredit", OPEN, NOTE, "es")]);
     });
 
     it("AC6: and the won't-be-charged email in Spanish", async () => {
       const { member } = await subscribed(PAST_CUTOFF, "es");
       await close(OPEN, NOTE);
       await runScheduled();
-      expect(email.sent).toEqual([emailFor(member.email, "weekClosedNoCharge", OPEN, NOTE, "es")]);
+      expect(email.sent).toEqual([emailFor(member, "weekClosedNoCharge", OPEN, NOTE, "es")]);
     });
 
     it("AC6: {week} is the week's ordinary days even when the week was moved", async () => {
@@ -516,7 +517,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
       const { member } = await subscribed(OPEN);
       await close(OPEN);
       await runScheduled();
-      expect(email.sent).toEqual([emailFor(member.email, "weekClosedCredit", OPEN, null)]);
+      expect(email.sent).toEqual([emailFor(member, "weekClosedCredit", OPEN, null)]);
     });
   });
 
@@ -529,7 +530,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
       await close(OPEN, NOTE);
       await runScheduled();
       expect([...email.sent].sort((a, b) => a.to.localeCompare(b.to))).toEqual(
-        [emailFor(paid.member.email, "weekClosedCredit", OPEN, NOTE), emailFor(due.member.email, "weekClosedNoCharge", OPEN, NOTE)].sort((a, b) => a.to.localeCompare(b.to)),
+        [emailFor(paid.member, "weekClosedCredit", OPEN, NOTE), emailFor(due.member, "weekClosedNoCharge", OPEN, NOTE)].sort((a, b) => a.to.localeCompare(b.to)),
       );
       for (const message of email.sent) expect(message.text).toContain(NOTE);
       expect((await rowOf(OPEN))?.note).toBe(NOTE);
@@ -542,7 +543,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
       await close(OPEN, "");
       await runScheduled();
       expect([...email.sent].sort((a, b) => a.to.localeCompare(b.to))).toEqual(
-        [emailFor(paid.member.email, "weekClosedCredit", OPEN, null), emailFor(due.member.email, "weekClosedNoCharge", OPEN, null)].sort((a, b) => a.to.localeCompare(b.to)),
+        [emailFor(paid.member, "weekClosedCredit", OPEN, null), emailFor(due.member, "weekClosedNoCharge", OPEN, null)].sort((a, b) => a.to.localeCompare(b.to)),
       );
       for (const message of email.sent) expect(message.text).not.toContain("Heads up");
       expect((await rowOf(OPEN))?.note).toBeNull();
@@ -564,7 +565,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
       const { member } = await subscribed(OPEN);
       await close(OPEN, NOTE);
       await runScheduled();
-      expect(email.sent).toEqual([emailFor(member.email, "weekClosedCredit", OPEN, NOTE)]);
+      expect(email.sent).toEqual([emailFor(member, "weekClosedCredit", OPEN, NOTE)]);
     });
   });
 
@@ -575,7 +576,21 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
     await expect(redirectOf(reopenWeek(product.id, form({ week: OPEN })))).resolves.toBe(weeksPath());
     await close(OPEN, NOTE);
     await runScheduled();
-    expect(email.sent).toEqual([emailFor(member.email, "weekClosedCredit", OPEN, NOTE), emailFor(member.email, "weekClosedCredit", OPEN, NOTE)]);
+    expect(email.sent).toEqual([emailFor(member, "weekClosedCredit", OPEN, NOTE), emailFor(member, "weekClosedCredit", OPEN, NOTE)]);
+  });
+
+  it("AC2 (issue 341): the week-credit email carries its member's id and weekClosedCredit, the won't-be-charged email its member's id and weekClosedNoCharge", async () => {
+    const paid = await subscribed(OPEN);
+    const due = await subscribed(PAST_CUTOFF);
+    await close(OPEN, NOTE);
+    await runScheduled();
+    const tags = email.sent.map(({ to, memberId, template }) => ({ to, memberId, template })).sort((a, b) => a.to.localeCompare(b.to));
+    expect(tags).toEqual(
+      [
+        { to: paid.member.email, memberId: paid.member.id, template: "weekClosedCredit" },
+        { to: due.member.email, memberId: due.member.id, template: "weekClosedNoCharge" },
+      ].sort((a, b) => a.to.localeCompare(b.to)),
+    );
   });
 
   it("AC9: a send that fails is logged with that member's id; every other email still goes, each from its own `after`, and the week stays closed", async () => {
@@ -592,7 +607,7 @@ describe("AC1–AC9 (issue 151) — closeWeek's emails", () => {
       await expect(close(OPEN, NOTE)).resolves.toBe(weeksPath());
       expect(scheduled.tasks).toHaveLength(2);
       await expect(runScheduled()).resolves.toBeUndefined();
-      expect(email.sent).toEqual([emailFor(grace.member.email, "weekClosedCredit", OPEN, NOTE)]);
+      expect(email.sent).toEqual([emailFor(grace.member, "weekClosedCredit", OPEN, NOTE)]);
       expect(errors.mock.calls.map(([, fields]) => fields)).toEqual([expect.objectContaining({ memberId: ada.member.id })]);
       expect((await rowOf(OPEN))?.closedAt).toEqual(NOW);
     } finally {
@@ -676,7 +691,7 @@ describe("issue 291 — the weeks actions under their product", () => {
       "assignMenu",
       {
         before: async () => {
-          menuId = (await services.repo.createMenu({ name: "Autumn harvest", texts: {} })).id;
+          menuId = (await services.repo.createMenu({ name: "Autumn harvest", dishes: [] })).id;
         },
         act: (id) => assignMenu(id, form({ week: OPEN, menu: menuId })),
         written: async (id) => (await services.repo.listWeekMenus(id, OPEN)).get(OPEN) ?? null,

@@ -3,13 +3,17 @@
 // replaced, so what the route hands it can be read. The run's own cases are src/charge-run.test.ts's; here one charge,
 // one decline and one no-answer go through it, so the events the route is declared to record (app/audit-entry-points.ts)
 // are the ones it records. The clock is pinned with fake Date.
+//
+// Issue 340: every authorized firing also records one charge_run event, its report or its error. Tests about the run's
+// own events read them without it (`runEvents`).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeEmail } from "@core/adapters/fake-email.js";
 import { FakePayments } from "@core/adapters/fake-payments.js";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
-import { CHARGE_RUN_LEASE, runCharges, type ChargeRunReport } from "@core/charge-run.js";
+import { CHARGE_RUN_ACTOR, CHARGE_RUN_LEASE, runCharges, type ChargeRunReport } from "@core/charge-run.js";
 import { chargeLine, orderKey } from "@core/ledger-charge.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { errorFields } from "@core/record-event.js";
 import { addSupperClub } from "../../admin/subscribers-fixture";
 import { GET } from "./route";
 
@@ -92,6 +96,9 @@ function noAnswerFor(cardId: string): void {
   );
 }
 
+/** The events the run itself recorded, without the route's charge_run record of the firing (issue 340). */
+const runEvents = () => services.repo.events().filter((event) => event.kind !== "charge_run");
+
 /** What the route's call resolved to, or what it threw: a returned 404 and Next's thrown notFound() differ here. */
 const outcomeOf = (pending: Promise<Response>) =>
   pending.then(
@@ -118,7 +125,7 @@ describe("AC1 — the secret fires the run", () => {
       [paid.customerId]: "paid",
       [declined.customerId]: "declined",
     });
-    expect(services.repo.events().map((event) => event.kind).sort()).toEqual(["card_declined", "charge_outcome_unknown"]);
+    expect(runEvents().map((event) => event.kind).sort()).toEqual(["card_declined", "charge_outcome_unknown"]);
   });
 
   // Issue 254: the third event the route's run records. What the run does with it is src/charge-run.test.ts's.
@@ -146,7 +153,7 @@ describe("AC1 — the secret fires the run", () => {
     const response = await fire(`Bearer ${SECRET}`);
 
     expect(await response.json()).toMatchObject({ paid: 1 });
-    expect(services.repo.events().map((event) => event.kind)).toEqual(["card_not_saved"]);
+    expect(runEvents().map((event) => event.kind)).toEqual(["card_not_saved"]);
   });
 
   it("AC1: the run is given the app's repository, payments and email, the site URL, the account link under it, now at the request, and a clock that reads the real time", async () => {
@@ -265,6 +272,57 @@ describe("issue 296 — AC8: the report counts the admins' emails", () => {
     expect(await response.json()).toMatchObject({ unknown: 1, told: 1 });
     expect(services.repo.events().filter((event) => event.kind === "charge_unknown_told")).toEqual([
       expect.objectContaining({ kind: "charge_unknown_told", memberId: lenny.id }),
+    ]);
+  });
+});
+
+// Issue 340, AC1 and AC8: every authorized firing leaves one charge_run event under the run's actor, keyed on the cron
+// path: the report the route answered with, or the error the run threw. Its Postgres row is db/audit-events.test.ts's.
+describe("issue 340 — every firing is recorded", () => {
+  const firings = () => services.repo.events().filter((event) => event.kind === "charge_run");
+
+  it("AC1 (issue 340): a firing that charges records exactly one charge_run event, on the cron path, under the charge run's actor, with the report it answered", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    await subscriber();
+    const declined = await subscriber();
+    services.payments.declineCard(declined.cardId, "GENERIC_DECLINE");
+
+    const report = (await (await fire(`Bearer ${SECRET}`)).json()) as ChargeRunReport;
+
+    expect(report).toMatchObject({ paid: 1, declined: 1 });
+    expect(firings()).toEqual([{ kind: "charge_run", path: "/api/charge-run", detail: { report }, actor: CHARGE_RUN_ACTOR }]);
+  });
+
+  it("AC1 (issue 340): a firing with nothing to charge records its all-zero report, and nothing else", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+
+    const response = await fire(`Bearer ${SECRET}`);
+
+    const report: ChargeRunReport = { weekOf: WEEK, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: false, locked: 0, told: 0 };
+    expect(await response.json()).toEqual(report);
+    expect(services.repo.events()).toEqual([{ kind: "charge_run", path: "/api/charge-run", detail: { report }, actor: CHARGE_RUN_ACTOR }]);
+  });
+
+  it("AC1 (issue 340): a firing that finds the lease held records its skipped report", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    await subscriber();
+    await services.repo.claimRunLease(CHARGE_RUN_LEASE, RUN_AT, new Date(RUN_AT.getTime() + 30 * 60_000));
+
+    await fire(`Bearer ${SECRET}`);
+
+    const report: ChargeRunReport = { weekOf: null, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: true, locked: 0, told: 0 };
+    expect(services.repo.events()).toEqual([{ kind: "charge_run", path: "/api/charge-run", detail: { report }, actor: CHARGE_RUN_ACTOR }]);
+  });
+
+  it("AC8 (issue 340): a run that throws records exactly one charge_run event with the error's errorFields in place of a report, and the route throws the same error", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    const failure = Object.assign(new Error("connect ECONNREFUSED postgres://haul:hunter2@db/haul"), { code: "ECONNREFUSED" });
+    vi.mocked(runCharges).mockRejectedValueOnce(failure);
+
+    await expect(fire(`Bearer ${SECRET}`)).rejects.toBe(failure);
+
+    expect(services.repo.events()).toEqual([
+      { kind: "charge_run", path: "/api/charge-run", detail: { error: errorFields(failure) }, actor: CHARGE_RUN_ACTOR },
     ]);
   });
 });

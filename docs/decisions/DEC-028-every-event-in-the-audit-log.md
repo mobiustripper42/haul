@@ -3,7 +3,7 @@ schema: 1
 id: DEC-028
 title: "Every audit row names who acted; events only where the trigger can't tell"
 topic: "Data model"
-status: "active"
+status: "superseded"
 date: "2026-11-03"
 ruling: "The trigger records every row change; an action records an event only where the trigger cannot tell the story; every audit row names who acted; verify fails on an undeclared server action."
 claims:
@@ -19,10 +19,8 @@ claims:
     target: "app/audit-entry-points.test.ts"
 supersedes:
   - DEC-025
+superseded_by: DEC-071
 revisit_if: "A task needs a typed detail per event kind, a write outside withActor, or the checker misses an action"
-amends_spec:
-  - section: "7.8"
-    scope: "an event is recorded only where the trigger cannot tell, every row names who acted, and the gate fails on an undeclared action"
 ---
 
 ## DEC-028: Every audit row names who acted; events only where the trigger can't tell

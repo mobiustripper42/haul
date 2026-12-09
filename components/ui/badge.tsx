@@ -25,6 +25,8 @@ const LOOKS = {
   ended: OUTLINE,
   /** A person who counts as a Re:Source Cleveland employee (issue 315): the plain outline, no icon. */
   employee: OUTLINE,
+  /** A menu a dish belongs to, Herbivore or Omnivore (issue 322): the plain outline, no icon. */
+  menu: OUTLINE,
 } as const;
 
 export type BadgeKind = keyof typeof LOOKS;

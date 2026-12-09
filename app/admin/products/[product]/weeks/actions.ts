@@ -54,13 +54,13 @@ export async function closeWeek(productId: string, formData: FormData): Promise<
           const t = createTranslator(member.language);
           const title = weekTitle(t, pickupWeek(product, week.weekOf, null), member.language);
           const block = noteBlock(note === null ? null : t("email.weekClosed.note", { note }), "below");
-          const { subject, text } = renderEmail(
+          const rendered = renderEmail(
             notice === "weekCredit" ? "weekClosedCredit" : "weekClosedNoCharge",
             member.language,
             { week: title, note: block },
             siteUrl,
           );
-          await getEmail().send({ to: member.email, subject, text });
+          await getEmail().send({ to: member.email, memberId: member.id, ...rendered });
         },
         "week closed email not delivered",
       );

@@ -1,13 +1,14 @@
 // Issue 140: Edit menu, /admin/menus/<id>, rendered through react-dom/server with `next/headers` faked and the
 // composition root mocked, as ../page.test.ts renders the library; `notFound` throws as the real one does, as
 // app/admin/members/[subscription]/page.test.ts has it. The form's own markup is ../menu-form.test.ts's and what a
-// save does ../actions.test.ts's; which Assigned line shows is ../assigned.test.ts's.
+// save does ../actions.test.ts's; which Assigned line shows is ../assigned.test.ts's. Issue 321: the fields are each kind's
+// dish and its Vegan swap, in kind order; the in-memory repository starts with the five kinds.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { adminProductPath } from "@core/admin-paths.js";
-import type { Menu } from "@core/menus.js";
+import type { DishKind, Menu } from "@core/menus.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
 import { emptyRequest } from "../../../../../next-headers-fake";
@@ -15,7 +16,7 @@ import { attributesOf, findAll, redirectOf, screenMarkup, textsOf } from "../../
 import { SiteHeader } from "../../../../../site-header";
 import { addSupperClub, MENUS, SIZES } from "../../../../subscribers-fixture";
 import { MenuForm } from "../menu-form";
-import { MENU_NAME_FIELD, menuTextField, type MenuFormState } from "../shared";
+import { dishField, MENU_NAME_FIELD, swapField, type MenuFormState } from "../shared";
 import EditMenu from "./page";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../../../../../next-headers-fake").RequestState }));
@@ -53,8 +54,8 @@ const DAY = 24 * 60 * 60_000;
 const FEB_14 = "2027-02-14";
 
 let product: ProductWithOptions;
-let standard: string;
 let vegan: string;
+let kinds: DishKind[];
 let menu: Menu;
 
 beforeEach(async () => {
@@ -63,11 +64,18 @@ beforeEach(async () => {
   services.repo = new InMemoryRepository();
   product = addSupperClub(services.repo, { optionTypes: [SIZES, { ...MENUS, menuTexts: true }] });
   const options = product.optionTypes.find((type) => type.name === MENUS.name)?.options ?? [];
-  standard = options.find((option) => option.name === "Standard")?.id ?? "no standard";
   vegan = options.find((option) => option.name === "Vegan")?.id ?? "no vegan";
   const admin = await services.repo.createMember({ email: "lenny@example.com", role: "admin" });
   request.current.cookies.ocf_session = signSession({ subjectId: admin.id, expiresAt: new Date(NOW.getTime() + DAY).toISOString() }, services.secret);
-  menu = await services.repo.createMenu({ name: "Autumn harvest", texts: { [standard]: "Squash soup\n\nRye bread", [vegan]: "Lentil soup" } });
+  kinds = await services.repo.listDishKinds();
+  // Squash soup, swapped for Lentil soup for Vegan, and Barley salad for both.
+  menu = await services.repo.createMenu({
+    name: "Autumn harvest",
+    dishes: [
+      { kindId: kindId(0), name: "Squash soup", swaps: { [vegan]: "Lentil soup" } },
+      { kindId: kindId(3), name: "Barley salad", swaps: {} },
+    ],
+  });
 });
 
 afterEach(() => {
@@ -92,8 +100,17 @@ const notFoundOf = async (pending: Promise<unknown>): Promise<boolean> => {
   return false;
 };
 
-/** Each textarea's text, in order. */
-const textareaValues = (html: string): string[] => [...screenMarkup(html).matchAll(/<textarea\b[^>]*>([\s\S]*?)<\/textarea>/g)].map(([, inner = ""]) => inner);
+const kindId = (at: number): string => kinds[at]?.id ?? `no kind ${at}`;
+
+/** Every input but the name: its name and the value it holds, in order. */
+const fields = (html: string): { name: string; value: string }[] =>
+  attributesOf(html, "input")
+    .filter((input) => input.name !== MENU_NAME_FIELD)
+    .map((input) => ({ name: input.name ?? "", value: input.value ?? "" }));
+
+/** Each kind's dish field and Vegan swap field, in kind order, holding `values` by field name and "" for the rest. */
+const expectedFields = (values: Record<string, string>): { name: string; value: string }[] =>
+  kinds.flatMap((kind) => [dishField(kind.id), swapField(kind.id, vegan)].map((name) => ({ name, value: values[name] ?? "" })));
 
 const linksOf = (html: string) =>
   [...screenMarkup(html).matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs = "", inner = ""]) => ({
@@ -102,9 +119,11 @@ const linksOf = (html: string) =>
     current: /\baria-current="page"/.test(attrs),
   }));
 
-/** The words of the label for the control with this id. */
-const labelOf = (html: string, id: string): string =>
-  textsOf(screenMarkup(html).match(new RegExp(`<label\\b[^>]*\\bfor="${id}"[^>]*>([\\s\\S]*?)</label>`))?.[1] ?? "").join(" ");
+/** The words of the label for the input posting as `name`. */
+const labelOf = (html: string, name: string): string => {
+  const id = attributesOf(html, "input").find((input) => input.name === name)?.id ?? "no id";
+  return textsOf(screenMarkup(html).match(new RegExp(`<label\\b[^>]*\\bfor="${id}"[^>]*>([\\s\\S]*?)</label>`))?.[1] ?? "").join(" ");
+};
 
 describe("Interfaces — a menu the library does not hold is not found", () => {
   it.each([
@@ -126,15 +145,18 @@ describe("AC5 (issue 159) — the header names Menus", () => {
 });
 
 describe("AC5 — Edit menu", () => {
-  it("AC5: All menus goes back to the library, and the fields hold the menu's name and texts", async () => {
+  it("AC5, AC1 (issue 321): All menus goes back to the library, and each field holds what was saved for it: the name, each kind's dish and its swap, \"\" where none was", async () => {
     const html = await render(menu.id);
     const links = linksOf(html);
     // The back link, which is not marked as the page showing; the header (faked) holds the admin links (issue 159).
     expect(links.filter((link) => link.href === adminProductPath(product.id, "menus")).map((link) => link.current)).toEqual([false]);
     expect(attributesOf(html, "input").find((input) => input.name === MENU_NAME_FIELD)?.value).toBe("Autumn harvest");
-    expect(textareaValues(html)).toEqual(["Squash soup\n\nRye bread", "Lentil soup"]);
-    expect(labelOf(html, `menu-text-${standard}`)).toContain("Standard");
-    expect(labelOf(html, `menu-text-${vegan}`)).toContain("Vegan");
+    expect(fields(html)).toHaveLength(10);
+    expect(fields(html)).toEqual(
+      expectedFields({ [dishField(kindId(0))]: "Squash soup", [swapField(kindId(0), vegan)]: "Lentil soup", [dishField(kindId(3))]: "Barley salad" }),
+    );
+    expect(labelOf(html, dishField(kindId(0)))).toBe("Standard");
+    expect(labelOf(html, swapField(kindId(0), vegan))).toContain("Vegan");
   });
 
   it("AC5: a menu on a week shows the weeks it is on", async () => {
@@ -148,10 +170,13 @@ describe("AC5 — Edit menu", () => {
     expect(save).toBeTypeOf("function");
     const data = new FormData();
     data.set(MENU_NAME_FIELD, "Late autumn");
-    data.set(menuTextField(standard), "Pumpkin soup");
-    data.set(menuTextField(vegan), "Bean soup");
-    await expect(redirectOf(save?.({ name: "", texts: {}, errors: null }, data) ?? Promise.resolve())).resolves.toBe(`${adminProductPath(product.id, "menus")}?saved=${menu.id}`);
-    expect(await services.repo.findMenu(menu.id)).toMatchObject({ name: "Late autumn", texts: { [standard]: "Pumpkin soup", [vegan]: "Bean soup" } });
+    data.set(dishField(kindId(1)), "Pumpkin bread");
+    data.set(swapField(kindId(1), vegan), "Bean bread");
+    await expect(redirectOf(save?.({ name: "", dishes: {}, swaps: {}, errors: null }, data) ?? Promise.resolve())).resolves.toBe(`${adminProductPath(product.id, "menus")}?saved=${menu.id}`);
+    expect(await services.repo.findMenu(menu.id)).toMatchObject({
+      name: "Late autumn",
+      dishes: [{ kindId: kindId(1), kind: kinds[1]?.name ?? "no kind", name: "Pumpkin bread", swaps: { [vegan]: "Bean bread" } }],
+    });
   });
 
   it("AC7: Duplicate is on the list only: the editor has none", async () => {
@@ -163,13 +188,14 @@ describe("AC5 — Edit menu", () => {
 // Issue 291: Edit menu reads its product from the URL through requireAdminProduct: one accepted and one refused case.
 // Menus are not per product, so a menu opens under any product that has Menus (AC7).
 describe("issue 291 — Edit menu under its product", () => {
-  it("AC7: a menu opens under another product with Menus: the header gets that product, the fields are its menu options, and All menus goes to its Menus", async () => {
+  it("AC7: a menu opens under another product with Menus: the header gets that product, the fields are its meals, and All menus goes to its Menus", async () => {
     const lunch = addSupperClub(services.repo, { name: "Lunch Club", optionTypes: [SIZES, { ...MENUS, menuTexts: true, options: [{ name: "Box", priceCents: 0, position: 1 }] }] });
-    const box = lunch.optionTypes.find((type) => type.name === MENUS.name)?.options[0]?.id ?? "no box";
     vi.mocked(SiteHeader).mockClear();
     const html = renderToStaticMarkup(await pageOf(menu.id, lunch.id));
     expect(SiteHeader).toHaveBeenCalledWith(expect.objectContaining({ current: "admin-menus", product: expect.objectContaining({ id: lunch.id }) }));
-    expect(labelOf(html, `menu-text-${box}`)).toContain("Box");
+    // Lunch Club's one meal, Box, owns each dish: the dish field is labelled Box, and there is no swap field.
+    expect(labelOf(html, dishField(kindId(0)))).toBe("Box");
+    expect(fields(html)).toHaveLength(kinds.length);
     expect(linksOf(html).map((link) => link.href)).toContain(adminProductPath(lunch.id, "menus"));
   });
 
