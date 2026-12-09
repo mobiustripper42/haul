@@ -97,7 +97,7 @@ const adminWeeksUrl = (deps: MenuRunDeps, product: ProductWithOptions): string =
 async function menuEmailWeek(repo: Repository, product: ProductWithOptions, now: Date): Promise<AdminWeek | null> {
   const weekOf = latestCutoffWeek(product, now);
   if (weekOf === null) return null;
-  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, product.firstPickupDate));
+  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, firstWeek(product)));
   const week = weeks.find((listed) => listed.weekOf === weekOf);
   return week && week.closedAt === null && !pickupOver(week, clevelandDate(now)) ? week : null;
 }

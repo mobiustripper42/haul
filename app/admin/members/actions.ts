@@ -2,7 +2,7 @@
 
 // An admin's employee mark on a member (issue 315): sets or clears it, run as the admin so the audit row names the
 // admin's member id as who acted. A post that names no member, or says neither on ("1") nor off ("0"), writes nothing and
-// goes to the members page. The address it returns to is built from the ids posted, never read from the form.
+// goes to /admin, the product list. The address it returns to is built from the ids posted, never read from the form.
 import { redirect } from "next/navigation";
 import { ADMIN_PATH, adminAccountPath, adminMemberPath } from "../../paths";
 import { getRepository } from "../../services";

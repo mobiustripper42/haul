@@ -843,6 +843,11 @@ describe("AC8 (issue 283) — the run reads a product's weeks from its first wee
   it("AC8: the closed first week gets no missing-menu reminder: on Saturday January 2, only January 10 counts", async () => {
     expect((await run(at("2027-01-02T17:00:00.000Z"))).reminder.weeks).toEqual(["2027-01-10"]);
   });
+
+  // Issue 385: the menu email's week (issue 309) reads the changed weeks from the first week too, not from the first pickup day.
+  it("AC8 (issue 385): the closed first week gets no menu email: on Friday January 1, after its cutoff, the menu email's week is null", async () => {
+    expect((await run(at("2027-01-01T17:00:00.000Z"))).menuEmail).toEqual({ weekOf: null, sent: 0 });
+  });
 });
 
 // Issue 291, AC13: the admins' alerts link to the Supper Club's Weeks under its product, a link the run builds from the

@@ -1853,6 +1853,16 @@ describe("issue 286 — signUp for the product it is given", () => {
       expect(weeks.locked).toEqual([]);
     });
 
+    // Issue 385: the employee discount (issue 316) is the Supper Club's alone; the season's consent text states the full price.
+    it("AC2 (issue 385): a marked employee pays the size's full price once, with the discount set to 10 percent", async () => {
+      repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+      expect(await repo.setEmployee(member.id, true)).not.toBeNull();
+      const share = season();
+      expect((await buy(share)).outcome).toBe("paid");
+      expect(payments.charges.map((charge) => charge.amountCents)).toEqual([FULL]);
+      expect(await repo.findSignupConfirmation(member.id, share.id)).toMatchObject({ firstChargeCents: FULL });
+    });
+
     it("AC2: a product id the repository does not hold is error, and nothing is written or charged", async () => {
       const share = season();
       const search = vi.spyOn(payments, "findCustomersByEmail");

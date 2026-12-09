@@ -5,7 +5,7 @@ import type { Member } from "./members.js";
 import { clevelandDate, firstPickup } from "./pickup-week.js";
 import { PaymentsError, requireCardToken, type ChargeLine, type PaymentsPort } from "./ports/payments.js";
 import { SignupRefusedError, type Actor, type AuditEventDetail, type PendingSignup, type Repository } from "./ports/repository.js";
-import { isSoldOut, priceOfChoices, type ProductWithOptions } from "./products.js";
+import { isPrepaid, isSoldOut, priceOfChoices, type ProductWithOptions } from "./products.js";
 import { errorFields, recordEventAs } from "./record-event.js";
 import { onSale } from "./season.js";
 
@@ -104,9 +104,10 @@ async function prepare(
 
   const customerId = member.squareCustomerId ?? (await linkCustomer(deps, member));
 
-  // Issue 316: an employee's first charge has the percent off; the stored weekly amount stays the full price.
+  // Issue 316: an employee's first charge has the percent off; the stored weekly amount stays the full price. The discount is
+  // the Supper Club's alone, so a prepaid product's charge is its full price (issue 385).
   const priceCents = priceOfChoices(product, input.choices);
-  const firstChargeCents = discountedCents(priceCents, await memberDiscountPercent(repo, member));
+  const firstChargeCents = isPrepaid(product) ? priceCents : discountedCents(priceCents, await memberDiscountPercent(repo, member));
   let row: PendingSignup;
   try {
     row = await repo.withActor(actor, (scoped) =>

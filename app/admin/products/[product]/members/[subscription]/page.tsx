@@ -87,7 +87,7 @@ export default async function AdminMember({
                 words={{ status: t(SUBSCRIPTION_BADGES[row.status].key), refundOwed: t("admin.members.refundOwed"), cardDeclined: t("admin.members.cardDeclined") }}
               />
             )}
-            <EmployeeBadge person={row} label={t("admin.member.employeeBadge")} />
+            {!season && <EmployeeBadge person={row} label={t("admin.member.employeeBadge")} />}
           </div>
           {season && confirmation && (
             <Card width="reading">
