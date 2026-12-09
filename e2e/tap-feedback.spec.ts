@@ -231,8 +231,9 @@ test.describe("AC4 — the page is locked while a form is being sent", () => {
     expect(await reachable(page), "closing the drawer unlocked the page").toEqual([]);
 
     held.release();
-    // Signed out: the header's account links are gone, and so is the drawer.
-    await expect(drawer).toHaveCount(0);
+    // Signed out: the header holds no Sign out, in the bar or the drawer, shown or not. Issue 98: the signed-out header has a
+    // drawer too, so the drawer being gone no longer tells.
+    await expect(page.getByRole("banner").locator('button[type="submit"]')).toHaveCount(0);
     await expectUnlocked(page);
   });
 });
@@ -617,7 +618,8 @@ async function expectOpening(link: Locator, name: string): Promise<void> {
 test.describe("AC10 — a tapped link", () => {
   for (const [what, selector, asked, opens] of [
     ["Button's link form", 'main a[href="/create-account"]', "/create-account", "/create-account"],
-    ["Wordmark", 'header a[href="/"]', "/", "/supper-club"],
+    // Issue 98: `/` is the landing page, no longer a redirect to /supper-club.
+    ["Wordmark", 'header a[href="/"]', "/", "/"],
   ] as const) {
     test(`AC10: ${what}: while its page is loading its label is busy and shows the ring, and it keeps its name`, async ({ page }) => {
       await page.goto("/sign-in");

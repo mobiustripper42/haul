@@ -169,14 +169,15 @@ describe("AC8 (issue 219) — the header on /account/card", () => {
 
 describe("AC2 — who reaches /account/card, and what it shows", () => {
   // Issue 260: a member with no active subscription stays here. What the Notice is is noSupperClubNotice's
-  // (../no-supper-club-notice.test.ts), so here it is which one, by its lead's catalog line, and where its button goes.
-  /** The page drawn with `query` sends nobody anywhere and holds the back link, then the heading, then the one Notice with `lead` and its link to /supper-club, and no card, card-on-file line or form. Its markup. */
-  const expectNoticePage = async (query: Parameters<typeof render>[0], lead: string): Promise<string> => {
+  // (../no-supper-club-notice.test.ts), so here it is which one, by its lead's catalog line, and where its button goes:
+  // `/` for the no-product Notice a member who never joined gets (issue 98, AC8), /supper-club for the cancelled one.
+  /** The page drawn with `query` sends nobody anywhere and holds the back link, then the heading, then the one Notice with `lead` and its link to `href`, and no card, card-on-file line or form. Its markup. */
+  const expectNoticePage = async (query: Parameters<typeof render>[0], lead: string, href: string): Promise<string> => {
     await expect(UpdateCard({ searchParams: Promise.resolve(query ?? {}) })).resolves.toBeDefined();
     const { element, html, sentences } = await render(query);
     expect(findAll(element, Notice).map(({ props }) => props.lead)).toEqual([lead]);
-    expect(hrefsOf(html)).toEqual(["/account", "/supper-club"]);
-    const at = ['href="/account"', "<h1", 'role="alert"', 'href="/supper-club"'].map((mark) => html.indexOf(mark));
+    expect(hrefsOf(html)).toEqual(["/account", href]);
+    const at = ['href="/account"', "<h1", 'role="alert"', `href="${href}"`].map((mark) => html.indexOf(mark));
     expect(at.every((n, i) => n >= 0 && (i === 0 || n > (at[i - 1] ?? -1)))).toBe(true);
     expect(html).not.toMatch(/<section\b|<form\b|<button\b/);
     expect(sentences.some((sentence) => sentence.startsWith(ON_FILE_OPENS))).toBe(false);
@@ -191,7 +192,7 @@ describe("AC2 — who reaches /account/card, and what it shows", () => {
     const heading = headingOf((await render()).html);
     await services.repo.cancelSubscription(subscriptionId, NOW);
     vi.mocked(SiteHeader).mockClear();
-    expect(headingOf(await expectNoticePage({}, t("account.cancelledNotice")))).toBe(heading);
+    expect(headingOf(await expectNoticePage({}, t("account.cancelledNotice"), "/supper-club"))).toBe(heading);
     expect(SiteHeader).toHaveBeenCalledWith(expect.objectContaining({ current: "account" }));
   });
 
@@ -201,9 +202,9 @@ describe("AC2 — who reaches /account/card, and what it shows", () => {
     await services.repo.addLedgerRow(subscriptionId, JAN_31, "declined", 4500);
     await runsRow(member, subscriptionId);
     await services.repo.cancelSubscription(subscriptionId, NOW);
-    const html = await expectNoticePage({}, t("account.cancelledNotice"));
+    const html = await expectNoticePage({}, t("account.cancelledNotice"), "/supper-club");
     for (const query of [{ state: "saved" }, { state: "paid", row: paid }, { state: "paidNoCard", row: paid }, { state: "declined" }, { state: "unknown" }, { state: "error" }]) {
-      expect(await expectNoticePage(query, t("account.cancelledNotice"))).toBe(html);
+      expect(await expectNoticePage(query, t("account.cancelledNotice"), "/supper-club")).toBe(html);
     }
   });
 
@@ -218,7 +219,7 @@ describe("AC2 — who reaches /account/card, and what it shows", () => {
 
   it("AC8 (issue 260): a member who never joined gets the back link to /account, the heading and the never-joined Notice, whatever the query says; no card form", async () => {
     signIn(await services.repo.saveAccount({ email: "ada@example.com", firstName: "Ada", lastName: "Lovelace", phone: "(216) 555-0134", language: "en" }));
-    for (const query of [{}, { state: "saved" }, { state: "error" }, { state: "unknown" }]) await expectNoticePage(query, t("account.noSupperClub"));
+    for (const query of [{}, { state: "saved" }, { state: "error" }, { state: "unknown" }]) await expectNoticePage(query, t("account.noProduct"), "/");
   });
 
   it("AC2: with no card's brand stored, the On file now line is left out; the rest of the page stays", async () => {

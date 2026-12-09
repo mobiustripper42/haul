@@ -16,6 +16,10 @@
 // The screen's translator is faked to write each line as its key and values, «key»{values}: no test here reads the
 // catalog's words (W1–W24 are checked at the hand-back), the bold lead is read by which catalog line it is (a choice
 // between two), and the dates and the year are read as values inside a line.
+//
+// Issue 98, AC7: /csa has no pane, so its header marks the CSA shares link as the page showing. The header is drawn for
+// real here; which links it holds and how it marks them are app/site-header.test.ts's, so here it is that the page's header
+// marks its links to /csa, read by where they go.
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,12 +28,14 @@ import { formatUsdWhole } from "@core/money.js";
 import { firstPickup, monthDay, pickupWeek, weekdayName } from "@core/pickup-week.js";
 import type { ProductInput, ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
+import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Hint } from "../../components/ui/hint";
 import { OptionPicker } from "../../components/ui/option-picker";
 import { Panel } from "../../components/ui/panel";
 import { Photo } from "../../components/ui/photo";
 import { Shell } from "../../components/ui/shell";
+import { SiteBar } from "../../components/ui/site-bar";
 import { emptyRequest } from "../next-headers-fake";
 import { PaymentSection } from "../payment-section";
 import { alertTexts, findAll, redirectOf, textsOf } from "../screen-test-helpers";
@@ -646,5 +652,15 @@ describe("AC20 (issue 286) — the card a refused pay lands on carries id=\"buy\
     await signIn();
     const { html } = await rendered({ payError: "soldout" });
     expect(textsUnderBuy(html)).toEqual(expect.arrayContaining([line("csa.soldOut.title"), line("csa.soldOut.notice")]));
+  });
+});
+
+describe("AC7 (issue 98) — the CSA shares link is marked on /csa", () => {
+  it("AC7: signed out, on /csa with no pane, the header's links to /csa, in the bar and in the drawer, are each marked as the page showing", async () => {
+    const element = await render();
+    const headers = findAll(element, SiteBar).filter((bar) => bar.props.as === "header");
+    expect(headers).toHaveLength(1);
+    const toCsa = findAll(headers, Button).filter((button) => button.props.href === "/csa");
+    expect(toCsa.map((button) => button.props.current)).toEqual([true, true]);
   });
 });

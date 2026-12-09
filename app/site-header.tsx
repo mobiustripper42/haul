@@ -6,7 +6,8 @@ import { MenuScript } from "../components/ui/menu-script";
 import { ProductBackLink, ProductBand } from "../components/ui/product-band";
 import { SiteBar } from "../components/ui/site-bar";
 import { Wordmark } from "../components/ui/wordmark";
-import { loadShare } from "./csa/season";
+import { CSA_PATH } from "./csa/paths";
+import { findSeason, loadShare } from "./csa/season";
 import { getTranslator } from "./language";
 import {
   ACCOUNT_HISTORY_PATH,
@@ -24,6 +25,7 @@ import { PANE_SIGN_IN_PAGES, SUPPER_CLUB_PATH } from "./supper-club/paths";
 
 export type Current =
   | "supper-club"
+  | "csa"
   | "menu"
   | "account"
   | "weeks"
@@ -40,11 +42,20 @@ type NavLink = { current?: Current; href: string; label: MessageKey };
 /** The Supper Club link, first of the links of a member with no active subscription (issue 260) and of a share holder's (issue 289). */
 const SUPPER_CLUB_LINK: NavLink = { current: "supper-club", href: SUPPER_CLUB_PATH, label: "header.supperClub" };
 
-/** The links of a member with no active subscription (issue 260), drawn in front of `MEMBER_LINKS`, in the bar and in the drawer. */
-const NO_SUBSCRIPTION_LINKS: readonly NavLink[] = [SUPPER_CLUB_LINK, { current: "menu", href: MENU_PATH, label: "header.thisWeeksMenu" }];
+/** The CSA shares link (issue 98): for anyone without a share while a season is current. */
+const CSA_LINK: NavLink = { current: "csa", href: CSA_PATH, label: "header.csaShares" };
 
-/** The links of a member with a share and no active subscription (issue 289), drawn in front of `MEMBER_LINKS`: no menu, which a share has none of. */
-const SHARE_LINKS: readonly NavLink[] = [SUPPER_CLUB_LINK];
+/** This week's menu (issue 260): the member header's, for a member with neither a subscription nor a share, drawn after the product links. */
+const MENU_LINK: NavLink = { current: "menu", href: MENU_PATH, label: "header.thisWeeksMenu" };
+
+/**
+ * The product links, drawn in front of `MEMBER_LINKS` and, signed out, before Sign in (issue 98): Supper Club for anyone with no active
+ * subscription, then CSA shares for anyone with no share while a season is current (`season`). Signed out is `productLinks(false, false, season)`.
+ */
+const productLinks = (hasSubscription: boolean, hasShare: boolean, season: boolean): NavLink[] => [
+  ...(hasSubscription ? [] : [SUPPER_CLUB_LINK]),
+  ...(!hasShare && season ? [CSA_LINK] : []),
+];
 
 /** The member links in order, drawn twice from here: in the bar, and in the drawer. */
 const MEMBER_LINKS: readonly NavLink[] = [
@@ -57,8 +68,19 @@ const MEMBER_LINKS: readonly NavLink[] = [
 const LIST_LINKS: readonly NavLink[] = [{ current: "admin-handbook", href: ADMIN_HANDBOOK_PATH, label: "admin.nav.handbook" }];
 
 /** The Admin interface's links on a product's pages (issue 291): the sections `adminSections` gives it, in order, each marking its own page. */
-const productLinks = (product: ProductWithOptions): NavLink[] =>
+const adminProductLinks = (product: ProductWithOptions): NavLink[] =>
   adminSections(product).map((section) => ({ current: `admin-${section}`, href: adminProductPath(product.id, section), label: `admin.nav.${section}` }));
+
+/**
+ * The Member interface's links (issue 98): the product links for what the member holds, This week's menu after them for a member with
+ * neither a subscription nor a share, then `MEMBER_LINKS`. A share is read only while a season is current; with none, CSA shares is
+ * left out, and a share can be none.
+ */
+async function memberLinks(memberId: string, hasSubscription: boolean): Promise<NavLink[]> {
+  const season = (await findSeason()) !== null;
+  const hasShare = season && (await loadShare(memberId)) !== null;
+  return [...productLinks(hasSubscription, hasShare, season), ...(hasSubscription || hasShare ? [] : [MENU_LINK]), ...MEMBER_LINKS];
+}
 
 /** The Sign out form: a menu entry, the one that is a `<button>`, so it reads muted (issue 159). In the bar it is set apart from the links, by `apart`, unless the switch before it does that; at the drawer's foot it is a full row. */
 function SignOutButton({ label, inBar, apart }: { label: string; inBar?: true; apart?: true }) {
@@ -91,10 +113,10 @@ function SwitchLink({ href, label, inBar }: { href: string; label: string; inBar
  * product's page hands it its `product`, and the header holds that product's links (`adminSections`) under a band naming it that
  * leads back to the product list, and in the drawer the product's name first; the product list and the Handbook hand it none,
  * and it holds Handbook alone, with no band. `current` names the page showing: its link is marked
- * in both. Signed out, `account` adds
- * a link after the name: "sign-in" a secondary Sign in to the Supper Club's sign-in pane,
- * "sign-in-current" the same link marked as the page showing, "none" nothing. `wideOnly` hides a Sign in
- * at widths below `lg`, for a pane page whose card already is the sign-in. Called inline,
+ * in both. Signed out (issue 98) the header has the same bar and drawer, holding the product links (`productLinks`), and `account` adds
+ * a link after them: "sign-in" a secondary Sign in to the Supper Club's sign-in pane,
+ * "sign-in-current" the same link marked as the page showing, "none" nothing. `wideOnly` leaves a Sign in
+ * out of the drawer's foot, for a pane page whose card already is the sign-in. Called inline,
  * `{await SiteHeader({ account })}`, as `JoinPage` is.
  */
 export async function SiteHeader({
@@ -129,15 +151,13 @@ export async function SiteHeader({
     const supperClub = await requireSupperClub(repo);
     // The read the Supper Club page uses to decide who is already a member, so the links show exactly when that page lets them join (issue 260).
     const active = await repo.findActiveSubscription(member.id, supperClub.id);
-    // Issue 289: the share is read only for the member links with no active subscription, so an active member's header, and the
-    // Admin interface's, costs what it did.
+    // Issue 98: the season and the share are read for every member in the Member interface, since an active member with no share
+    // gets CSA shares too; the Admin interface reads neither.
     const pageLinks = adminInterface
       ? product
-        ? productLinks(product)
+        ? adminProductLinks(product)
         : LIST_LINKS
-      : active
-        ? MEMBER_LINKS
-        : [...((await loadShare(member.id)) ? SHARE_LINKS : NO_SUBSCRIPTION_LINKS), ...MEMBER_LINKS];
+      : await memberLinks(member.id, active !== null);
     // The switch crosses to the other interface: from the Admin one to Your account, from the Member one to Members.
     const switchTo = adminInterface ? { href: ACCOUNT_PATH, label: t("header.yourAccount") } : { href: ADMIN_PATH, label: t("header.admin") };
     // Issue 291: a product's page names its product in a band under the bar and first in the drawer, both leading back to the list.
@@ -179,10 +199,31 @@ export async function SiteHeader({
       </SiteBar>
     );
   }
+  // Signed out (issue 98): the signed-in header's bar and drawer, holding the product links, then Sign in as `account` sets it.
+  // The bar shows from 1024px, so a pane page's `wideOnly` takes Sign in out of the drawer's foot alone.
+  const publicLinks = productLinks(false, false, (await findSeason()) !== null);
   return (
     <SiteBar as="header">
       {wordmark}
-      {account === "none" ? null : wideOnly ? <div className="wide-only">{signIn}</div> : signIn}
+      <div className="menu-bar ml-auto">
+        <nav aria-label={t("header.account")} className="flex items-center gap-1">
+          {links(publicLinks, false)}
+        </nav>
+        {account === "none" ? null : signIn}
+      </div>
+      <div className="menu-drawer-slot ml-auto">
+        <MenuDrawer
+          label={t("header.menu")}
+          closeLabel={t("header.closeMenu")}
+          heading={<span className="font-display text-wordmark text-teal uppercase">{t("brand.name")}</span>}
+          foot={account === "none" || wideOnly ? null : signIn}
+        >
+          <nav aria-label={t("header.account")} className="flex flex-col gap-1">
+            {links(publicLinks, true)}
+          </nav>
+        </MenuDrawer>
+      </div>
+      <MenuScript />
     </SiteBar>
   );
 }

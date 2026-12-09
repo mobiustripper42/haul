@@ -2,11 +2,13 @@
 // gives (./subscriber.test.ts), over an InMemoryRepository. Which Notice shows, or none, is a choice, so its lead and body are
 // read by their catalog lines; the button by where it goes and its kind. The cancelled Notice's last pickup line is read
 // through /account (./page.test.ts, issue 139). Where each page draws it is that page's.
+// Issue 98, AC8: a member who never joined and holds no share gets the no-product Notice, which names no product and leads to
+// `/`. It is read through a translator that writes each line as its key, so the lead and body are read by their keys.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
-import { createTranslator } from "@core/i18n.js";
+import { createTranslator, type Translator } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { Button } from "../../components/ui/button";
@@ -26,6 +28,8 @@ vi.mock("../site-header", () => ({ SiteHeader: vi.fn(async () => createElement("
 
 const NOW = new Date("2027-02-03T17:00:00.000Z");
 const t = createTranslator("en");
+/** Each line as its key, «key». */
+const keys = ((key: string) => `«${key}»`) as unknown as Translator;
 
 let product: ProductWithOptions;
 let member: Member;
@@ -59,9 +63,9 @@ const subscribe = async (): Promise<string> => {
 
 const account = async (): Promise<Account> => ({ member, product, confirmation: await services.repo.findMemberSubscription(member.id, product.id), discountPercent: 0 });
 
-/** The Notice Ada gets: its icon and lead, its text runs, and its action's buttons by kind and destination. */
-const noticeOf = async () => {
-  const element = await noSupperClubNotice(await account(), t, "en", NOW);
+/** The Notice Ada gets, through `translator`: its icon and lead, its text runs, and its action's buttons by kind and destination. */
+const noticeOf = async (translator: Translator = t) => {
+  const element = await noSupperClubNotice(await account(), translator, "en", NOW);
   const [notice, ...more] = findAll(element, Notice);
   expect(more).toEqual([]);
   expect(notice, "there is no Notice").toBeDefined();
@@ -74,10 +78,10 @@ const noticeOf = async () => {
 };
 
 describe("issue 260 — noSupperClubNotice", () => {
-  it("AC4: for a member who never joined it is the info Notice with the never-joined lead and body, and a secondary button to /supper-club", async () => {
-    const notice = await noticeOf();
-    expect(notice).toMatchObject({ icon: "info", lead: t("account.noSupperClub"), buttons: [{ kind: "secondary", href: "/supper-club" }] });
-    expect(notice.texts.slice(0, 2)).toEqual([t("account.noSupperClub"), t("account.noSupperClubJoin")]);
+  it("AC4, AC8 (issue 98): for a member who never joined and holds no share it is the info Notice with the no-product lead and body, and one secondary button, to /", async () => {
+    const notice = await noticeOf(keys);
+    expect(notice).toMatchObject({ icon: "info", lead: "«account.noProduct»", buttons: [{ kind: "secondary", href: "/" }] });
+    expect(notice.texts.slice(0, 2)).toEqual(["«account.noProduct»", "«account.noProductBody»"]);
   });
 
   it("AC5: for a cancelled member it is the info Notice with the cancelled lead, and a secondary button to /supper-club", async () => {
