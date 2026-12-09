@@ -28,6 +28,8 @@ export const AUDIT_EVENT_KINDS = [
   "note_reminder_sent",
   // Issue 254: a payment that succeeded whose card could not be saved from it (DEC-053).
   "card_not_saved",
+  // Issue 296: an admin emailed about a charge the run could not confirm, one per admin per row.
+  "charge_unknown_told",
 ] as const;
 export type AuditEventKind = (typeof AUDIT_EVENT_KINDS)[number];
 
@@ -500,6 +502,8 @@ export interface Repository extends SignInStore, RateLimitStore {
   listWeekMade(productId: string, weekOf: string): Promise<WeekMade[]>;
   listAdmins(): Promise<Member[]>;
   hasEventOn(kind: AuditEventKind, clevelandDate: string): Promise<boolean>;
+  /** Issue 296: whether an event of the kind carries `detail.ledgerId` equal to the id. */
+  hasEventForLedger(kind: AuditEventKind, ledgerId: string): Promise<boolean>;
   /** Issue 231: the `settings` row's value for `key`; null when it has none. */
   readSetting(key: string): Promise<string | null>;
   setMenuEmails(memberId: string, on: boolean): Promise<Member | null>;

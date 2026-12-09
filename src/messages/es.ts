@@ -443,6 +443,16 @@ export const es = {
   "email.missingMenu.subject": "Aún no hay menú para {weeks}",
   "email.missingMenu.body":
     "El correo del menú para los miembros sale el {weekday} una vez que la semana tiene un menú, y la página del menú dice que el menú está en camino hasta entonces. Asigne un menú a la semana en Semanas: {link}.",
+  // Issue 296: el correo a los administradores sobre cobros que el cobro semanal no pudo confirmar.
+  "email.chargeUnknown.subject": "{count}",
+  "email.chargeUnknown.count.one": "Un cobro por revisar en Square",
+  "email.chargeUnknown.count.other": "{n} cobros por revisar en Square",
+  "email.chargeUnknown.body":
+    "La aplicación no pudo confirmar estos cobros, así que Square puede haber cobrado dinero que la aplicación no muestra como pagado.\n\n{rows}\n\nBusque a cada miembro en Square. Si Square cobró un pago que la aplicación no muestra como pagado, llame a Eric. Si Square no tiene ningún pago, no se cobró nada y no hay nada que hacer.",
+  "email.chargeUnknown.row": "{member} · {product}, {week} · {amount} · {link}",
+  "email.chargeUnknown.rowShare": "{member} · {product} · {amount} · {link}",
+  "email.chargeUnknown.amountTaken": "{amount} adeudados, Square cobró {taken}",
+  "email.chargeUnknown.member": "{name} ({email})",
   "email.legalTerms": "Términos: {url}",
   "email.legalPrivacy": "Privacidad: {url}",
   "legal.terms.title": "Términos de servicio",

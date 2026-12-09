@@ -657,6 +657,11 @@ export class InMemoryRepository implements Repository {
     return this.recorded.some((event) => event.kind !== "rate_limit_refusal" && event.kind === kind && event.detail?.date === clevelandDate);
   }
 
+  /** Issue 296: whether an event of the kind carries `detail.ledgerId` equal to the id. */
+  async hasEventForLedger(kind: AuditEventKind, ledgerId: string): Promise<boolean> {
+    return this.recorded.some((event) => event.kind !== "rate_limit_refusal" && event.kind === kind && event.detail?.ledgerId === ledgerId);
+  }
+
   async readSetting(key: string): Promise<string | null> {
     return this.settings.get(key) ?? null;
   }
