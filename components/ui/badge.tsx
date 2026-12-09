@@ -23,6 +23,8 @@ const LOOKS = {
   onSale: "bg-sage-soft text-success",
   /** A product that has ended (issue 291): the plain outline, no icon. */
   ended: OUTLINE,
+  /** A person who counts as a Re:Source Cleveland employee (issue 315): the plain outline, no icon. */
+  employee: OUTLINE,
 } as const;
 
 export type BadgeKind = keyof typeof LOOKS;

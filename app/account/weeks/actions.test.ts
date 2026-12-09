@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { cutoffInstant } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { addSupperClub } from "../../admin/subscribers-fixture";
 import { emptyRequest } from "../../next-headers-fake";
@@ -315,6 +316,21 @@ describe("issue 138 — switchMeal", () => {
     expect(before?.weeklyCents).toBe(4500);
     await expect(redirectOf(switchMeal(switchForm(OPEN, choiceOf(["3–4 people", "Standard"]))))).resolves.toBe(ACCOUNT_PATH);
     expect(await mealOf(memberId)).toEqual(before);
+  });
+});
+
+// Issue 316, AC8: a switch stores the full price as the weekly amount, an employee's too: enrolment takes the discount off
+// the picks for each week (src/adapters/charge-run-contract.ts). It catches a switch priced from a discounted product.
+describe("AC8 (issue 316) — an employee's switch", () => {
+  it("AC8: a marked member's switch to 2 people and Vegan stores their full 5000 as weekly_cents", async () => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+    const { memberId } = await ada();
+    expect(await services.repo.setEmployee(memberId, true)).not.toBeNull();
+    const choices = Object.fromEntries(
+      product.optionTypes.map((type) => [type.id, type.options.find((option) => ["2 people", "Vegan"].includes(option.name))?.id ?? "no such option"]),
+    );
+    await expect(redirectOf(switchMeal(form({ week: OPEN, ...choices })))).resolves.toBe(ACCOUNT_PATH);
+    expect(await services.repo.findSignupConfirmation(memberId, product.id)).toMatchObject({ optionsFromWeek: OPEN, weeklyCents: 5000 });
   });
 });
 

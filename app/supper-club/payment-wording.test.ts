@@ -15,7 +15,7 @@ vi.mock("@core/messages/es.js", () => ({
 const PRICE = formatUsdWhole(8550);
 
 const wording = (language: "en" | "es" = "en") =>
-  paymentWording(createTranslator(language), { priceCents: 8550, firstPickup: "2027-01-03", language });
+  paymentWording(createTranslator(language), { priceCents: 8550, discountPercent: 0, firstPickup: "2027-01-03", language });
 
 // Ruling 9 (issue 211): paymentWording composes text, so its sentence and consent text are asserted whole,
 // built from the catalog: a rewording passes, a dropped, swapped or wrongly filled piece fails.
@@ -51,5 +51,34 @@ describe("AC6 — the sentence in pieces", () => {
         { href: "/privacy", text: "«privacy»" },
       ]),
     );
+  });
+});
+
+// Issue 316: the discount row, for an employee. Whether the row is there is a choice, so it is read by its catalog lines;
+// the consent text is composed here, so it is asserted whole. `priceCents` is the price to charge, already discounted.
+describe("AC9, AC14 (issue 316) — an employee's wording", () => {
+  const DISCOUNTED = formatUsdWhole(7695);
+  const employee = () => paymentWording(t, { priceCents: 7695, discountPercent: 10, firstPickup: "2027-01-03", language: "en" });
+  const LABEL = t("supperClub.discountLabel");
+  const VALUE = t("supperClub.discountValue", { percent: 10 });
+
+  it("AC9: priceCents is the price it is given, the one the card form charges", () => {
+    expect(employee().priceCents).toBe(7695);
+  });
+
+  it("AC14: with a percent, the discount row is its label and its value carrying the percent", () => {
+    expect(employee().discountRow).toEqual({ label: LABEL, value: VALUE });
+  });
+
+  it("AC14: the consent text opens with the discount row, then the two price lines, the pickup line and the sentence", () => {
+    const pickupLine = t("supperClub.pickupLine", { date: formatPickupDate("2027-01-03", "en"), price: DISCOUNTED });
+    const sentence = t("supperClub.consent", { price: DISCOUNTED, terms: t("supperClub.consentTerms"), privacy: t("supperClub.consentPrivacy") });
+    expect(employee().consentText).toBe(
+      [`${LABEL}: ${VALUE}.`, `${t("supperClub.todayLabel")}: ${DISCOUNTED}.`, `${t("supperClub.weeklyLabel")}: ${DISCOUNTED}.`, pickupLine, sentence].join(" "),
+    );
+  });
+
+  it("AC14: with a percent of 0 there is no discount row", () => {
+    expect(wording().discountRow).toBeNull();
   });
 });

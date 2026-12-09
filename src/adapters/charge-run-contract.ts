@@ -10,6 +10,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { cutoffInstant } from "../pickup-week.js";
+import type { Role } from "../members.js";
 import type { Card } from "../ports/payments.js";
 import type { PendingCharge, PendingSignup, Repository } from "../ports/repository.js";
 import type { ProductInput, ProductWithOptions } from "../products.js";
@@ -71,10 +72,17 @@ export function runChargeRunContract(
      * file unless `card` is false; or, when `paid` is false, its charge out unless `card` is false.
      */
     const subscriber = async (
-      { firstWeek = EARLIER, card = true, paid = true, customer = true, on = product }: { firstWeek?: string; card?: boolean; paid?: boolean; customer?: boolean; on?: ProductWithOptions } = {},
+      {
+        firstWeek = EARLIER,
+        card = true,
+        paid = true,
+        customer = true,
+        on = product,
+        role = "member",
+      }: { firstWeek?: string; card?: boolean; paid?: boolean; customer?: boolean; on?: ProductWithOptions; role?: Role } = {},
     ): Promise<Subscriber> => {
       const n = ++members;
-      const memberId = (await repo.createMember({ email: `member-${n}@example.com` })).id;
+      const memberId = (await repo.createMember({ email: `member-${n}@example.com`, role })).id;
       const customerId = `CUSTOMER_${n}`;
       if (customer) await repo.setMemberSquareCustomer(memberId, customerId);
       const signup = await repo.savePendingSignup({
@@ -93,7 +101,8 @@ export function runChargeRunContract(
       return { memberId, customerId, cardId, signup };
     };
 
-    const enrol = (week: string = WEEK, of: ProductWithOptions = product) => repo.enrolWeek(of.id, week, cutoffInstant(of, week));
+    /** Issue 316: `percent` is the employee discount the run passes; 0 where a test is not about the discount. */
+    const enrol = (week: string = WEEK, of: ProductWithOptions = product, percent = 0) => repo.enrolWeek(of.id, week, cutoffInstant(of, week), percent);
     const pendingRows = (of: ProductWithOptions = product) => repo.listPendingCharges(of.id);
     const rowsOf = async (who: Subscriber) => (await pendingRows()).filter((row) => row.subscriptionId === who.signup.subscriptionId);
     const close = (week: string) => repo.closePickupWeek(product.id, week, "Kitchen flooded", CLOSED_AT);
@@ -239,7 +248,7 @@ export function runChargeRunContract(
 
       it("AC1: a product id that isn't a UUID enrols nothing: 0", async () => {
         await subscriber();
-        expect((await repo.enrolWeek("not-a-uuid", WEEK, cutoffInstant(product, WEEK))).pending).toBe(0);
+        expect((await repo.enrolWeek("not-a-uuid", WEEK, cutoffInstant(product, WEEK), 0)).pending).toBe(0);
         expect(await pendingRows()).toEqual([]);
         // The subscription was due: by the product's id it is enrolled.
         expect((await enrol()).pending).toBe(1);
@@ -637,6 +646,120 @@ export function runChargeRunContract(
         const who = await make();
         expect(await enrol(WEEK, season)).toEqual(none);
         expect(await weeksWithRows(who)).not.toContain(WEEK);
+      });
+    });
+
+    // Issue 316: enrolWeek takes the employee discount as an argument and applies it in its own SQL, a second copy of
+    // discountedCents' arithmetic (src/employee-discount.test.ts owns its edges) and of isEmployee's rule. These hold the
+    // copies to the rule, on both adapters: who is an employee, the odd-cent rounding, the mark as it stands at enrolment,
+    // and the rows the discount must not touch. The run passes the percent it read (src/charge-run.test.ts).
+    describe("issue 316 — enrolWeek takes the employee discount", () => {
+      const none = { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
+      /** BOX with its first size at 1125 cents, an odd-cent price: at 10 percent the discount is 112.5, rounded down. */
+      const ODD: ProductInput = {
+        ...BOX,
+        name: "Odd box",
+        optionTypes: BOX.optionTypes.map((type, i) => (i === 0 ? { ...type, options: type.options.map((option, j) => ({ ...option, priceCents: j === 0 ? 1125 : option.priceCents })) } : type)),
+      };
+
+      const mark = async (who: Subscriber, on = true) => {
+        expect(await repo.setEmployee(who.memberId, on)).not.toBeNull();
+      };
+      /** A subscriber at BOX's first size and menu, 5000 cents, marked as an employee. */
+      const employee = async (over: Parameters<typeof subscriber>[0] = {}): Promise<Subscriber> => {
+        const who = await subscriber(over);
+        await mark(who);
+        return who;
+      };
+      const amountsOf = async (who: Subscriber) => (await rowsOf(who)).map((row) => [row.pickupDate, row.amountCents]);
+      const weeksOf = (who: Subscriber) => repo.listMemberWeeks(who.signup.subscriptionId);
+
+      it("AC4: at 10 percent a marked member's and an unmarked admin's rows are their picks' sum less 10 percent, and an unmarked member's the sum", async () => {
+        const marked = await employee();
+        await tick();
+        const admin = await subscriber({ role: "admin" });
+        await tick();
+        const member = await subscriber();
+        expect(await enrol(WEEK, product, 10)).toEqual({ ...none, pending: 3 });
+        expect(await amountsOf(marked)).toEqual([[WEEK, 4500]]);
+        expect(await amountsOf(admin)).toEqual([[WEEK, 4500]]);
+        expect(await amountsOf(member)).toEqual([[WEEK, 5000]]);
+      });
+
+      it("AC4: an odd-cent price is discounted as discountedCents does: 1125 at 10 percent is 1013", async () => {
+        const odd = await addProduct(ODD);
+        const who = await employee({ on: odd });
+        expect((await enrol(WEEK, odd, 10)).pending).toBe(1);
+        expect((await pendingRows(odd)).map((row) => [row.subscriptionId, row.amountCents])).toEqual([[who.signup.subscriptionId, 1013]]);
+      });
+
+      it("AC4: the percent is the one given: 15 takes 15 percent off, and 0 takes nothing off", async () => {
+        const at15 = await employee();
+        expect((await enrol(WEEK, product, 15)).pending).toBe(1);
+        expect(await amountsOf(at15)).toEqual([[WEEK, 4250]]);
+        expect((await enrol(NEXT, product, 0)).pending).toBe(1);
+        expect(await amountsOf(at15)).toEqual([
+          [WEEK, 4250],
+          [NEXT, 5000],
+        ]);
+      });
+
+      it("AC5: the mark as it stands at enrolment: a first week paid unmarked stays at its amount, the week after the mark is set is discounted, and the week after it is removed is not", async () => {
+        const ada = await subscriber();
+        await mark(ada);
+        expect((await enrol(WEEK, product, 10)).pending).toBe(1);
+        await mark(ada, false);
+        expect((await enrol(NEXT, product, 10)).pending).toBe(1);
+        expect(await amountsOf(ada)).toEqual([
+          [WEEK, 4500],
+          [NEXT, 5000],
+        ]);
+        expect((await weeksOf(ada)).paid.map((row) => [row.weekOf, row.amountCents])).toEqual([[EARLIER, 5000]]);
+      });
+
+      it("AC6: a pending row already on the ledger for the week keeps its amount when the mark is set and the week is enrolled again", async () => {
+        const ada = await subscriber();
+        const ledgerId = await addLedgerRow(ada.signup.subscriptionId, WEEK, "pending", 5000);
+        await mark(ada);
+        expect(await enrol(WEEK, product, 10)).toEqual(none);
+        expect((await rowsOf(ada)).map((row) => [row.ledgerId, row.amountCents])).toEqual([[ledgerId, 5000]]);
+      });
+
+      it("AC6: a declined row already on the ledger for the week keeps its amount when the mark is set and the week is enrolled again", async () => {
+        const ada = await subscriber();
+        const ledgerId = await addLedgerRow(ada.signup.subscriptionId, WEEK, "declined", 5000);
+        await mark(ada);
+        expect(await enrol(WEEK, product, 10)).toEqual(none);
+        expect((await repo.listDeclinedCharges(ada.signup.subscriptionId)).map((row) => [row.ledgerId, row.amountCents])).toEqual([[ledgerId, 5000]]);
+      });
+
+      it("AC7: an employee's comped week is paid at 0 cents, counted in zeroCents", async () => {
+        const ada = await employee();
+        await markComped(ada.signup.subscriptionId);
+        expect(await enrol(WEEK, product, 10)).toEqual({ ...none, zeroCents: 1 });
+        expect((await weeksOf(ada)).paid.find((row) => row.weekOf === WEEK)).toMatchObject({ amountCents: 0, weekCredit: false });
+      });
+
+      it("AC7: an employee's week paid by an unspent week credit is paid at 0 cents, counted in byWeekCredit", async () => {
+        const ada = await employee();
+        await close(EARLIER);
+        expect(await enrol(WEEK, product, 10)).toEqual({ ...none, byWeekCredit: [{ ledgerId: expect.stringMatching(UUID), memberId: ada.memberId }] });
+        expect((await weeksOf(ada)).paid.find((row) => row.weekOf === WEEK)).toMatchObject({ amountCents: 0, weekCredit: true });
+      });
+
+      it("AC7: an employee holding a declined row for an earlier week gets the week locked, not charged", async () => {
+        const ada = await employee({ firstWeek: "2027-01-10" });
+        await addLedgerRow(ada.signup.subscriptionId, EARLIER, "declined", 5000);
+        expect(await enrol(WEEK, product, 10)).toEqual({ ...none, locked: [{ ledgerId: expect.stringMatching(UUID), memberId: ada.memberId }] });
+        expect(await rowsOf(ada)).toEqual([]);
+        expect((await weeksOf(ada)).locked).toEqual([WEEK]);
+      });
+
+      it("AC8: after a switch from the week, an employee's row is the new picks' sum less the percent", async () => {
+        const ada = await employee();
+        expect(await repo.switchPicks(ada.signup.subscriptionId, choices(1, 0), WEEK, 8000)).toBe("switched");
+        expect((await enrol(WEEK, product, 10)).pending).toBe(1);
+        expect(await amountsOf(ada)).toEqual([[WEEK, 7200]]);
       });
     });
 

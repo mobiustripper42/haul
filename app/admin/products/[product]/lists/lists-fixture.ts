@@ -68,7 +68,7 @@ export async function oneOfEach(repo: InMemoryRepository, product: ProductWithOp
   const lan = await subscribe(repo, product, LAN, ["2 people", "Standard"]);
   if (!(await repo.skipWeek(lan.subscriptionId, FEB_7))) throw new Error("Lan's skip of February 7 was refused");
   await repo.cancelSubscription(lan.subscriptionId, NOW);
-  const enrolled = await repo.enrolWeek(product.id, FEB_7, cutoffInstant(product, FEB_7));
+  const enrolled = await repo.enrolWeek(product.id, FEB_7, cutoffInstant(product, FEB_7), 0);
   if (enrolled.byWeekCredit.length !== 1) throw new Error("February 7 did not spend Rosa's week credit");
 }
 

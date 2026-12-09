@@ -24,6 +24,8 @@ import { getRepository } from "../../../../../services";
 import { requireAdmin } from "../../../../../session";
 import { SiteHeader } from "../../../../../site-header";
 import { SUBSCRIPTION_BADGES, SubscriptionStatus } from "../../../../../subscription-badges";
+import { EmployeeBadge } from "../../../../employee-badge";
+import { EmployeeMark } from "../../../../employee-mark";
 import { cancelForMember } from "./actions";
 
 export const generateMetadata = titled("admin.nav.members");
@@ -85,6 +87,7 @@ export default async function AdminMember({
                 words={{ status: t(SUBSCRIPTION_BADGES[row.status].key), refundOwed: t("admin.members.refundOwed"), cardDeclined: t("admin.members.cardDeclined") }}
               />
             )}
+            {!season && <EmployeeBadge person={row} label={t("admin.member.employeeBadge")} />}
           </div>
           {season && confirmation && (
             <Card width="reading">
@@ -125,6 +128,7 @@ export default async function AdminMember({
               </form>
             </Card>
           )}
+          {!season && <EmployeeMark t={t} memberId={row.memberId} employee={row.employee} role={row.role} productId={product.id} subscriptionId={subscription} />}
           {!season && active && !confirming && (
             <div className="flex">
               <Button kind="secondary" href={`${adminMemberPath(product.id, subscription)}?cancel=${ADMIN_MEMBER_CANCEL_OPEN}`}>

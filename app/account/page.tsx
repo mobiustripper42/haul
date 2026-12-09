@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { cookies } from "next/headers";
 import { lockedWeek } from "@core/account-weeks.js";
+import { discountedProduct } from "@core/employee-discount.js";
 import { mealLabel } from "@core/member-list.js";
 import { formatUsdWhole } from "@core/money.js";
 import { listedWeekTitle, pickupWhereLine, weekTitle } from "@core/pickup-week.js";
@@ -18,6 +19,7 @@ import { Shell } from "../../components/ui/shell";
 import { SizeRow } from "../../components/ui/size-row";
 import { TwoColumns } from "../../components/ui/two-columns";
 import { AccountFields, readDraft } from "../account-fields";
+import { EmployeeBadge } from "../admin/employee-badge";
 import { getLanguage, getTranslator } from "../language";
 import { MealPickers } from "../meal-pickers";
 import { titled } from "../page-title";
@@ -97,7 +99,10 @@ export default async function Account({ searchParams }: { searchParams?: Promise
       {await SiteHeader({ account: "none", current: "account" })}
       <Shell>
         <div className="flex w-full max-w-page flex-col gap-5">
-          <Heading>{t("account.title")}</Heading>
+          <div className="flex flex-wrap items-center gap-3">
+            <Heading>{t("account.title")}</Heading>
+            <EmployeeBadge person={member} label={t("admin.member.employeeBadge")} />
+          </div>
           {subscribed && switchError === ACCOUNT_WEEKS_CUTOFF_ERROR && <CutoffNotice t={t} />}
           {minutes !== null && limitedNotice(language, minutes)}
           {/* Issue 230: side by side at lg and wider, Supper Club on the left; stacked below, Supper Club first. Issue 254: the card Notice, and the cancelled one (issue 238), are the first thing in the left column, so they stand above the Supper Club card at both widths. */}
@@ -212,7 +217,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
             (open ? (
               <form action={switchMeal} className="flex flex-col gap-5">
                 <input type="hidden" name="week" value={switchesFrom.week.weekOf} />
-                {MealPickers({ product, selected: confirmation.choices, t })}
+                {MealPickers({ product: discountedProduct(product, account.discountPercent), selected: confirmation.choices, t })}
                 <Hint>{t("account.weeks.switchApplies", { week: listedWeekTitle(t, switchesFrom.week, language) })}</Hint>
                 <ButtonRow>
                   <Button kind="primary" type="submit">

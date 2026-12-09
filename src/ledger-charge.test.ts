@@ -898,3 +898,15 @@ describe("AC23 (issue 254) — two submits and the charge run are never two paym
     expect(await everyWorld(of, step, chargeRun, [null])).toBeGreaterThan(0);
   });
 });
+
+// Issue 316: the rule every charge keeps when the employee mark changes: the amount sent is the row's, whoever the member
+// is. The run's and the card update's tests take one case each through it.
+describe("AC6 (issue 316) — the charge is the row's amount", () => {
+  it("AC6: an employee's row at 5000 is sent for 5000", async () => {
+    expect(await repo.setEmployee(memberId, true)).not.toBeNull();
+    const charge = vi.spyOn(payments, "charge");
+    expect((await sendCharge(payments, { row, line: LINE, sourceId: SOURCE, customerId, customerInitiated: true })).outcome).toBe("paid");
+    expect(charge.mock.calls.map(([request]) => request.amountCents)).toEqual([row.amountCents]);
+    expect(row.amountCents).toBe(5000);
+  });
+});

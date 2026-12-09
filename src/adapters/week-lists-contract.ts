@@ -211,7 +211,7 @@ export function runWeekListsContract(
         const ada = await subscriber({ firstWeek: JAN_10 });
         const due = await subscriber({ firstWeek: JAN_10 });
         const declinedId = await addLedgerRow(ada.signup.subscriptionId, EARLIER, "declined", 5000);
-        expect((await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK))).locked).toHaveLength(1);
+        expect((await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK), 0)).locked).toHaveLength(1);
         const expected = { boxes: [asBox(due, meal(0, 0))], skips: [] };
         expect(await lists()).toEqual(expected);
         expect(await repo.confirmSignupRows(declinedId, `PAYMENT_${declinedId}`, 5000, CLOSED_AT)).toBe("confirmed");
@@ -224,7 +224,7 @@ export function runWeekListsContract(
         const ada = await subscriber();
         await repo.closePickupWeek(product.id, EARLIER, null, CLOSED_AT);
         expect(await repo.switchPicks(ada.signup.subscriptionId, choices(1, 1), WEEK, 8000)).toBe("switched");
-        expect((await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK))).byWeekCredit).toHaveLength(1);
+        expect((await repo.enrolWeek(product.id, WEEK, cutoffInstant(product, WEEK), 0)).byWeekCredit).toHaveLength(1);
         expect(await lists()).toEqual({ boxes: [asBox(ada, meal(0, 0), { weekCredit: true })], skips: [] });
       });
 

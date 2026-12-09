@@ -57,7 +57,7 @@ const subscribe = async (): Promise<string> => {
   return rows.subscriptionId;
 };
 
-const account = async (): Promise<Account> => ({ member, product, confirmation: await services.repo.findMemberSubscription(member.id, product.id) });
+const account = async (): Promise<Account> => ({ member, product, confirmation: await services.repo.findMemberSubscription(member.id, product.id), discountPercent: 0 });
 
 /** The Notice Ada gets: its icon and lead, its text runs, and its action's buttons by kind and destination. */
 const noticeOf = async () => {

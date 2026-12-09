@@ -157,7 +157,7 @@ describe("issue 230 — a past week paid by a week credit", () => {
     const subscriptionId = await subscribedAda();
     await services.repo.addLedgerRow(subscriptionId, "2027-01-10", "paid", 4500);
     await close("2027-01-10");
-    await services.repo.enrolWeek(product.id, "2027-01-17", cutoffInstant(product, "2027-01-17"));
+    await services.repo.enrolWeek(product.id, "2027-01-17", cutoffInstant(product, "2027-01-17"), 0);
     const row = rowTitled((await render()).rows, titleOf("2027-01-17"));
     expect(row?.slice(-3)).toEqual([t("account.marker.weekCredit"), formatUsdWhole(0), t("account.weeks.weekCredit")]);
   });

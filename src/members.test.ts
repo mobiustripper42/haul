@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memberDisplayName, normalizeEmail } from "./members.js";
+import { isEmployee, memberDisplayName, normalizeEmail } from "./members.js";
 
 describe("AC7 — normalizeEmail", () => {
   it.each([
@@ -24,5 +24,24 @@ describe("AC9 (issue 101) — memberDisplayName", () => {
 
   it("AC9: with neither it is null", () => {
     expect(memberDisplayName({ firstName: null, lastName: null })).toBeNull();
+  });
+});
+
+// Issue 315, AC10: "is this person an employee" is one rule, and `isEmployee` is its one home. The badge, the card and
+// the lists each carry one accepted and one rejected case through it; the edge cases are here.
+describe("AC10 (issue 315) — isEmployee", () => {
+  it.each([
+    ["a marked member", { employee: true, role: "member" as const }],
+    ["an unmarked admin", { employee: false, role: "admin" as const }],
+    ["an admin with no mark read", { role: "admin" as const }],
+  ])("AC10: %s is an employee", (_who, person) => {
+    expect(isEmployee(person)).toBe(true);
+  });
+
+  it.each([
+    ["an unmarked member", { employee: false, role: "member" as const }],
+    ["a member with no mark read", { role: "member" as const }],
+  ])("AC10: %s is not an employee", (_who, person) => {
+    expect(isEmployee(person)).toBe(false);
   });
 });

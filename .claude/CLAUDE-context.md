@@ -127,6 +127,7 @@ The first money paths, from task 1.2 (the Square port):
 - `src/ledger-charge.ts`
 - `src/update-card.ts`
 - `src/products.ts`
+- `src/employee-discount.ts`
 - `src/email-change.ts`
 - `app/api/charge-run/route.ts`
 - `app/api/cron-auth.ts`
@@ -135,7 +136,7 @@ The first money paths, from task 1.2 (the Square port):
 - `app/services.ts`
 - `src/adapters/postgres-repository.ts`, when the diff touches `enrolWeek`, `confirmSignupRows`, `markChargeSent` or `abandonCharge`
 
-Task 1.4 (the signup charge) added `src/signup.ts` and `src/pickup-week.ts`. Task 2.2 (the charge run) added `src/charge-run.ts` and `src/ledger-charge.ts`. The Phase 1 retro's review (issue 301) added the nine after `src/ledger-charge.ts`: the card update's charge, the price a signup charges, the Square customer's email, the cron entry and its bearer check, the two actions that start a charge, the choice between Square and the fake, and the four ledger writes. The repository row is those four only, because the whole file changes in most data tasks.
+Task 1.4 (the signup charge) added `src/signup.ts` and `src/pickup-week.ts`. Task 2.2 (the charge run) added `src/charge-run.ts` and `src/ledger-charge.ts`. The Phase 1 retro's review (issue 301) added the nine after `src/ledger-charge.ts`: the card update's charge, the price a signup charges, the Square customer's email, the cron entry and its bearer check, the two actions that start a charge, the choice between Square and the fake, and the four ledger writes. The repository row is those four only, because the whole file changes in most data tasks. Issue 316 (the employee discount) added `src/employee-discount.ts`: every charge and every price takes its amount from it.
 
 ## Never silently
 

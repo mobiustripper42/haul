@@ -14,6 +14,9 @@ import { formatPickupDate } from "@core/pickup-week.js";
 import type { Member } from "@core/members.js";
 import type { EmailPort } from "@core/ports/email.js";
 import { PaymentsError } from "@core/ports/payments.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
+import { deliverSignupConfirmation } from "@core/signup-email.js";
+import { siteLink } from "@core/email-templates.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { hashCode } from "@core/sign-in/code.js";
 import { signSession, verifySession } from "@core/sign-in/session.js";
@@ -312,7 +315,7 @@ describe("issue 56 — the pay action", () => {
   const OTHER_SOURCE = "cnon:another-card";
   const t = createTranslator("en");
   /** What the page renders for the $80 pick with its first pickup January 3, the consent the member saw. */
-  const SHOWN_80 = paymentWording(t, { priceCents: 8000, firstPickup: "2027-01-03", language: "en" }).consentText;
+  const SHOWN_80 = paymentWording(t, { priceCents: 8000, discountPercent: 0, firstPickup: "2027-01-03", language: "en" }).consentText;
 
   let product: ProductWithOptions;
   let member: Member;
@@ -1074,5 +1077,40 @@ describe("issue 56 — the pay action", () => {
         expect(send).not.toHaveBeenCalled();
       });
     });
+  });
+
+  // Issue 316: an employee at Pay. What signUp charges and stores is src/signup.test.ts's; here the action builds the
+  // consent from the discounted price, and the email after it carries what was charged and the discounted weekly amount.
+  // The email is compared with what deliverSignupConfirmation builds for the expected confirmation.
+  describe("issue 316 — an employee pays", () => {
+    beforeEach(async () => {
+      repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+      expect(await repo.setEmployee(member.id, true)).not.toBeNull();
+    });
+
+    it("AC3: the consent handed to signUp is paymentWording's for the picks' sum less the percent, and that is what is charged", async () => {
+      signIn();
+      const save = vi.spyOn(repo, "savePendingSignup");
+      expect(await join(pay())).toBe("/supper-club/done");
+      expect(save.mock.calls[0]?.[0].consentText).toBe(
+        paymentWording(t, { priceCents: 7200, discountPercent: 10, firstPickup: "2027-01-03", language: "en" }).consentText,
+      );
+      expect(services.payments.charges.map((charge) => charge.amountCents)).toEqual([7200]);
+    });
+
+    it("AC10: one email goes to the member, the signup confirmation, carrying 7200 charged and 7200 a week", async () => {
+      signIn();
+      await join(pay());
+      await runScheduled();
+      const stored = await repo.findSignupConfirmation(member.id, product.id);
+      expect(stored).toMatchObject({ firstChargeCents: 7200, weeklyCents: 8000 });
+      const marked = await repo.findMemberById(member.id);
+      const expected = new FakeEmail();
+      if (stored && marked) {
+        await deliverSignupConfirmation(expected, marked, { ...stored, weeklyCents: 7200 }, siteLink(services.siteUrl, ACCOUNT_PATH), services.siteUrl);
+      }
+      expect((services.email as FakeEmail).sent).toEqual(expected.sent);
+    });
+
   });
 });

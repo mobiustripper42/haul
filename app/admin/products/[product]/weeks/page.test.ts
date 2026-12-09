@@ -565,7 +565,7 @@ describe("AC9, AC11, AC14 — the move panel", () => {
   it.each([
     ["beforeCutoff", "2027-02-08", "2027-02-14", () => t("admin.weeks.errorBeforeCutoff", { cutoff: FEB_8_CUTOFF }), "firstDay"],
     ["order", "2027-02-14", "2027-02-13", () => t("admin.weeks.errorOrder"), "lastDay"],
-    ["overlapsNext", "2027-02-14", "2027-02-16", () => t("admin.weeks.errorOverlapsNext", { day: "Tuesday, Feb\u00a016", cutoff: "Monday, Feb\u00a015" }), "lastDay"],
+    ["overlapsNext", "2027-02-16", "2027-02-21", () => t("admin.weeks.errorOverlapsNext", { next: "Sunday, Feb\u00a021" }), "lastDay"],
   ])("AC9: error=%s shows its fault under the day at fault, with the dates entered back in the inputs", async (error, first, last, fault, atFault) => {
     const screen = await render({ move: OPEN, error, first, last });
     const row = rowOf(screen, TITLE_FEB_14, TITLE_FEB_21);

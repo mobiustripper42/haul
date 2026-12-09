@@ -17,6 +17,7 @@ import { formatUsdWhole } from "@core/money.js";
 import { formatPickupDate, pickupWeek, weekTitle } from "@core/pickup-week.js";
 import type { Card } from "@core/ports/payments.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { addSupperClub } from "../../admin/subscribers-fixture";
 import { emptyRequest } from "../../next-headers-fake";
@@ -506,5 +507,16 @@ describe("AC5 (issue 289) — Update your card, for a member with a share and no
       expect(html).not.toMatch(/<section\b|<form\b|<button\b/);
       expect(cardFormOf(element)).toBeUndefined();
     }
+  });
+});
+
+// Issue 316: with nothing owed, the card entry's amount is the weekly amount requireAccount gives (../subscriber.test.ts):
+// less the percent for an employee. A declined row's amount is the row's own, as before.
+describe("AC11 (issue 316) — an employee's card entry amount", () => {
+  it("AC11: with nothing owed, a marked member's card entry carries the stored weekly 4500 less 10 percent, 4050", async () => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+    const { member } = await subscribedAda();
+    expect(await services.repo.setEmployee(member.id, true)).not.toBeNull();
+    expect(cardFormOf((await render()).element)?.amountCents).toBe(4050);
   });
 });

@@ -12,6 +12,7 @@ import type { Member } from "@core/members.js";
 import { formatUsdWhole } from "@core/money.js";
 import { formatPickupDate, pickupWhereLine } from "@core/pickup-week.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
@@ -331,5 +332,26 @@ describe("AC7 (issue 101) — the confirmation's labels are the stored names", (
     const box = ["How many people", "3–4 people", "Which menu", "Vegan"];
     expect(inOrder(html, box)).toEqual(box);
     expect(inOrder(html, ["How many people?", "Which menu?"])).toEqual([]);
+  });
+});
+
+// Issue 316: the confirmation an employee sees. SignupBox prints what it is given (./signup-box.tsx); here the page hands it
+// the first charge as stored, what was charged, and the weekly amount less the percent. Who is an employee is
+// memberDiscountPercent's (src/employee-discount.test.ts): a marked member and an unmarked one go through the page.
+describe("AC10 (issue 316) — an employee's confirmation", () => {
+  const boxOf = async () => findAll(await SupperClubDone(), SignupBox)[0]?.props.confirmation;
+
+  it("AC10: for a marked member SignupBox is given the first charge as stored, 7200, and the weekly amount less 10 percent, 7200", async () => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+    const member = await signIn();
+    expect(await services.repo.setEmployee(member.id, true)).not.toBeNull();
+    await subscribe(member, { firstChargeCents: 7200, weeklyCents: 8000 });
+    expect(await boxOf()).toMatchObject({ firstChargeCents: 7200, weeklyCents: 7200 });
+  });
+
+  it("AC10: for an unmarked member it is given both as stored", async () => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+    await subscribe(await signIn(), { firstChargeCents: 8000, weeklyCents: 8000 });
+    expect(await boxOf()).toMatchObject({ firstChargeCents: 8000, weeklyCents: 8000 });
   });
 });

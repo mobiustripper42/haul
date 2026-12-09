@@ -487,6 +487,45 @@ export function runRepositoryContract(
       });
     });
 
+    // Issue 315: the employee mark. The action that sets it is app/admin/members/actions.ts's; who counts as an employee
+    // is isEmployee's (src/members.test.ts).
+    describe("the employee mark (issue 315)", () => {
+      const ADA: AccountDetails = { email: "ada@example.com", firstName: "Ada", lastName: "Lovelace", phone: "216-555-0100", language: "en" };
+
+      it("AC1: a member made by createMember or by saveAccount has the mark off, and findMemberById and findMemberByEmail return it as employee", async () => {
+        const made = await repo.createMember({ email: "grace@example.com" });
+        const saved = await repo.saveAccount(ADA);
+        expect([made.employee, saved.employee]).toEqual([false, false]);
+        expect((await repo.findMemberById(made.id))?.employee).toBe(false);
+        expect((await repo.findMemberByEmail(ADA.email))?.employee).toBe(false);
+      });
+
+      it("AC2: setEmployee sets the mark and clears it, and returns the member as stored", async () => {
+        const ada = await repo.saveAccount(ADA);
+        expect(await repo.setEmployee(ada.id, true)).toEqual({ ...ada, employee: true });
+        expect(await repo.findMemberById(ada.id)).toEqual({ ...ada, employee: true });
+        expect(await repo.findMemberByEmail(ADA.email)).toEqual({ ...ada, employee: true });
+        expect(await repo.setEmployee(ada.id, false)).toEqual({ ...ada, employee: false });
+        expect(await repo.findMemberById(ada.id)).toEqual({ ...ada, employee: false });
+      });
+
+      it("AC2: setEmployee changes that member and no other", async () => {
+        const ada = await repo.saveAccount(ADA);
+        const grace = await repo.createMember({ email: "grace@example.com" });
+        await repo.setEmployee(ada.id, true);
+        expect([(await repo.findMemberById(ada.id))?.employee, (await repo.findMemberById(grace.id))?.employee]).toEqual([true, false]);
+      });
+
+      it.each([
+        ["an unknown id", UNKNOWN_UUID],
+        ["a string that isn't a UUID", "not-a-uuid"],
+      ])("AC9: setEmployee of %s is null and writes nothing", async (_what, id) => {
+        const ada = await repo.saveAccount(ADA);
+        expect(await repo.setEmployee(id, true)).toBeNull();
+        expect((await repo.findMemberById(ada.id))?.employee).toBe(false);
+      });
+    });
+
     describe("listAdmins (issue 141)", () => {
       it("AC6: it is every member whose role is admin, as stored, and no other member", async () => {
         const lenny = await repo.createMember({ email: "lenny@example.com", role: "admin" });

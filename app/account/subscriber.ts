@@ -1,3 +1,4 @@
+import { memberDiscountPercent, withMemberPrice } from "@core/employee-discount.js";
 import type { Member } from "@core/members.js";
 import type { MemberSubscription } from "@core/ports/repository.js";
 import { requireSupperClub, type ProductWithOptions } from "@core/products.js";
@@ -5,11 +6,15 @@ import type { Share } from "../csa/season";
 import { getRepository } from "../services";
 import { requireMember } from "../session";
 
-/** A signed-in member's account (issue 260): the member, the Supper Club, and their newest subscription or null for a member who never joined. */
-export type Account = { member: Member; product: ProductWithOptions; confirmation: MemberSubscription | null };
+/**
+ * A signed-in member's account (issue 260): the member, the Supper Club, and their newest subscription or null for a member who never joined.
+ * Issue 316: `confirmation.weeklyCents` is what the member is charged each week, the percent off for an employee; `discountPercent` is that
+ * percent, 0 for none, for the switch form's prices.
+ */
+export type Account = { member: Member; product: ProductWithOptions; confirmation: MemberSubscription | null; discountPercent: number };
 
-/** An account holding a subscription, active or cancelled: what the weeks' loaders and `declinedNotice` read. */
-export type Subscribed = Account & { confirmation: MemberSubscription };
+/** An account holding a subscription, active or cancelled: what the weeks' loaders and `declinedNotice` read. They never read the percent. */
+export type Subscribed = Omit<Account, "discountPercent"> & { confirmation: MemberSubscription };
 
 /**
  * The gate the account pages share (issue 155, issue 260): the signed-in member, the Supper Club, and their newest subscription,
@@ -21,8 +26,9 @@ export async function requireAccount(): Promise<Account> {
   const member = await requireMember();
   const repo = getRepository();
   const product = await requireSupperClub(repo);
-  const confirmation = await repo.findMemberSubscription(member.id, product.id);
-  return { member, product, confirmation };
+  const stored = await repo.findMemberSubscription(member.id, product.id);
+  const discountPercent = await memberDiscountPercent(repo, member);
+  return { member, product, confirmation: stored && withMemberPrice(stored, discountPercent), discountPercent };
 }
 
 /** A share-only member: a paid share in the current season and no Supper Club subscription at all, cancelled ones included. */

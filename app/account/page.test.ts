@@ -14,7 +14,7 @@
 // ./details-actions.test.ts's and ./weeks/actions.test.ts's; the code step's own parts app/sign-in/code-step.test.ts's.
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createElement, Fragment, type ReactElement, type ReactNode } from "react";
+import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
@@ -28,19 +28,23 @@ import type { PendingSignup } from "@core/ports/repository.js";
 import type { ProductInput, ProductWithOptions } from "@core/products.js";
 import { seasonPickupDays } from "@core/season.js";
 import { hashCode } from "@core/sign-in/code.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { ButtonRow } from "../../components/ui/button-row";
 import { Card as CardBox } from "../../components/ui/card";
 import { Eyebrow } from "../../components/ui/eyebrow";
+import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Notice } from "../../components/ui/notice";
+import { OptionPicker } from "../../components/ui/option-picker";
 import { TwoColumns } from "../../components/ui/two-columns";
 import { emptyRequest } from "../next-headers-fake";
 import { alertTexts, attributesOf, escapeRegExp, findAll, redirectOf, screenMarkup, sentencesOf, textsOf } from "../screen-test-helpers";
 import { SiteHeader } from "../site-header";
 import { SUBSCRIPTION_BADGES } from "../subscription-badges";
+import { EmployeeBadge } from "../admin/employee-badge";
 import { SUPPER_CLUB_PATH } from "../supper-club/paths";
 import { addSupperClub } from "../admin/subscribers-fixture";
 import { payDeclinedWeek } from "./declined-fixture";
@@ -1647,5 +1651,141 @@ describe("AC1 (issue 290) — the Supper Club card is labelled when a share card
     expect(card).not.toBe("");
     expect(leadingEyebrow(card)).toBeUndefined();
     expect(eyebrowTexts(card)).toEqual([]);
+  });
+});
+
+// Issue 315, AC13: the Employee badge on Your account. Who counts as an employee is isEmployee's (src/members.test.ts)
+// and what the badge is EmployeeBadge's (app/admin/employee-badge.test.ts), so here one marked member and one unmarked
+// go through the page, in each of the page's own cases: no subscription, an active one and a cancelled one. The badge is
+// read by its kind, never its label. findAll does not render function components, so the helper below calls each
+// EmployeeBadge element's type with its props: it holds whether the page draws the badge as an element or calls it.
+describe("AC13 (issue 315) — the Employee badge on Your account", () => {
+  type State = "no subscription" | "an active subscription" | "a cancelled subscription";
+  const STATES: State[] = ["no subscription", "an active subscription", "a cancelled subscription"];
+
+  /** Ada, signed in, in `state`; her member. */
+  const adaWith = async (state: State): Promise<Member> => {
+    if (state === "no subscription") {
+      const member = await ada();
+      signIn(member);
+      return member;
+    }
+    const { member, subscriptionId } = await activeAda();
+    if (state === "a cancelled subscription") await services.repo.cancelSubscription(subscriptionId, NOW);
+    return member;
+  };
+
+  /** Every Badge of kind employee under `node`, each EmployeeBadge element drawn with its props. */
+  const employeeBadgesIn = (node: ReactNode): ReactElement[] => {
+    if (Array.isArray(node)) return node.flatMap((child) => employeeBadgesIn(child as ReactNode));
+    if (!isValidElement<Record<string, unknown>>(node)) return [];
+    if (node.type === EmployeeBadge) return employeeBadgesIn(EmployeeBadge(node.props as Parameters<typeof EmployeeBadge>[0]));
+    const here = node.type === Badge && node.props.kind === "employee" ? [node] : [];
+    return [...here, ...employeeBadgesIn(node.props.children as ReactNode)];
+  };
+
+  /** `node` as a list of nodes, arrays and fragments flattened. */
+  const flat = (node: ReactNode): ReactNode[] =>
+    Array.isArray(node)
+      ? node.flatMap((child) => flat(child as ReactNode))
+      : isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment
+        ? flat(node.props.children)
+        : [node];
+
+  /** Every element under `node`, outermost first. */
+  const elementsIn = (node: ReactNode): ReactElement<Record<string, unknown>>[] =>
+    Array.isArray(node)
+      ? node.flatMap((child) => elementsIn(child as ReactNode))
+      : isValidElement<Record<string, unknown>>(node)
+        ? [node, ...elementsIn(node.props.children as ReactNode)]
+        : [];
+
+  /** The elements that directly hold a level 1 Heading. */
+  const headingRowsOf = (element: ReactElement): ReactElement<Record<string, unknown>>[] =>
+    elementsIn(element).filter(
+      (found) =>
+        found.type !== Fragment &&
+        flat(found.props.children as ReactNode).some((child) => isValidElement<{ level?: number }>(child) && child.type === Heading && child.props.level === undefined),
+    );
+
+  /** The employee badges among the direct children of the element holding the level 1 Heading. */
+  const besideHeading = (element: ReactElement): ReactElement[] => {
+    const rows = headingRowsOf(element);
+    expect(rows).toHaveLength(1);
+    return flat(rows[0]?.props.children as ReactNode)
+      .filter((child) => isValidElement(child) && (child.type === EmployeeBadge || child.type === Badge))
+      .flatMap(employeeBadgesIn);
+  };
+
+  it.each(STATES)("AC13: a marked member with %s has one employee badge on the page, in the row that holds the level 1 heading", async (state) => {
+    const member = await adaWith(state);
+    await services.repo.setEmployee(member.id, true);
+    const { element } = await render();
+    expect(employeeBadgesIn(element)).toHaveLength(1);
+    expect(besideHeading(element)).toHaveLength(1);
+  });
+
+  it.each(STATES)("AC13: an unmarked member with %s has no employee badge on the page", async (state) => {
+    await adaWith(state);
+    const { element } = await render();
+    expect(employeeBadgesIn(element)).toEqual([]);
+  });
+});
+
+// Issue 316: an employee's weekly amount on Your account, and the switch form's prices. The weekly amount reaches the page
+// through requireAccount (./subscriber.test.ts); who is an employee is memberDiscountPercent's
+// (src/employee-discount.test.ts). That the switch still stores the full price is ./weeks/actions.test.ts's.
+describe("AC11, AC12 (issue 316) — an employee on /account", () => {
+  /** Ada, signed in, subscribed at 2 people and Standard, 5000 cents, the weekly amount stored at that full sum. */
+  const subscribedAt5000 = async (): Promise<Member> => {
+    const member = await ada();
+    const rows = await services.repo.savePendingSignup({
+      memberId: member.id,
+      productId: product.id,
+      choices: choiceOf(["2 people", "Standard"]),
+      firstChargeCents: 4500,
+      weeklyCents: 5000,
+      pickupDate: "2027-01-03",
+      consentText: "I agree to a weekly charge of $45.",
+      consentAt: new Date("2026-12-01T17:00:00.000Z"),
+    });
+    await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, new Date("2026-12-01T17:00:05.000Z"), CARD);
+    signIn(member);
+    return member;
+  };
+  const mark = async (member: Member, on: boolean) => {
+    expect(await services.repo.setEmployee(member.id, on)).not.toBeNull();
+  };
+  /** The meal card's visible text, as one string. */
+  const cardText = async () => textsOf((await render()).sections[0] ?? "").join(" ");
+  /** The switch form's first picker's option details, in order. */
+  const sizeDetails = async () => findAll((await render({ switch: "1" })).element, OptionPicker)[0]?.props.options as { detail?: string }[] | undefined;
+
+  beforeEach(() => {
+    services.repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+  });
+
+  it("AC11: a marked member's charge line carries the stored 5000 less 10 percent, 4500", async () => {
+    await mark(await subscribedAt5000(), true);
+    const text = await cardText();
+    expect(text).toContain(formatUsdWhole(4500));
+    expect(text).not.toContain(formatUsdWhole(5000));
+  });
+
+  it("AC11: with the mark removed, the charge line carries the stored 5000", async () => {
+    const member = await subscribedAt5000();
+    await mark(member, true);
+    await mark(member, false);
+    expect(await cardText()).toContain(formatUsdWhole(5000));
+  });
+
+  it("AC12: open at ?switch=1, a marked member's pickers price each option less the percent", async () => {
+    await mark(await subscribedAt5000(), true);
+    expect((await sizeDetails())?.map((option) => option.detail)).toEqual([expect.stringContaining(formatUsdWhole(7200)), expect.stringContaining(formatUsdWhole(4500))]);
+  });
+
+  it("AC12: open at ?switch=1, an unmarked member's pickers price each option in full", async () => {
+    await mark(await subscribedAt5000(), false);
+    expect((await sizeDetails())?.map((option) => option.detail)).toEqual([expect.stringContaining(formatUsdWhole(8000)), expect.stringContaining(formatUsdWhole(5000))]);
   });
 });

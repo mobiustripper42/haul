@@ -63,6 +63,23 @@ vi.mock("./actions", () => {
   const action = () => Object.assign(async () => {}, { $$FORM_ACTION: formAction });
   return { cancelForMember: Object.assign(action(), { bind: () => action() }) };
 });
+// Issue 315: the Employee card's action, the same stand-in.
+vi.mock("../../../../members/actions", () => ({
+  setEmployeeMark: Object.assign(async () => {}, { $$FORM_ACTION: () => ({ name: "$ACTION_ID_setEmployeeMark", action: "setEmployeeMark" }) }),
+}));
+/** Issue 315: the props each Badge was rendered with, in order. The real Badge, wrapped in a spy that records its kind. */
+const badges = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("../../../../../../components/ui/badge", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../../../components/ui/badge")>();
+  const { createElement: create } = await import("react");
+  return {
+    ...actual,
+    Badge: function SpiedBadge(props: Parameters<typeof actual.Badge>[0]) {
+      badges.push(props);
+      return create(actual.Badge, props);
+    },
+  };
+});
 
 // Wednesday, February 3, 2027, noon in Cleveland. Upcoming weeks lists from February 7; January 31's pickup has passed.
 const NOW = new Date("2027-02-03T17:00:00.000Z");
@@ -80,6 +97,7 @@ beforeEach(() => {
   request.current = emptyRequest();
   services.repo = new InMemoryRepository();
   vi.mocked(SiteHeader).mockClear();
+  badges.length = 0;
   product = addSupperClub(services.repo);
 });
 
@@ -143,6 +161,9 @@ const formsOf = (html: string) =>
       submits: buttons.filter((button) => button.type === "submit").length,
     };
   });
+
+/** Issue 315: the forms that post to cancelForMember, the confirm's; the Employee card's form is not one. */
+const cancelFormsOf = (html: string) => formsOf(html).filter((found) => found.action === "cancelForMember");
 
 const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(product, weekOf, null), "en");
 /** `text` as sentencesOf reads it: every space collapsed, a non-breaking one (issue 272) included. */
@@ -226,12 +247,12 @@ describe("AC13 (issue 139) — the page, as it opens", () => {
     expect(await statusOf(subscriptionId)).toMatchObject({ status: "active", ...wordsFor("active") });
   });
 
-  it("AC8: while active, Cancel for this member is a link to the page with ?cancel=1, and there is no form", async () => {
+  it("AC8: while active, Cancel for this member is a link to the page with ?cancel=1, and there is no cancelForMember form", async () => {
     await signInAs("admin");
     const subscriptionId = await rosa();
     const { html } = await render(subscriptionId);
     expect(linksOf(html).map((link) => link.to)).toContain(`${adminMemberPath(product.id, subscriptionId)}?cancel=1`);
-    expect(formsOf(html)).toEqual([]);
+    expect(cancelFormsOf(html)).toEqual([]);
   });
 });
 
@@ -242,9 +263,9 @@ describe("AC8, AC13 (issue 139) — the confirm, at ?cancel=1", () => {
     await services.repo.addLedgerRow(subscriptionId, FEB_7, "paid", 5000);
     const { html, sentences } = await render(subscriptionId, { cancel: "1" });
     expect(sentences.join(" ")).toContain(spaced(titleOf(FEB_7)));
-    // The card's heading names the member, first name first.
-    expect([...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map(([, inner = ""]) => textsOf(inner).join(" "))).toEqual([expect.stringContaining("Rosa Bennett")]);
-    expect(formsOf(html)).toEqual([{ action: "cancelForMember", hidden: { subscription: subscriptionId }, submits: 1 }]);
+    // The card's heading names the member, first name first. Issue 315: the Employee card's heading is the page's other.
+    expect([...html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map(([, inner = ""]) => textsOf(inner).join(" ")).filter((heading) => heading.includes("Rosa Bennett"))).toHaveLength(1);
+    expect(cancelFormsOf(html)).toEqual([{ action: "cancelForMember", hidden: { subscription: subscriptionId }, submits: 1 }]);
     const links = linksOf(html).map((link) => link.to);
     expect(links).toContain(adminMemberPath(product.id, subscriptionId));
     expect(links).not.toContain(`${adminMemberPath(product.id, subscriptionId)}?cancel=1`);
@@ -254,7 +275,7 @@ describe("AC8, AC13 (issue 139) — the confirm, at ?cancel=1", () => {
     await signInAs("admin");
     const subscriptionId = await rosa();
     const { html, sentences } = await render(subscriptionId, { cancel: "1" });
-    expect(formsOf(html)).toHaveLength(1);
+    expect(cancelFormsOf(html)).toHaveLength(1);
     // January 3, the one week paid, has passed: the card names no week.
     expect(sentences.join(" ")).not.toContain(spaced(titleOf("2027-01-03")));
   });
@@ -270,13 +291,13 @@ describe("AC8, AC13 (issue 139) — the confirm, at ?cancel=1", () => {
     await signInAs("admin");
     const subscriptionId = await rosa();
     const { html, sentences } = await render(subscriptionId, { cancel: "1" });
-    expect(formsOf(html)).toHaveLength(1);
+    expect(cancelFormsOf(html)).toHaveLength(1);
     expect(sentences).not.toContain(t("admin.member.credit"));
   });
 });
 
 describe("AC4, AC9 (issue 139) — a cancelled subscription", () => {
-  it("AC4: with a refund owed, the heading's badge reads Cancelled with Refund owed beside it, and there is no button, even at ?cancel=1", async () => {
+  it("AC4: with a refund owed, the heading's badge reads Cancelled with Refund owed beside it, and there is no cancel button, even at ?cancel=1", async () => {
     await signInAs("admin");
     const subscriptionId = await rosa();
     await weekCredit(subscriptionId, "2027-01-24");
@@ -285,7 +306,7 @@ describe("AC4, AC9 (issue 139) — a cancelled subscription", () => {
       const { html } = await render(subscriptionId, query);
       expect(await statusOf(subscriptionId, query)).toMatchObject({ status: "cancelled", refundOwed: true, ...wordsFor("cancelled") });
       expect(linksOf(html).map((link) => link.to)).not.toContain(`${adminMemberPath(product.id, subscriptionId)}?cancel=1`);
-      expect(formsOf(html)).toEqual([]);
+      expect(cancelFormsOf(html)).toEqual([]);
     }
   });
 
@@ -341,5 +362,59 @@ describe("issue 291 — the member page under its product", () => {
     const season = services.repo.addProduct(SEASON);
     const { subscriptionId } = await holdShare(services.repo, season, { email: "shari@example.com", firstName: "Shari", lastName: "Holder" });
     await expect(notFoundOf(pageOf(subscriptionId, {}, season.id))).resolves.toBe(false);
+  });
+});
+
+// Issue 315: the Employee card and the Employee badge on a subscriber's page. What the card shows for each person is
+// app/admin/employee-mark.test.ts's and the badge's rule EmployeeBadge's; here the page hands them this row's member.
+describe("AC6 (issue 315) — the subscriber's page holds the Employee card", () => {
+  /** The forms that post to setEmployeeMark: the Employee card's. */
+  const employeeFormsOf = (html: string) => formsOf(html).filter((found) => found.action === "setEmployeeMark");
+
+  const rosaId = async (): Promise<string> => (await services.repo.findMemberByEmail(ROSA.email))?.id ?? "no member";
+
+  it('AC6: an active subscription\'s page holds one card, whose form posts setEmployeeMark with the row\'s member, employee "1" and the subscription', async () => {
+    await signInAs("admin");
+    const subscriptionId = await rosa();
+    expect(employeeFormsOf((await render(subscriptionId)).html)).toEqual([
+      { action: "setEmployeeMark", hidden: { member: await rosaId(), employee: "1", product: product.id, subscription: subscriptionId }, submits: 1 },
+    ]);
+  });
+
+  it("AC6: a cancelled subscription's page holds it too", async () => {
+    await signInAs("admin");
+    const subscriptionId = await rosa();
+    await services.repo.cancelSubscription(subscriptionId, NOW);
+    expect(employeeFormsOf((await render(subscriptionId)).html)).toEqual([
+      { action: "setEmployeeMark", hidden: { member: await rosaId(), employee: "1", product: product.id, subscription: subscriptionId }, submits: 1 },
+    ]);
+  });
+
+  it('AC6: for a marked member the card\'s form posts employee "0"', async () => {
+    await signInAs("admin");
+    const subscriptionId = await rosa();
+    await services.repo.setEmployee(await rosaId(), true);
+    expect(employeeFormsOf((await render(subscriptionId)).html)).toEqual([
+      { action: "setEmployeeMark", hidden: { member: await rosaId(), employee: "0", product: product.id, subscription: subscriptionId }, submits: 1 },
+    ]);
+  });
+});
+
+describe("AC11 (issue 315) — the Employee badge on the subscriber's page", () => {
+  const employeeBadges = () => badges.filter((badge) => badge.kind === "employee");
+
+  it("AC11: a marked member's page shows one employee badge", async () => {
+    await signInAs("admin");
+    const subscriptionId = await rosa();
+    await services.repo.setEmployee((await services.repo.findMemberByEmail(ROSA.email))?.id ?? "no member", true);
+    await render(subscriptionId);
+    expect(employeeBadges()).toHaveLength(1);
+  });
+
+  it("AC11: an unmarked member's page shows none", async () => {
+    await signInAs("admin");
+    const subscriptionId = await rosa();
+    await render(subscriptionId);
+    expect(employeeBadges()).toEqual([]);
   });
 });

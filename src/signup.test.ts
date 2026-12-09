@@ -15,6 +15,7 @@ import { IDEMPOTENCY_KEY_MAX, IdempotencyKeyReusedError, PaymentsError } from ".
 import { AUDIT_EVENT_KINDS, SignupRefusedError, type PendingSignup, type PendingSignupInput, type Repository } from "./ports/repository.js";
 import { firstPickup } from "./pickup-week.js";
 import type { ProductInput, ProductWithOptions } from "./products.js";
+import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "./settings.js";
 import { signUp } from "./signup.js";
 
 const NOW = new Date("2026-11-06T15:00:00.000Z");
@@ -1852,6 +1853,16 @@ describe("issue 286 — signUp for the product it is given", () => {
       expect(weeks.locked).toEqual([]);
     });
 
+    // Issue 385: the employee discount (issue 316) is the Supper Club's alone; the season's consent text states the full price.
+    it("AC2 (issue 385): a marked employee pays the size's full price once, with the discount set to 10 percent", async () => {
+      repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+      expect(await repo.setEmployee(member.id, true)).not.toBeNull();
+      const share = season();
+      expect((await buy(share)).outcome).toBe("paid");
+      expect(payments.charges.map((charge) => charge.amountCents)).toEqual([FULL]);
+      expect(await repo.findSignupConfirmation(member.id, share.id)).toMatchObject({ firstChargeCents: FULL });
+    });
+
     it("AC2: a product id the repository does not hold is error, and nothing is written or charged", async () => {
       const share = season();
       const search = vi.spyOn(payments, "findCustomersByEmail");
@@ -1891,5 +1902,32 @@ describe("issue 286 — signUp for the product it is given", () => {
       expect((await submit()).outcome).toBe("closed");
       await expectNothingDone(product, search);
     });
+  });
+});
+
+// Issue 316: an employee's first week is charged the discounted price, and the subscription keeps the full price as its
+// weekly amount. Who is an employee and the arithmetic are src/employee-discount.test.ts's; here one employee and one member
+// go through signUp.
+describe("AC3 (issue 316) — an employee's signup", () => {
+  beforeEach(() => {
+    repo.setSetting(EMPLOYEE_DISCOUNT_PERCENT_KEY, "10");
+  });
+
+  it("AC3: a marked member's pending row and charge are the picks' sum less 10 percent, and the subscription stores the discounted first charge and the full weekly amount", async () => {
+    expect(await repo.setEmployee(member.id, true)).not.toBeNull();
+    const save = vi.spyOn(repo, "savePendingSignup");
+    expect((await submit({ choices: picks(1, 0) })).outcome).toBe("paid");
+    expect(save.mock.calls.map(([input]) => [input.firstChargeCents, input.weeklyCents])).toEqual([[7200, 8000]]);
+    expect(payments.charges.map((charge) => charge.amountCents)).toEqual([7200]);
+    expect((await repo.listMemberWeeks((await active())?.id ?? "no subscription")).paid.map((row) => row.amountCents)).toEqual([7200]);
+    expect(await repo.findSignupConfirmation(member.id, product.id)).toMatchObject({ firstChargeCents: 7200, weeklyCents: 8000 });
+  });
+
+  it("AC3: an unmarked member's row, charge, first charge and weekly amount are all the picks' sum", async () => {
+    expect(await repo.setEmployee(member.id, false)).not.toBeNull();
+    expect((await submit({ choices: picks(1, 0) })).outcome).toBe("paid");
+    expect(payments.charges.map((charge) => charge.amountCents)).toEqual([8000]);
+    expect((await repo.listMemberWeeks((await active())?.id ?? "no subscription")).paid.map((row) => row.amountCents)).toEqual([8000]);
+    expect(await repo.findSignupConfirmation(member.id, product.id)).toMatchObject({ firstChargeCents: 8000, weeklyCents: 8000 });
   });
 });
