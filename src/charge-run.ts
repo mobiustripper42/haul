@@ -147,7 +147,13 @@ async function tellAdmins(deps: ChargeRunDeps, rows: UnknownRow[], report: Charg
   let admins: Member[];
   try {
     untold = [];
-    for (const each of rows) if (!(await repo.hasEventForLedger("charge_unknown_told", each.row.ledgerId))) untold.push(each);
+    const seen = new Set<string>();
+    for (const each of rows) {
+      // A row recorded twice in one firing is one line, the first recorded, which keeps what Square took.
+      if (seen.has(each.row.ledgerId)) continue;
+      seen.add(each.row.ledgerId);
+      if (!(await repo.hasEventForLedger("charge_unknown_told", each.row.ledgerId))) untold.push(each);
+    }
     if (untold.length === 0) return;
     admins = await repo.listAdmins();
   } catch (error) {
@@ -158,12 +164,22 @@ async function tellAdmins(deps: ChargeRunDeps, rows: UnknownRow[], report: Charg
     try {
       const t = createTranslator(admin.language);
       const lines: string[] = [];
-      for (const each of untold) lines.push(await unknownLine(deps, t, admin.language, each));
-      const count = t(pluralKey(admin.language, "email.chargeUnknown.count", untold.length), { n: untold.length });
+      const sent: UnknownRow[] = [];
+      for (const each of untold) {
+        // A row whose line can't be built is left out of this email, not the others with it.
+        try {
+          lines.push(await unknownLine(deps, t, admin.language, each));
+          sent.push(each);
+        } catch (error) {
+          logFailure("unknown line", error);
+        }
+      }
+      if (sent.length === 0) continue;
+      const count = t(pluralKey(admin.language, "email.chargeUnknown.count", sent.length), { n: sent.length });
       const message = renderEmail("chargeUnknown", admin.language, { count, rows: lines.join("\n") }, siteUrl);
       await email.send({ to: admin.email, subject: message.subject, text: message.text });
       report.told++;
-      for (const each of untold) {
+      for (const each of sent) {
         await recordEventAs(repo, CHARGE_RUN_ACTOR, { kind: "charge_unknown_told", memberId: admin.id, detail: { ledgerId: each.row.ledgerId } });
       }
     } catch (error) {
@@ -256,7 +272,7 @@ async function settle(
             })
           ).confirmed;
     if (confirmed === "mismatch") {
-      // What Square took is not the ledger's amount: nothing turns paid, and nothing is emailed.
+      // What Square took is not the ledger's amount: nothing turns paid and no member email goes; the admins are told at the end of the firing by `tellAdmins`.
       await recordUnknown(repo, product, row, report, { chargedCents, ledgerCents: row.amountCents }, unknownRows);
       return;
     }
