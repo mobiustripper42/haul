@@ -1,17 +1,16 @@
 ---
-schema: 1
+schema: 2
 id: DEC-002
 title: "No proxy in front of Vercel"
 topic: "Stack & hosting"
 status: "draft"
 date: "2026-12-06"
-ruling: "members.ohiocityfarm.com points straight at Vercel, with no Cloudflare proxy in front of it."
-claims:
-  - kind: "spec"
-    target: "§4"
-  - kind: "unverifiable"
-    target: "muster ops/residential-probe/README.md"
-    note: "the incident record, in the sibling repo"
+shapes:
+  - "docs/SPEC.md §4"
+choice: "members.ohiocityfarm.com points straight at Vercel, with no proxy in front."
+rejected:
+  - option: "Cloudflare's proxy in front of Vercel, as muster runs"
+    why: "Eric skipped it on 2026-11-14; members. has pointed straight at Vercel since 2026-11-30."
 revisit_if: "Members report TLS or connection-closed errors that only happen from home or wifi networks"
 ---
 

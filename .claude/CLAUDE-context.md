@@ -23,7 +23,7 @@ Roles:
 - **Payments** — Square only (Web Payments SDK, Customers, Cards, Payments)
 - **Email** — Resend, behind a port
 - **Env** — `env.example` names every variable the app reads except Vercel's own `VERCEL_ENV`, and the two only `npm run test:square` and `npm run square:seed` read; git ignores every `.env*` file
-- **Testing** — Vitest (DEC-011); Playwright for browser e2e (DEC-023): `npm run test:e2e` by hand, and its own CI job outside `verify`
+- **Testing** — Vitest (DEC-011); Playwright for browser e2e (DEC-023): `npm run test:e2e` by hand, and its own CI job outside `verify`. It runs at desktop and a 375px phone against one `next dev --webpack` on port 4100 with `E2E=1` (`playwright.config.ts`), and reads emailed codes and links from `/dev/outbox`, which answers only on that server
 - **Bundler** — webpack, not Turbopack (DEC-012)
 - **Styling** — Tailwind v4 through PostCSS; its theme is rebuilt from `design/design-system/tokens.json`, and fonts are vendored in `app/fonts/` (DEC-020)
 - **Dev environment** — mill-dev, over Tailscale. The app is on port 4000, because muster holds
@@ -166,7 +166,7 @@ merged migration is fixed by the next file.
 
 - **Money** — integer cents everywhere, never floats
 - **Time** — cutoffs and pickup windows are computed in America/New_York
-- **Ports** — every outside service sits behind a port with a permanent fake adapter; the fake is the test substrate
+- **Ports** — every outside service sits behind a port with a permanent fake adapter; the fake is the test substrate. A contract runs the same assertions against the fake and the real adapter, so they cannot drift quietly (`ls src/adapters/*-contract.ts`)
 - **Audit** — every table not on `AUDIT_EXEMPT` in `db/schema-check.ts` carries the audit trigger; a test enforces it (DEC-019)
 - **UI components** — every look a screen uses is one component in `components/ui/` (`ls components/ui/*.tsx`); a button's kind is a TypeScript prop, not a class; lint fails a raw `<a>`, `<button>`, `<input>` (a hidden one is exempt), `<label>`, `<h1>`–`<h6>`, `<main>` or `<img>`, and a component's class in a class string, outside that folder (DEC-024; DEC-050 for `<a>`, DEC-068 for `<img>`)
 - **UI classes** — token utilities only, from `app/globals.css`; lint fails a raw value, a `style` prop, a low-contrast text colour and a gold fill outside `btn-primary` (DEC-020)
@@ -177,7 +177,9 @@ merged migration is fixed by the next file.
 
 - **Core and app** — the core under `src/` never imports Next, React or `app/`; lint fails if it does. Core imports carry `.js`; the app reaches the core as `@core/<file>.js`
 - **Database access** — only `src/adapters/pg-connect.ts` imports `pg`; lint fails anywhere else. It applies TLS to every connection, so a caller gets a pool or client from `createPool` / `createClient` and can't forget it (DEC-001)
+- **Sign-in** — `src/sign-in/` imports only its own files and `node:` built-ins, and knows a member only as a subject with an id and an email; lint fails anything else, so a shared library can replace the folder
 - **Postgres-backed tests** — start from `TEST_DATABASE_URL` in `src/adapters/test-database.ts`, call `requireTestDatabase` (skips locally, fails when `CI` is set; DEC-014), and use a database of their own through `ensureTestDatabase`
+- **CI** — `.github/workflows/ci.yml` runs `verify` against a `postgres:17` service, and e2e as its own job, on its pull requests and pushes; it sets `CI`, so the Postgres suites cannot skip there
 
 ## Workflow Notes (project)
 

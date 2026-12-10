@@ -19,18 +19,7 @@ in the sibling repo and are background, not rulings for Haul.
 ## Index
 
 ### Stack & hosting
-- DEC-001 — Stack: Next.js and Postgres; the hosts are chosen when their accounts exist
 - DEC-002 — No proxy in front of Vercel
-- DEC-003 — Every scheduled run is idempotent; Vercel Cron fires it
-- DEC-010 — Outside services sit behind ports with fakes; real adapters are chosen late
-- DEC-011 — Vitest and ESLint; the gate type-checks, lints, tests and builds
-- DEC-012 — Dev and build run on webpack, not Turbopack
-- DEC-014 — CI runs the gate against Postgres; the Postgres suites skip locally, fail in CI
-- DEC-016 — Members sign in by an emailed 6-digit code into a 30-day signed cookie
-- DEC-021 — e2e is Playwright on one next dev server, in CI only, with a dev outbox
-- DEC-022 — Five wrong codes lock sign-in by code; an emailed link signs the member in
-- DEC-023 — e2e is Playwright on one next dev server; its dev outbox answers only there
-- DEC-038 — One charge-run firing at a time, by a lease in the database
 
 ### Payments
 - DEC-064 — A season is a product charged once up front
