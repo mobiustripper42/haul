@@ -332,10 +332,13 @@ link's one button signs them in and clears the lock. Members and admins sign in 
   wrong guess.
 - The link is single use and lasts 10 minutes. Opening its page spends nothing; the button does, so a
   mail scanner that fetches the link cannot use it up.
-- Sign-in requests are limited to 20 an hour per client IP. The limit lets requests through when it
-  cannot be read: the code's own limits still guard sign-in.
-- Every failure gives the same answer, and an email with no member gets the same screens and no
-  email, so nothing tells a stranger which addresses have accounts.
+- Requests for a code are limited to 20 an hour per client address, an IPv6 address counted by its
+  /64; Your details' new-email save and resend count against the same limit. A request with no
+  usable address is not counted, and a limit that cannot be read lets the request through: the
+  code's own limits still guard sign-in.
+- Every failed code, wrong, expired, used, capped or locked, gives the same answer, and an email
+  with no member gets the same screens and no email, so nothing tells a stranger which addresses
+  have accounts.
 - The session is a signed cookie with no session table. It lasts 30 days from sign-in, is not
   extended by use, and cannot be ended for one member: sign-out clears the cookie, and only
   rotating `SESSION_SECRET` ends every session.
