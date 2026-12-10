@@ -33,15 +33,6 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-038 — One charge-run firing at a time, by a lease in the database
 
 ### Payments
-- DEC-004 — Square only, charged by Haul's own loop: first week at signup, then at cutoff
-- DEC-005 — Refunds and store credit are manual; a late closure earns a week credit
-- DEC-034 — The charge run enrols only the week whose cutoff last passed
-- DEC-035 — A week credit is spent at enrolment, as a paid 0-cent row
-- DEC-040 — A declined week's charge after a card update is claimed on its own row
-- DEC-041 — A closed week's declined row is never charged, and a card save deletes it
-- DEC-052 — Every charge Haul sends Square says the seller started it
-- DEC-053 — A member-present charge goes to the token first; the card is saved from it
-- DEC-063 — Every charge is a Square order with one line: product, picks and week
 - DEC-064 — A season is a product charged once up front
 
 ### Data model
