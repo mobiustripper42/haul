@@ -187,14 +187,15 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
   no pickup and whether they hold a week credit or simply won't be charged.
   A subscription is due a week when it is active, the week is on or after the first week it paid for,
   and it has not skipped it; one charged for the week is due whatever its status.
-  Every subscription already charged for that week, at signup or
-  by the run at its cutoff, gets a **week credit**: the next week it takes is made and not charged.
+  Every subscription already paid for that week, at signup, by the run at its cutoff or at 0 cents,
+  gets a **week credit**: the next week it takes is made and not charged.
   A subscription not yet charged simply isn't. A week credit is a meal of the size that was charged,
   never dollars: the next week the subscription takes is made at that size and not charged, and a
-  size switch takes effect the week after. A week a credit pays, and a week whose picks sum to 0
-  cents, is recorded paid at 0 cents and never sent to Square; a credit's member gets a receipt
-  saying it was used, and a member with no card on file spends a credit like any other. A skipped week doesn't use
-  it; a member who cancels with a week credit unused is refunded in Square by hand (DEC-005). An
+  size switch takes effect the week after. A skipped week doesn't use
+  it; a member who cancels with a week credit unused is refunded in Square by hand (DEC-005). A week
+  a credit pays, and a week whose picks sum to 0 cents, is recorded paid at 0 cents and never sent to
+  Square; a credit's member gets a receipt saying it was used, and a member with no card on file
+  spends a credit like any other. An
   admin can reopen a closed week until its cutoff; reopening withdraws the week credits its closing
   granted. After the cutoff a closure stands.
 - **Moved windows:** an admin moves a week's pickup days from the calendar, for example to Saturday
@@ -218,10 +219,11 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
   January 10–11, 2027) whose cutoff has not passed. Every later week is charged by the app's own run
   at cutoff, on the card on file. Square's Subscriptions is not used.
 - At signup, and at a card update while a week is owed, the card entered is charged first and then
-  saved from that payment. If the save fails, the week stays paid with no card on file, and the
-  member enters the card again.
+  saved from that payment, as a charge the member started; a charge on a saved card, the run's
+  included, is one the seller started. If the save fails, the week stays paid with no card on file,
+  and the member enters the card again.
 - Each charge is a Square order with one line: the product as its name, the picks as its variation
-  and the week as its note.
+  and, as its note, the week, or for a prepaid product its season's first pickup day.
 - **The app emails a receipt for each successful charge.** Square may send its own as well (Eric,
   2026-11-07). A decline has its own email, below.
 - **The ledger** is one row per subscription per pickup week, written before any charge, keyed
@@ -234,8 +236,9 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
   prepaid week (DEC-064).
 - Each firing of the charge run enrols only the latest week whose cutoff has passed, so a week no
   firing reached is never charged late. Who is due is read as of the cutoff: a cancel after it still
-  pays that week. A closed week's unpaid rows are never charged and are removed once its pickup is
-  over. A signup never confirmed is only looked up at Square, never charged by the run.
+  pays that week. A closed week's pending rows are never charged: the run looks up whether an
+  earlier attempt took a payment and confirms it if so, else removes the row once the week's pickup
+  is over. A signup never confirmed is only looked up at Square, never charged by the run.
 - **Declined card:** the meal is still made. The member gets an automatic email to update their
   card, is flagged for the admin, and saving a new card retries the declined weeks — except a
   declined week an admin has since closed: it is never charged, still shows the member as declined,
