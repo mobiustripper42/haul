@@ -190,7 +190,7 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
   A subscription not yet charged simply isn't. A week credit is a meal of the picks the closed week was
   paid for, every option and not only the size, never dollars: the next week the subscription takes is
   made with those picks and not charged, even after a switch, which takes effect the week after. A
-  member's picks are dated: each switch starts a new set from its week, and a week reads the whole set
+  member's picks are dated: a switch writes the picks from its week on, replacing any later set, and a week reads the whole set
   in effect for it. A skipped week doesn't use
   it; a member who cancels with a week credit unused is refunded in Square by hand (DEC-005). A week
   a credit pays, and a week whose picks sum to 0 cents, is recorded paid at 0 cents and never sent to
@@ -201,8 +201,9 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
 - **Moved windows:** an admin moves a week's pickup days from the calendar, for example to Saturday
   and Sunday. The cutoff does not move. A moved week's first day comes after its cutoff's date, and its
   last day before the next week's ordinary first day. A moved week keeps its ordinary Sunday as its
-  name, so its charge, skip or week credit stays with it; only the days shown on screen and in email
-  change.
+  name, so its charge, skip or week credit stays with it. Only its pickup days change: the days shown
+  on screen and in email, when its menu email and the admins' reminders fall, and when its unpaid rows
+  are dropped.
 
 ### 7.3 Payments and the ledger
 
@@ -283,7 +284,7 @@ All UI strings live in translation files from day one, enforced by a lint rule t
 string in a component. Each member has a language preference, chosen at signup and changed on their
 account page; transactional email goes out in it. Pages show the language last chosen with the
 switch, else the browser's, the same signed in or not; the switch never changes the preference.
-Product, option type and option names are data, translated as admin-written text, not catalog
+Product, option type, option and dish kind names are data, translated as admin-written text, not catalog
 strings (DEC-027); until admin-written text is translated (§7.5), they show in the farm's English.
 Browser page translation is the fallback for anything else. English and Spanish
 are enough for now (open question 6).
@@ -302,7 +303,7 @@ the row cannot show: a firing's report, or the error it died of; a download's fi
 Every email Haul sends is recorded once the provider accepts it, wherever it was sent from: one row naming the member
 it is for, which email it was and the provider's message id, never the code, subject, body or address. A send that
 fails records nothing. The row says the provider took the email, not that it arrived; the provider's own log is the
-record of last resort.
+record of last resort. A failed write is logged and the email stands, so the log can miss a sent email.
 
 A firing is recorded every time the route is called with the secret, including one that did nothing, one that was
 skipped, and one that crashed. It belongs to no member, so it is keyed on the cron path and acted by the run. A call

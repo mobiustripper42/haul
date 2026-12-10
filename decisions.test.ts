@@ -18,7 +18,7 @@ const frontmatter = (path: string): Record<string, unknown> => {
 };
 
 describe("AC15 — DEC-028 supersedes DEC-025", () => {
-  it("AC15: docs/decisions/DEC-028-every-event-in-the-audit-log.md exists and its frontmatter carries supersedes: [DEC-025]", () => {
+  it("AC15: docs/decisions/archive/DEC-028-every-event-in-the-audit-log.md exists and its frontmatter carries supersedes: [DEC-025]", () => {
     expect(existsSync(DEC_028)).toBe(true);
     expect(frontmatter(DEC_028)).toMatchObject({ id: "DEC-028", supersedes: ["DEC-025"] });
   });
