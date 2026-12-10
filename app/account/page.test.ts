@@ -240,8 +240,9 @@ describe("AC1 (issue 136) — /account, signed out", () => {
 // Issue 260: a member who never joined stays on the page. Who counts as never joined is requireAccount's
 // (./subscriber.test.ts), so here it is one with no subscription; what the Notice is is noSupperClubNotice's
 // (./no-supper-club-notice.test.ts), so here it is read by its lead's catalog line. Which Notice shows, or none, is a choice.
+// Issue 98, AC8: it is the no-product Notice, whose lead is `account.noProduct` and whose one button goes to `/`.
 describe("AC4 (issue 260) — /account, a member who never joined", () => {
-  const NEVER_JOINED = t("account.noSupperClub");
+  const NEVER_JOINED = t("account.noProduct");
 
   /** Ada, signed in, with no subscription. */
   const neverAda = async (): Promise<Member> => {
@@ -276,7 +277,7 @@ describe("AC4 (issue 260) — /account, a member who never joined", () => {
     const { element, html } = await stays();
     expect(findAll(element, CardBox)).toHaveLength(1);
     expect(findAll(element, Badge)).toEqual([]);
-    expect(linksOf(html)).toEqual(["/supper-club"]);
+    expect(linksOf(html)).toEqual(["/"]);
     expect(actionsOf(html)).toEqual(["saveDetails"]);
   });
 

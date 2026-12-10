@@ -139,15 +139,16 @@ describe("AC11 (issue 139) — who reaches /account/cancel", () => {
   });
 
   // Issue 260: a member with no active subscription stays here. What the Notice is is noSupperClubNotice's
-  // (../no-supper-club-notice.test.ts), so here it is which one, by its lead's catalog line, and where its button goes.
-  /** The page, drawn for such a member and sending nobody anywhere: the back link, then the heading, then the one Notice with `lead` and its link to /supper-club, and no card, form or button. */
-  const expectNoticePage = async (lead: string): Promise<{ html: string }> => {
+  // (../no-supper-club-notice.test.ts), so here it is which one, by its lead's catalog line, and where its button goes:
+  // `/` for the no-product Notice a member who never joined gets (issue 98, AC8), /supper-club for the cancelled one.
+  /** The page, drawn for such a member and sending nobody anywhere: the back link, then the heading, then the one Notice with `lead` and its link to `href`, and no card, form or button. */
+  const expectNoticePage = async (lead: string, href: string): Promise<{ html: string }> => {
     await expect(CancelSupperClub()).resolves.toBeDefined();
     const element = await CancelSupperClub();
     const html = screenMarkup(renderToStaticMarkup(element));
     expect(findAll(element, Notice).map(({ props }) => props.lead)).toEqual([lead]);
-    expect(hrefsOf(html)).toEqual(["/account", "/supper-club"]);
-    expect(inPageOrder(html, ['href="/account"', "<h1", 'role="alert"', 'href="/supper-club"'])).toBe(true);
+    expect(hrefsOf(html)).toEqual(["/account", href]);
+    expect(inPageOrder(html, ['href="/account"', "<h1", 'role="alert"', `href="${href}"`])).toBe(true);
     expect(html).not.toMatch(/<section\b|<form\b|<button\b/);
     return { html };
   };
@@ -156,7 +157,7 @@ describe("AC11 (issue 139) — who reaches /account/cancel", () => {
 
   it("AC8 (issue 260): a member who never joined gets the back link to /account, the heading and the never-joined Notice; no cancel form", async () => {
     signIn(await ada());
-    await expectNoticePage(t("account.noSupperClub"));
+    await expectNoticePage(t("account.noProduct"), "/");
   });
 
   it("AC8 (issue 260): a cancelled member gets the back link to /account, the heading an active member sees, and the cancelled Notice; no cancel form", async () => {
@@ -164,7 +165,7 @@ describe("AC11 (issue 139) — who reaches /account/cancel", () => {
     const heading = headingOf((await render()).html);
     await services.repo.cancelSubscription(subscriptionId, NOW);
     vi.mocked(SiteHeader).mockClear();
-    const { html } = await expectNoticePage(t("account.cancelledNotice"));
+    const { html } = await expectNoticePage(t("account.cancelledNotice"), "/supper-club");
     expect(headingOf(html)).toBe(heading);
     expect(SiteHeader).toHaveBeenCalledWith(expect.objectContaining({ current: "account" }));
   });

@@ -11,8 +11,8 @@ export { expect };
 
 /**
  * `test`, with every test starting from an emptied e2e database with the `members` and `supper-club`
- * seeds. The Supper Club's row is there because `/` redirects to `/supper-club` (issue 97), which 500s
- * without it, so every landing after sign-in, sign-out or a turned-away `/admin` needs it.
+ * seeds. The Supper Club's row is there because `/`, the landing page (issue 98), reads it (`requireSupperClub`) and
+ * 500s without it, as `/supper-club` does, so every landing on `/`, after sign-out or a tap on the farm's name, needs it.
  */
 export const test = base.extend<{ freshDatabase: void }>({
   freshDatabase: [

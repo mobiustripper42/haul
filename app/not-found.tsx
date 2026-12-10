@@ -17,7 +17,7 @@ import { SiteHeader } from "./site-header";
 
 export const generateMetadata = titled("notFound.title");
 
-/** The title, one line and one link onward, to the Supper Club when signed out and to Your account when signed in. */
+/** The title, one line and one link onward, to the landing page when signed out and to Your account when signed in. */
 export default async function NotFound() {
   const t = await getTranslator();
   const home = await homePath();
@@ -29,7 +29,7 @@ export default async function NotFound() {
           <Heading>{t("notFound.title")}</Heading>
           <p>{t("notFound.line")}</p>
           <Button kind="secondary" href={home}>
-            {t(home === ACCOUNT_PATH ? "notFound.toAccount" : "notFound.toSupperClub")}
+            {t(home === ACCOUNT_PATH ? "notFound.toAccount" : "notFound.toHome")}
           </Button>
         </Card>
       </Shell>

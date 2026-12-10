@@ -17,7 +17,7 @@ import { createTranslator } from "../src/i18n.js";
 import { en } from "../src/messages/en.js";
 import { requireSupperClub } from "../src/products.js";
 import { e2eDatabaseUrl } from "./database";
-import { expect, expectOnAccount, expectSignedIn, outboxCount, test, waitForSignInCode } from "./fixtures";
+import { expect, expectOnAccount, expectSignedIn, headerMenu, outboxCount, test, waitForSignInCode } from "./fixtures";
 
 const ERIC = "eric@ocf.xx";
 // The `members` seed's name for ERIC (db/seeds/members.ts).
@@ -48,7 +48,8 @@ const menu = (page: Page) => page.getByRole("radio", { name: /Omnivore/ });
 
 const pressCreateAccount = (page: Page) => page.getByRole("button", { name: en["supperClub.createAccount"], exact: true }).click();
 const pressSignIn = (page: Page) => page.getByRole("button", { name: en["home.signIn"], exact: true }).click();
-const headerSignIn = (page: Page) => page.getByRole("banner").getByRole("link", { name: en["home.signIn"], exact: true });
+/** The header's Sign in a width shows (issue 98): the banner holds two, in the bar and at the drawer's foot. */
+const headerSignIn = (page: Page) => page.getByRole("banner").getByRole("link", { name: en["home.signIn"], exact: true }).filter({ visible: true });
 const inMain = (page: Page, name: string) => page.getByRole("main").getByRole("link", { name, exact: true });
 
 /** The innermost section holding `text`: the card it sits in. */
@@ -204,8 +205,10 @@ test("AC2, AC9: Sign in opens the pane, a code lands back on the Supper Club pag
   await expect(page.getByText(signedInAs(ERIC_NAME, ERIC))).toBeVisible();
 });
 
-test("AC4, AC10 (issue 260): the header's Sign in goes to the pane, and a code confirmed with no return path lands on /account, signed in", async ({ page, request }) => {
+test("AC4, AC10 (issue 260): the header's Sign in goes to the pane, and a code confirmed with no return path lands on /account, signed in", async ({ page, request }, testInfo) => {
   await page.goto("/supper-club");
+  // Issue 98: below lg the header's Sign in is at the drawer's foot.
+  if (testInfo.project.name === "mobile") await headerMenu(page).click();
   await headerSignIn(page).click();
   await expect(page).toHaveURL(onPath(SIGN_IN_PANE));
 
@@ -342,10 +345,15 @@ test("AC11: below lg a pane page is the card alone, centred at card width, with 
   }
 });
 
+// Issue 98: below lg the header's Sign in is in the drawer, at its foot, as Sign out is for a member.
 test("AC11: below lg the Supper Club page itself keeps its left column and header Sign in", async ({ page }, testInfo) => {
   phoneOnly(testInfo);
   await page.goto("/supper-club");
   await expect(leftColumn(page)).toBeVisible();
+  await headerMenu(page).click();
+  const drawerLinks = page.getByRole("banner").locator("details[data-menu-drawer]").getByRole("link");
+  await expect(drawerLinks.last()).toHaveAccessibleName(en["home.signIn"]);
+  await expect(drawerLinks.last()).toBeVisible();
   await expect(headerSignIn(page)).toBeVisible();
 });
 

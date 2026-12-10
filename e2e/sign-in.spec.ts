@@ -165,14 +165,16 @@ test("AC31: an email no member has gets the same refusal for five wrong codes, a
   expect(await outboxCount(request, STRANGER)).toBe(before);
 });
 
-test("AC16, AC4 (issue 97): signed in, the header's Sign out ends the session and lands him on /supper-club, signed out: the header's Sign in, and no Sign out, there or on the next page", async ({ page, request }) => {
+// Issue 98, AC9: signing out lands on `/`, the landing page. Its header holds Sign in twice, in the bar and at the drawer's
+// foot, one shown at each width, so the banner's Sign in links are counted rather than one found visible.
+test("AC16, AC4 (issue 97), AC9 (issue 98): signed in, the header's Sign out ends the session and lands him on /, signed out: the header's Sign in, and no Sign out, there or on the next page", async ({ page, request }) => {
   await enterCode(page, await codeFor(page, request, ERIC));
   await expectSignedIn(page);
 
   await signOut(page);
 
-  await expect(page).toHaveURL(onPath("/supper-club"));
-  await expect(page.getByRole("banner").locator('a[href="/supper-club/sign-in"]')).toBeVisible();
+  await expect(page).toHaveURL(onPath("/"));
+  await expect(page.getByRole("banner").locator('a[href="/supper-club/sign-in"]')).toHaveCount(2);
   await expect(headerSignOut(page)).toHaveCount(0);
 
   // /terms shows Sign out to anyone signed in (AC6), so its absence there is the session gone.

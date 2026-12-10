@@ -9,7 +9,6 @@ import { en } from "@core/messages/en.js";
 import { es } from "@core/messages/es.js";
 import { emptyRequest } from "./next-headers-fake";
 import { titled } from "./page-title";
-import { redirectOf } from "./screen-test-helpers";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("./next-headers-fake").RequestState }));
 vi.mock("next/headers", async () => {
@@ -57,10 +56,7 @@ describe("AC1 — titled", () => {
 
 const APP = fileURLToPath(new URL(".", import.meta.url));
 
-/** `/` only redirects to the Supper Club (`page.tsx`), so it has no screen and no heading to title. */
-const UNTITLED = ["page.tsx"];
-
-/** Every page route's file under app/, by path from app/. */
+/** Every page route's file under app/, by path from app/, `/` (`page.tsx`, the landing page, issue 98) among them. */
 const pageFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -71,14 +67,7 @@ const pageFiles = (dir: string): string[] =>
 const HEADINGS = new Set<string>(Object.values(en));
 
 describe("AC1 — every page's title", () => {
-  it.each(UNTITLED)("AC1: %s is exempt only while it is a redirect with no title of its own", async (file) => {
-    expect(pageFiles(APP)).toContain(file);
-    const page = (await import(join(APP, file))) as { default: () => unknown; generateMetadata?: unknown };
-    expect(page.generateMetadata).toBeUndefined();
-    await expect(redirectOf((async () => page.default())())).resolves.toEqual(expect.any(String));
-  });
-
-  it.each(pageFiles(APP).filter((file) => !UNTITLED.includes(file)))(
+  it.each(pageFiles(APP))(
     'AC1: %s is titled "<a catalog string> · Ohio City Farm"',
     async (file) => {
       const { generateMetadata } = (await import(join(APP, file))) as { generateMetadata?: () => Promise<{ title?: unknown }> };

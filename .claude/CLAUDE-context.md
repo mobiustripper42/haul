@@ -19,7 +19,7 @@ Roles:
 - **Web** — Next.js (App Router), one app: the admin's pages are under `app/admin`, the member's are plain segments beside it
 - **Domain core** — framework-free TypeScript, consumed by Next (muster's pattern)
 - **Database** — Postgres: local in dev, Crunchy Bridge in production
-- **Hosting/target** — Vercel, at `members.ohiocityfarm.com`, no proxy (DEC-002)
+- **Hosting/target** — Vercel, at `members.ohiocityfarm.com`, no proxy (DEC-002). The account is on the Pro plan (Eric, 2026-12-10): weigh Vercel's Pro limits and billing, never Hobby's
 - **Payments** — Square only (Web Payments SDK, Customers, Cards, Payments)
 - **Email** — Resend, behind a port
 - **Env** — `env.example` names every variable the app reads except Vercel's own `VERCEL_ENV`, and the two only `npm run test:square` and `npm run square:seed` read; git ignores every `.env*` file

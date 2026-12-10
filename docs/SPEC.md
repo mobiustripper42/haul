@@ -91,6 +91,9 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
   or setting (DEC-073).
 - **Operator** — the developer, editing configuration through SQL and seeds.
 
+Signed out, `/` is the landing page, a card per product, and every page's header carries the product links,
+Supper Club, and CSA shares while a season is current, before Sign in (DEC-074). Signed in, `/` goes to Your account.
+
 ## 6. Products
 
 ### 6.1 Supper Club

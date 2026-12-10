@@ -197,7 +197,7 @@ export default async function Csa({ searchParams }: { searchParams: Promise<Reco
 
   return (
     <>
-      {await SiteHeader({ account: "sign-in" })}
+      {await SiteHeader({ account: "sign-in", current: "csa" })}
       {SalesColumns({ pane: false, left: CsaInfo({ t, language, days }), children: right })}
     </>
   );

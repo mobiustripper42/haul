@@ -3,7 +3,8 @@
 // server shows (e2e/not-found.spec.ts). The signed-in-or-not rule's cases are `homePath()`'s (app/home-path.test.ts);
 // here one case each way, read through the real session. SiteHeader is faked: its own markup is the header's tests'; here
 // it is read as the call the page makes. The translator is a stand-in that writes each key in guillemets, so the link's
-// line is read by the key it shows, and no test reads the page's words.
+// line is read by the key it shows, and no test reads the page's words. Issue 98, AC9: signed out, the link goes to `/`, the
+// landing page, and its line is the to-the-home-page one.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +17,6 @@ import NotFound from "./not-found";
 import { ACCOUNT_PATH } from "./paths";
 import { attributesOf, findAll, textsOf } from "./screen-test-helpers";
 import { SiteHeader } from "./site-header";
-import { SUPPER_CLUB_PATH } from "./supper-club/paths";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("./next-headers-fake").RequestState }));
 const services = vi.hoisted(() => ({
@@ -84,8 +84,8 @@ describe("AC6 (issue 271) — the Not Found page", () => {
 });
 
 describe("AC7 (issue 271) — the link onward follows who is signed in", () => {
-  it(`AC7: signed out, the one link goes to ${SUPPER_CLUB_PATH} and reads the to-the-Supper-Club line`, async () => {
-    expect(linksOf(mainOf((await render()).html))).toEqual([{ href: SUPPER_CLUB_PATH, texts: ["«notFound.toSupperClub»"] }]);
+  it("AC7, AC9 (issue 98): signed out, the one link goes to / and reads the to-the-home-page line", async () => {
+    expect(linksOf(mainOf((await render()).html))).toEqual([{ href: "/", texts: ["«notFound.toHome»"] }]);
   });
 
   it(`AC7: signed in as a member, the one link goes to ${ACCOUNT_PATH} and reads the to-Your-account line`, async () => {

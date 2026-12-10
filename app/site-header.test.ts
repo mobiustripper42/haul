@@ -15,6 +15,10 @@
 // Issue 260: a signed-in member is one with an active, paid subscription unless a test names another; the links of one with
 // none are the AC1 to AC3 (issue 260) tests at the end. Which subscription is active is findActiveSubscription's
 // (src/adapters/signup-contract.ts).
+// Issue 98: signed out, the header has the signed-in header's bar and drawer, holding the product links, Supper Club and, while a
+// season is current, CSA shares, then Sign in as `account` sets it (AC5); signed in, a member with no share gets CSA shares
+// while a season is current (AC6); `current` "csa" marks it (AC7). A season is current only where a test adds one
+// (`SEASON`, at a time inside its reach), so every list above the issue 98 tests is the no-season one, which AC6 keeps.
 import { Children, cloneElement, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,6 +133,7 @@ const LANGUAGE_NAMES: string[] = Object.values(LANGUAGES).map((language) => lang
 type Account = "none" | "sign-in" | "sign-in-current";
 type Current =
   | "supper-club"
+  | "csa"
   | "menu"
   | "account"
   | "weeks"
@@ -211,18 +216,6 @@ const linkTo = (buttons: Buttons, href: string) => buttons.find((button) => butt
 /** The buttons in order, each as its destination, or its type for one that submits. */
 const sequence = (buttons: Buttons) => buttons.map((button) => button.props.href ?? button.props.type);
 
-describe("AC18 — SiteHeader, account none, is the header the sign-in screens had", () => {
-  // Issue 245: the wordmark is drawn by Wordmark, a next/link, so its link is read in the markup, not the tree.
-  it("AC18: the farm's name is the one link, and it goes to /", async () => {
-    const { element } = await header("none");
-    expect(attributesOf(renderToStaticMarkup(element), "a").map((link) => link.href)).toEqual(["/"]);
-  });
-
-  it("AC18: it has no button", async () => {
-    expect((await header("none")).buttons).toEqual([]);
-  });
-});
-
 describe("AC3 (issue 97) — the header's frame", () => {
   it("AC3: SiteHeader renders through SiteBar, as the header", async () => {
     const { element } = await header("none");
@@ -230,23 +223,24 @@ describe("AC3 (issue 97) — the header's frame", () => {
   });
 });
 
+// Issue 98: the signed-out bar holds the product links before Sign in, so Sign in is found by its place, the bar's last button.
 describe("AC17 — SiteHeader's account link", () => {
-  it('AC17, AC4 (issue 77): account "sign-in" adds a secondary "Sign in" link to /supper-club/sign-in after the wordmark', async () => {
+  it('AC17, AC4 (issue 77): account "sign-in" ends the bar with a secondary "Sign in" link to /supper-club/sign-in', async () => {
     const { buttons } = await header("sign-in");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]?.props).toMatchObject({ kind: "secondary", href: SIGN_IN_PATH });
+    expect(buttons.at(-1)?.props).toMatchObject({ kind: "secondary", href: SIGN_IN_PATH });
   });
 
   it("AC17: the Sign in link is not marked as the page showing", async () => {
-    expect((await header("sign-in")).buttons[0]?.props.current).toBeFalsy();
+    const { buttons } = await header("sign-in");
+    expect(buttons.at(-1)?.props.href).toBe(SIGN_IN_PATH);
+    expect(buttons.at(-1)?.props.current).toBeFalsy();
   });
 });
 
 describe('AC5 (issue 77) — account "sign-in-current"', () => {
   it('AC5: it is the same secondary "Sign in" link, to /supper-club/sign-in, marked as the page showing', async () => {
     const { buttons } = await header("sign-in-current");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]?.props).toMatchObject({ kind: "secondary", href: SIGN_IN_PATH, current: true });
+    expect(buttons.at(-1)?.props).toMatchObject({ kind: "secondary", href: SIGN_IN_PATH, current: true });
   });
 });
 
@@ -315,8 +309,8 @@ describe("AC5 (issue 97) — signed in as an admin", () => {
 });
 
 // Issue 136, AC5: a Your account button. Issue 155 replaces it with the Your meal link, the first of the account
-// links, and issue 219 names it Your account again; these read it in the bar. Signed out it is not shown: the signed-out word lists above (AC18, AC17, AC5 of
-// issue 77) hold every word the header has.
+// links, and issue 219 names it Your account again; these read it in the bar. Signed out it is not shown: the signed-out
+// header's links are issue 98's AC5, below.
 describe("AC5 (issue 136) — the Your account link", () => {
   it('AC5: signed in as a member, the header shows a menu "Your account" link to ACCOUNT_PATH, then Sign out', async () => {
     session.member = { role: "member" };
@@ -421,20 +415,19 @@ describe("AC4 (issue 243) — the History link", () => {
 
 // Issue 84: a quiet button's text ends 8px inside its tap area, so the one that ended the header's row was
 // pulled flush with the gutter. A secondary button has its own border and is not. Issue 159: signed in, Sign out is a
-// menu entry, so the signed-in cases went; these hold the signed-out header (issue 159, AC6).
+// menu entry, so the signed-in cases went; these hold the signed-out header (issue 159, AC6). Issue 98: the signed-out bar
+// holds the product links before Sign in, so Sign in is found by its place, the bar's last button.
 describe("issue 84 — the quiet button that ends the header is flush with the gutter", () => {
-  it('account "none": the wordmark ends the row, so there is no button to be flush', async () => {
-    expect((await header("none")).buttons).toEqual([]);
-  });
-
-  it("a pane page: the one button is Sign in, secondary and not flush; below lg nothing follows the wordmark", async () => {
-    const { buttons } = await header("sign-in", undefined, true);
-    expect(buttons.map((button) => [button.props.href, button.props.kind, button.props.flush])).toEqual([[SIGN_IN_PATH, "secondary", undefined]]);
+  it("a pane page: the bar's last button is Sign in, secondary and not flush; the drawer's foot holds no Sign in", async () => {
+    const { buttons, drawer } = await header("sign-in", undefined, true);
+    const last = buttons.at(-1);
+    expect([last?.props.href, last?.props.kind, last?.props.flush]).toEqual([SIGN_IN_PATH, "secondary", undefined]);
+    expect(linkTo(drawer.foot.buttons, SIGN_IN_PATH)).toBeUndefined();
   });
 
   it.each(["sign-in", "sign-in-current"] as const)('account "%s": Sign in ends the row, secondary and not flush', async (account) => {
-    const { buttons } = await header(account);
-    expect(buttons.map((button) => [button.props.href, button.props.kind, button.props.flush])).toEqual([[SIGN_IN_PATH, "secondary", undefined]]);
+    const last = (await header(account)).buttons.at(-1);
+    expect([last?.props.href, last?.props.kind, last?.props.flush]).toEqual([SIGN_IN_PATH, "secondary", undefined]);
   });
 });
 
@@ -543,9 +536,9 @@ describe("AC6 (issue 159) — the signed-out header is unchanged", () => {
     expect(findAll(element, SiteBar).map((bar) => bar.props.wide === true)).toEqual([role !== null]);
   });
 
-  it.each(states.filter(([, role]) => role === null))("AC6: %s, the header has no drawer and no Admin group", async (_state, _role, account, wideOnly) => {
+  // Issue 98: the signed-out header gains the drawer (its AC5, below); it still has no Admin group.
+  it.each(states.filter(([, role]) => role === null))("AC6: %s, the header has no Admin group", async (_state, _role, account, wideOnly) => {
     const { tree } = await header(account, undefined, wideOnly);
-    expect(findAll(tree, MenuDrawer)).toEqual([]);
     expect(findAll(tree, MenuGroup)).toEqual([]);
   });
 });
@@ -601,11 +594,13 @@ describe("issue 260 — the header links of a member with no active subscription
     expect(newLinks(drawer.buttons)).toEqual([]);
   });
 
-  it.each([undefined, "supper-club", "menu"] as const)("AC2: signed out, with current %s, the header is the Sign in button alone, not marked as the page showing", async (current) => {
-    const { buttons, drawers } = await header("sign-in", current);
-    expect(sequence(buttons)).toEqual([SIGN_IN_PATH]);
-    expect(marked(buttons)).toEqual([]);
-    expect(drawers).toEqual([]);
+  // Issue 98, AC5: signed out, the header holds the product links; with no current season, Supper Club alone.
+  it.each([undefined, "supper-club", "menu"] as const)("AC5 (issue 98): signed out with no current season, with current %s, the bar is Supper Club then Sign in, the drawer holds Supper Club, Sign in is not marked, and Supper Club is marked only on its own page", async (current) => {
+    const { buttons, drawer } = await header("sign-in", current);
+    expect(sequence(buttons)).toEqual([SUPPER_CLUB, SIGN_IN_PATH]);
+    expect(sequence(drawer.links.buttons)).toEqual([SUPPER_CLUB]);
+    const expected = current === "supper-club" ? [SUPPER_CLUB] : [];
+    for (const found of [buttons, drawer.buttons]) expect(marked(found)).toEqual(expected);
   });
 
   it.each([
@@ -784,10 +779,12 @@ describe("issue 266 — an admin's two interfaces", () => {
       expect(sequence(drawer.foot.buttons)).toEqual([SIGN_OUT]);
     });
 
-    it.each(["sign-in", "none"] as const)('AC5: signed out, with account "%s" and current admin-members: the header is the signed-out one, with no drawer', async (account) => {
-      const { buttons, drawers } = await header(account, "admin-members");
-      expect(sequence(buttons)).toEqual(account === "sign-in" ? [SIGN_IN_PATH] : []);
-      expect(drawers).toEqual([]);
+    // Issue 98, AC5: signed out, the header holds the product links; with no current season, Supper Club alone.
+    it.each(["sign-in", "none"] as const)('AC5 (issue 98): signed out with no current season, with account "%s" and current admin-members: the bar is Supper Club, then Sign in for "sign-in"; the drawer holds Supper Club; nothing is marked', async (account) => {
+      const { buttons, drawer } = await header(account, "admin-members");
+      expect(sequence(buttons)).toEqual(account === "sign-in" ? [SUPPER_CLUB, SIGN_IN_PATH] : [SUPPER_CLUB]);
+      expect(sequence(drawer.links.buttons)).toEqual([SUPPER_CLUB]);
+      for (const found of [buttons, drawer.buttons]) expect(marked(found)).toEqual([]);
     });
   });
 
@@ -878,17 +875,14 @@ describe("issue 289 — the header links of a member with a share", () => {
     expect(drawer.links.buttons.map((button) => [button.props.kind, button.props.full])).toEqual(FOUR.map(() => ["menu", true]));
   });
 
-  it("AC2: a member with an active Supper Club subscription and a share keeps the member links, and the header reads no share: no season, no share's confirmation", async () => {
+  // Issue 98, AC6: the header reads the share for an active member too, so this test no longer asks that it reads none.
+  it("AC2: a member with an active Supper Club subscription and a share keeps the member links", async () => {
     // Ada, the session's subscriber, holds an active subscription from the top-level beforeEach; here a share too.
     await buyShare(services.repo, session.subscriber, services.repo.addProduct(SEASON));
     session.member = { role: "member" };
-    const seasons = vi.spyOn(services.repo, "listProducts");
-    const shares = vi.spyOn(services.repo, "findSignupConfirmation");
     const { buttons, drawer } = await header("none");
     expect(sequence(buttons)).toEqual([...LINKS, SIGN_OUT]);
     expect(sequence(drawer.links.buttons)).toEqual(LINKS);
-    expect(seasons).not.toHaveBeenCalled();
-    expect(shares).not.toHaveBeenCalled();
   });
 });
 
@@ -1023,4 +1017,120 @@ describe("issue 291 — the Admin interface's header, per product", () => {
     expect(wordmarks).toHaveLength(1);
     return attributesOf(renderToStaticMarkup(wordmarks[0] as ReactElement), "a").map((link) => link.href);
   };
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 98: the product links. Here a season is current: SEASON, at a time inside its reach (./account/share-fixture.ts).
+// Signed out, every header holds Supper Club and CSA shares before Sign in, in the bar and in the drawer (AC5); signed in, a
+// member with no share gets CSA shares, right after Supper Club when that shows (AC6); `current` "csa" marks it (AC7). With no
+// current season the lists are the ones above: issue 260's and 266's, with AC5's signed-out cases among them; a share holder's
+// are issue 289's. Links are read by where they go, never their words.
+describe("issue 98 — the product links", () => {
+  const SUPPER_CLUB = "/supper-club";
+  const CSA = "/csa";
+  const MENU = "/menu";
+  const PRODUCTS = [SUPPER_CLUB, CSA];
+  /** AC6's first list: the links of a member with no active subscription and no share. */
+  const SIX = [SUPPER_CLUB, CSA, MENU, ...LINKS];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-03T17:00:00.000Z") });
+    services.repo.addProduct(SEASON);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const marked = (found: Buttons) => found.filter((button) => button.props.current).map((button) => button.props.href);
+  /** Grace, with no subscription and no share. */
+  const neverJoined = (): Promise<Member> => services.repo.createMember({ email: "grace@example.com" });
+  /** Grace, whose one subscription is cancelled, with no share. */
+  const cancelled = async (): Promise<Member> => {
+    const member = await neverJoined();
+    const { subscriptionId } = await paidSignup(member);
+    await services.repo.cancelSubscription(subscriptionId, new Date("2027-02-02T17:00:00.000Z"));
+    return member;
+  };
+
+  describe("AC5 — the signed-out header lists both products before Sign in", () => {
+    const states: Array<[string, Account, boolean]> = [
+      ['account "none"', "none", false],
+      ['account "sign-in"', "sign-in", false],
+      ['account "sign-in-current"', "sign-in-current", false],
+      ["a pane page", "sign-in", true],
+    ];
+
+    it.each(states)('AC5: signed out, %s, with a current season: the bar holds /supper-club then /csa, each a menu link, then Sign in unless account is "none"', async (_state, account, wideOnly) => {
+      const { buttons } = await header(account, undefined, wideOnly);
+      expect(sequence(buttons)).toEqual([...PRODUCTS, ...(account === "none" ? [] : [SIGN_IN_PATH])]);
+      expect(buttons.slice(0, PRODUCTS.length).map((button) => button.props.kind)).toEqual(PRODUCTS.map(() => "menu"));
+    });
+
+    it.each(states)('AC5: signed out, %s, with a current season: the one drawer holds /supper-club then /csa as full menu rows, and at its foot Sign in, unless account is "none" or the page is a pane page', async (_state, account, wideOnly) => {
+      const { drawers, drawer } = await header(account, undefined, wideOnly);
+      expect(drawers).toHaveLength(1);
+      expect(drawer.links.buttons.map((button) => [button.props.kind, button.props.href, button.props.full])).toEqual(PRODUCTS.map((href) => ["menu", href, true]));
+      expect(sequence(drawer.foot.buttons)).toEqual(account === "none" || wideOnly ? [] : [SIGN_IN_PATH]);
+    });
+
+    it.each(["sign-in", "sign-in-current"] as const)('AC5: signed out, account "%s", with a current season: Sign in is marked as the page showing at the drawer\'s foot exactly when it is in the bar', async (account) => {
+      const { buttons, drawer } = await header(account);
+      expect(sequence(drawer.foot.buttons)).toEqual([SIGN_IN_PATH]);
+      const expected = account === "sign-in-current";
+      expect([buttons.at(-1)?.props.current, drawer.foot.buttons[0]?.props.current].map(Boolean)).toEqual([expected, expected]);
+    });
+  });
+
+  describe("AC6 — a signed-in member with no share gets CSA shares", () => {
+    it.each([
+      ["a member who never joined", "member", neverJoined],
+      ["a cancelled member", "member", cancelled],
+      ["an admin who never joined, in the Member interface", "admin", neverJoined],
+    ] as const)("AC6: %s, with a current season and no share: the bar's links are /supper-club, /csa, /menu, /account, /account/weeks and /account/weeks#history, each a menu link, then, for an admin, the switch to the admin's page, then Sign out", async (_who, role, who) => {
+      session.member = { ...(await who()), role };
+      const { buttons } = await header("none");
+      expect(sequence(buttons)).toEqual([...SIX, ...(role === "admin" ? [ADMIN_PATH] : []), SIGN_OUT]);
+      expect(buttons.slice(0, SIX.length).map((button) => button.props.kind)).toEqual(SIX.map(() => "menu"));
+    });
+
+    it.each([
+      ["a member who never joined", "member", neverJoined],
+      ["a cancelled member", "member", cancelled],
+      ["an admin who never joined, in the Member interface", "admin", neverJoined],
+    ] as const)("AC6: %s, with a current season and no share: the drawer holds the same six links in the same order, as full menu rows", async (_who, role, who) => {
+      session.member = { ...(await who()), role };
+      const { drawer } = await header("none");
+      expect(sequence(drawer.links.buttons)).toEqual(SIX);
+      expect(drawer.links.buttons.map((button) => [button.props.kind, button.props.full])).toEqual(SIX.map(() => ["menu", true]));
+    });
+
+    it.each(["member", "admin"] as const)("AC6: signed in as %s with an active subscription and no share, with a current season: the bar's links are /csa, then the member links, then, for an admin, the switch, then Sign out; the drawer's are /csa, then the member links", async (role) => {
+      session.member = { role };
+      const { buttons, drawer } = await header("none");
+      expect(sequence(buttons)).toEqual([CSA, ...LINKS, ...(role === "admin" ? [ADMIN_PATH] : []), SIGN_OUT]);
+      expect(sequence(drawer.links.buttons)).toEqual([CSA, ...LINKS]);
+    });
+
+    it("AC6: an admin with no subscription and no share, with a current season, in the Admin interface: the header is unchanged, holding no link to /csa", async () => {
+      session.member = { ...(await neverJoined()), role: "admin" };
+      const { buttons, drawer } = await header("none", "admin-members");
+      expect(sequence(buttons)).toEqual([...ADMIN_LINKS, ACCOUNT_PATH, SIGN_OUT]);
+      expect(sequence(drawer.links.buttons)).toEqual([ADMIN_PATH, ...ADMIN_LINKS]);
+      expect(linkTo(drawer.buttons, CSA)).toBeUndefined();
+    });
+  });
+
+  describe('AC7 — current "csa" marks CSA shares', () => {
+    it('AC7: signed out, with current "csa" and a current season: the link to /csa alone is marked as the page showing, in the bar and in the drawer', async () => {
+      const { buttons, drawer } = await header("sign-in", "csa");
+      for (const found of [buttons, drawer.buttons]) expect(marked(found)).toEqual([CSA]);
+    });
+
+    it('AC7: a member who never joined, with current "csa" and a current season: the link to /csa alone is marked as the page showing, in the bar and in the drawer', async () => {
+      session.member = { ...(await neverJoined()), role: "member" };
+      const { buttons, drawer } = await header("none", "csa");
+      for (const found of [buttons, drawer.buttons]) expect(marked(found)).toEqual([CSA]);
+    });
+  });
 });
