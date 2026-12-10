@@ -3,7 +3,7 @@ schema: 2
 id: DEC-074
 title: "The signed-out header carries the product links"
 topic: "Interface"
-status: "draft"
+status: "active"
 date: "2026-12-09"
 shapes:
   - "docs/SPEC.md §5"
