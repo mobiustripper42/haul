@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 
-const DECISIONS = fileURLToPath(new URL("./docs/decisions/", import.meta.url));
+// Both records were archived untouched by issue 394's fold-back, so the assertions read them there.
+const DECISIONS = fileURLToPath(new URL("./docs/decisions/archive/", import.meta.url));
 const DEC_028 = `${DECISIONS}DEC-028-every-event-in-the-audit-log.md`;
 const DEC_025 = `${DECISIONS}DEC-025-sign-in-events-in-the-audit-log.md`;
 
