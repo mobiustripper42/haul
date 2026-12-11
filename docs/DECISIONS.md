@@ -34,6 +34,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-073 — An admin page names its product in its address, and its header holds its links
 - DEC-074 — The signed-out header carries the product links
 - DEC-075 — A page shows what it can in place and redirects only with a reason
+- DEC-076 — Admin keeps the compact type scale; public and member pages go comfortable
 
 _**This file is GENERATED** by `npm run gen:decisions` —
 edit `docs/decisions/DEC-*.md`, not this file. `npm run check:decisions` fails on a stale index, a

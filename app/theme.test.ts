@@ -22,10 +22,15 @@ type TypeStyle = {
   fontWeight: number;
   letterSpacing?: string;
   usage?: string;
+  comfortable?: { fontSize: string; lineHeight: string };
 };
 type Tokens = {
   color: { tokens: Token[] };
-  type: { families: Record<string, string>; groups: Array<{ name: string; family: string; styles: TypeStyle[] }> };
+  type: {
+    families: Record<string, string>;
+    modes?: Array<{ name: string; usage?: string }>;
+    groups: Array<{ name: string; family: string; styles: TypeStyle[] }>;
+  };
   spacing: { tokens: Token[] };
   radius: { tokens: Token[] };
   shadow: { tokens: Token[] };
@@ -434,5 +439,96 @@ describe("AC3 — tokens.json gains what the approved frame draws", () => {
       "card-padding": "16px",
     });
     for (const token of size) expect(typeof token.usage, `${token.name} has no usage`).toBe("string");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 373: the type scale's two modes. Compact is the @theme's own values, and admin keeps it on every screen;
+// comfortable raises the small styles on public and member pages wherever AC19's desktop rule does not apply.
+
+const NOT_DESKTOP_WITH_A_MOUSE = "@medianotalland(min-width:1024px)and(pointer:fine)";
+const COMPACT_CLASS = ".density-compact";
+
+/** Every `--text-*` custom property the shipped CSS declares, with its selector and the at-rules around it, whitespace removed. */
+function textDeclarations(css: string): Array<{ around: string[]; selector: string; name: string; value: string }> {
+  const found: Array<{ around: string[]; selector: string; name: string; value: string }> = [];
+  const walk = (block: Block, around: string[]): void => {
+    for (const child of block.children) {
+      if (!child.prelude.startsWith("@")) {
+        for (const declaration of child.declarations) {
+          const colon = declaration.indexOf(":");
+          const name = declaration.slice(0, colon).trim();
+          if (colon !== -1 && name.startsWith("--text-")) {
+            found.push({ around: around.map((p) => p.replace(/\s+/g, "")), selector: child.prelude, name, value: declaration.slice(colon + 1).trim() });
+          }
+        }
+      }
+      walk(child, [...around, child.prelude]);
+    }
+  };
+  walk(parseCss(css), []);
+  return found;
+}
+
+/** The size and line height of every style carrying `comfortable`, as theme variables: the comfortable values, or the compact ones. */
+function modeVariables(mode: "comfortable" | "compact"): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const group of tokens().type.groups) {
+    for (const style of group.styles) {
+      if (!style.comfortable) continue;
+      const { fontSize, lineHeight } = mode === "comfortable" ? style.comfortable : style;
+      out[`--text-${style.name}`] = fontSize;
+      out[`--text-${style.name}--line-height`] = lineHeight;
+    }
+  }
+  expect(Object.keys(out), "tokens.json gives no style a comfortable value").not.toHaveLength(0);
+  return out;
+}
+
+/** The `--text-*` declarations of the rule for `selector` inside the not-desktop media query, rem read as px. */
+function modeRule(declarations: ReturnType<typeof textDeclarations>, selector: string): Record<string, string> {
+  return Object.fromEntries(
+    declarations
+      .filter((d) => d.selector === selector && d.around.length === 1 && d.around[0] === NOT_DESKTOP_WITH_A_MOUSE)
+      .map((d) => [d.name, remAsPx(d.value)]),
+  );
+}
+
+describe("Issue 373 — the type scale's compact and comfortable modes", () => {
+  it("AC1: tokens.json names the two modes, compact and comfortable, each with a usage", () => {
+    const modes = tokens().type.modes ?? [];
+    expect(modes.map((m) => m.name)).toEqual(["compact", "comfortable"]);
+    for (const mode of modes) expect(typeof mode.usage, `${mode.name} has no usage`).toBe("string");
+  });
+
+  it("AC1: small and field-label are 14px in comfortable, label and byline 12px; no other style has a comfortable value", () => {
+    const comfortable = Object.fromEntries(
+      tokens()
+        .type.groups.flatMap((g) => g.styles)
+        .filter((s) => s.comfortable !== undefined)
+        .map((s) => [s.name, s.comfortable]),
+    );
+    expect(comfortable).toEqual({
+      small: { fontSize: "14px", lineHeight: "22px" },
+      label: { fontSize: "12px", lineHeight: "16px" },
+      "field-label": { fontSize: "14px", lineHeight: "20px" },
+      byline: { fontSize: "12px", lineHeight: "15px" },
+    });
+  });
+
+  it("AC2: off a desktop with a mouse, the shipped CSS sets the root to comfortable's values, in rem, and nothing else", async () => {
+    const { css } = await shippedBuild();
+    expect(modeRule(textDeclarations(css), ":root")).toEqual(modeVariables("comfortable"));
+  });
+
+  it("AC3: off a desktop with a mouse, .density-compact sets the same variables back to compact's values, and nothing else", async () => {
+    const { css } = await shippedBuild();
+    expect(modeRule(textDeclarations(css), COMPACT_CLASS)).toEqual(modeVariables("compact"));
+  });
+
+  it("AC4: no --text-* variable is declared outside the theme layer but in those two rules, so a desktop with a mouse is unchanged", async () => {
+    const { css } = await shippedBuild();
+    const outside = textDeclarations(css).filter((d) => !d.around.some((p) => p.startsWith("@layertheme")));
+    expect(outside.filter((d) => !(d.around.length === 1 && d.around[0] === NOT_DESKTOP_WITH_A_MOUSE && [":root", COMPACT_CLASS].includes(d.selector)))).toEqual([]);
   });
 });
