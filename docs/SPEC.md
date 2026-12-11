@@ -31,7 +31,8 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
 - **Configuration is edited with SQL and seeds** by the developer, not through admin screens,
   unless a screen is named in a phase below. Admin screens exist only where the farm must act
   without the developer (the menu builder, the calendar where a week is closed or moved, and from
-  Phase 4 the product builder). A number the farm or the operator tunes is a settings row, written by
+  Phase 4 the product builder). A new number the farm or the operator tunes that is not one product's
+  own (a product's price, cutoff and pickup days are columns on its row) is a settings row, written by
   SQL and the seed.
 - **Language-light for members who are not native English speakers.** Every UI string is
   translatable — in translation files, never hard-coded (§7.13 says which languages are filled in).
@@ -167,7 +168,7 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
   Closing a week emails every subscription due that week, in the member's language, saying there is
   no pickup and whether they hold a week credit or simply won't be charged.
   A subscription is due a week when it is active, the week is on or after the first week it paid for,
-  and it has not skipped it; one charged for the week is due whatever its status.
+  it has not skipped it, and it is not locked (§7.3); one charged for the week is due whatever its status.
   Every subscription already paid for that week, at signup, by the run at its cutoff or at 0 cents,
   gets a **week credit**: the next week it takes is made and not charged.
   A subscription not yet charged simply isn't. A week credit is a meal of the picks the closed week was
@@ -185,9 +186,12 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
   and Sunday. The cutoff does not move. A moved week's first day comes after its cutoff's date, and its
   last day before the next week's ordinary first day. A moved week keeps its ordinary Sunday as its
   name, so its charge, skip or week credit stays with it. Only its pickup days change: the days shown
-  on screen and in email, when its menu email and the admins' reminders fall, and when its unpaid rows
+  on screen and in email, when the admins' reminders fall, whether its menu email still goes (none
+  once its pickup is over; its date follows the cutoff, which does not move), and when its unpaid rows
   are dropped. Each move is checked against the next week's ordinary days only, so two moves can
-  still overlap; the admin moves one back.
+  still overlap; the admin moves one back. The app checks the last day's limit; the database checks
+  only the first day's, so a week moved by SQL is not held to the last. A week's where-line names a
+  weekday with no date, beside its dated title.
 
 ### 7.3 Payments and the ledger
 
@@ -228,17 +232,18 @@ that Sunday, -3 the Thursday before. The Supper Club's are 0 and 1. The week kee
   is over. A signup never confirmed is only looked up at Square, never charged by the run.
 - **Declined card:** the declined week's meal is still made. The member gets an automatic email to
   update their card and is flagged for the admin. From the next week an active subscription is
-  **locked**: each week it would be due gets a `locked` ledger row at 0 cents, ahead of any week
+  **locked**: each week it would otherwise be due gets a `locked` ledger row at 0 cents, ahead of any week
   credit, which stays unspent; no meal is made, nothing is charged, the week is off the kitchen's
   lists, and the member is emailed that no meal is coming. Saving a new card pays the declined week
   and ends the lock; the locked weeks stay locked and are never charged. A declined week an admin has
   since closed is never charged, still shows the member as declined and keeps the lock, and is
-  cleared when a new card is saved. An admin cancelling also ends the lock; nothing cancels a
-  subscription automatically.
+  cleared when a new card is saved. Cancelling, by the member or an admin, also ends the lock;
+  nothing cancels a subscription automatically.
 - **A comp** is a real Supper Club subscription that is never charged: on the pick list and the
-  pickup list, able to skip, switch and cancel, with no card. Every week of it is recorded paid at 0
-  cents. Only the operator makes one, with `npm run db:comp`, for a member who has signed in and holds
-  no active Supper Club subscription.
+  pickup list, able to skip, switch and cancel, with no card. Each week it is due is recorded paid at
+  0 cents; a skipped or closed week is as for any subscription. Only the operator makes one, with
+  `npm run db:comp`, for an existing member row holding no active Supper Club subscription; the tool
+  does not check that the email is confirmed.
 - **Refunds and store credit are manual**, done by the farm in Square. The app builds neither. A
   week closed after its cutoff is made good with a week credit (§7.2), which is not store credit.
 
@@ -248,7 +253,8 @@ A signup reserves a spot under the cap before any charge, confirms it after the 
 and releases it if the charge fails. A spot is held once a card is bound to the signup; a signup with no
 card holds none. A held spot with a payment attempt never expires on its own.
 Nobody is charged and then refused. A comp (§7.3) takes no spot unless the deployment sets
-`COMPS_COUNT_TOWARD_CAP` to `true` (read in `src/comps.ts`; the deployed value is the host's env).
+`COMPS_COUNT_TOWARD_CAP` to `true` (parsed by `compsCountTowardCap` in `src/comps.ts`; the deployed
+value is the host's env).
 
 ### 7.5 Menus and translation
 
@@ -259,14 +265,16 @@ Nobody is charged and then refused. A comp (§7.3) takes no spot unless the depl
   like — on phone or desktop.
   (The library replaces the requirements' one-record-per-date model; Eric, 2026-10-25.)
 - Admins get an email when a week coming up soon has no menu.
-- The menu email goes to the week whose cutoff last passed, the week just charged, on the first
-  menu-email weekday after its cutoff date (`MENU_EMAIL_WEEKDAY`, read in `src/menu-run.ts`; the
-  deployed value is the host's env), once the week has a menu. A closed week, or one whose pickup is
-  over, gets none. It goes to every member with a `paid` or `declined` row for the week whose menu
-  email is on, and the week is stamped sent. Taking the menu off clears the stamp, so a menu put on
-  later is sent again; changing the menu sends nothing.
-- The menu run is safe to fire twice: the stamp sends each week's email once, and each admin
-  reminder goes once a Cleveland day, checked against the event that records it.
+- The menu email goes to the week whose cutoff last passed, the week just charged, from the first
+  menu-email weekday after its cutoff date on (`MENU_EMAIL_WEEKDAY`, parsed by `menuEmailWeekday` in
+  `src/menu-run.ts`; the deployed value is the host's env), once the week has a menu. A closed week, or
+  one whose pickup is over, gets none. It goes to every member with a `paid` or `declined` row for the
+  week whose menu email is on, and the week is stamped sent. Taking the menu off clears the stamp, so
+  a menu put on later is sent again; changing the menu sends nothing. A menu put on after the next
+  week's cutoff is not emailed.
+- The menu run is safe to fire again after a firing ends: the stamp sends each week's email once, and
+  each admin reminder goes once a Cleveland day, checked against the event that records it. Unlike
+  the charge run it holds no lease, so two firings at once could send an email twice.
 - The public menu page shows the current week's menu, the earliest open week whose pickup is not
   over, once its email has gone out. A member's Upcoming weeks show their own dishes of a week's menu
   from the day it is assigned, marked Proposed until its email has gone out.
@@ -279,9 +287,10 @@ A member's own pages: subscription, upcoming weeks with skip and switch, history
 contact details and language, card update, cancel. Changing email re-verifies it, since email is
 the login and the Square match key. An admin can run the same cancel for a member.
 
-While a subscription is locked (§7.3), Upcoming weeks offer no Skip, Unskip or Switch, and the
-server refuses them. The declined week reads Card declined, a later week not already paid or
-skipped reads Locked, and the declined notice heads the page. A closed week reads Closed whatever the lock.
+While a subscription is locked (§7.3), the account pages offer no Skip, Unskip or Switch, and the
+server refuses them. On Upcoming weeks the declined week reads Card declined and a later week not
+already paid or skipped reads Locked; a closed week reads Closed whatever the lock. The declined
+notice heads the account page and Upcoming weeks.
 
 ### 7.7 Multilingual
 
@@ -341,8 +350,10 @@ link's one button signs them in and clears the lock. Members and admins sign in 
   have accounts.
 - An account is a member row, created unconfirmed when a visitor creates one and confirmed by the
   first sign-in code or link it redeems. Creating an account answers alike for a new, an unconfirmed
-  and a confirmed email. The app deletes no unconfirmed account; the operator deletes one by hand once
-  it has had no sign-in code for 24 hours.
+  and a confirmed email; it replaces an unconfirmed member's details and never changes a confirmed
+  member's. The app deletes no unconfirmed account; the operator deletes one by hand once no sign-in
+  code has been created for it in 24 hours, judged by `sign_in_codes.created_at`, not
+  `members.created_at`, so a locked account is not reset.
 - The session is a signed cookie with no session table. It lasts 30 days from sign-in, is not
   extended by use, and cannot be ended for one member: sign-out clears the cookie, and only
   rotating `SESSION_SECRET` ends every session.
@@ -377,8 +388,8 @@ mobile designs, and exist in English and Spanish; the farm reviews the Spanish l
 email carries a footer linking them, built into the shared email template.
 
 Only the weekly menu email can be unsubscribed from; the preference is a field on the member. The
-email's off link turns it off with no sign-in and never expires, so a link in an old email still
-works.
+email's off link turns it off with no sign-in and does not expire on its own, so a link in an old
+email still works until `SESSION_SECRET` is rotated.
 Sign-in codes and links, signup confirmation, receipts and declined-card notices always send, except that a
 member gets at most one sign-in email every 10 minutes, the link a locking guess sends excepted.
 
@@ -414,7 +425,8 @@ Two discounts, both in Phase 2 (Eric, 2026-12-03). Neither depends on the other.
   after the mark is set: a week already on the ledger keeps its amount, and a member marked after
   their first purchase paid full price for it unless they used a promo code. A member is not asked to
   agree again when the mark changes their weekly amount. The discount is worked out from the mark
-  and the setting at each charge and each screen, never stored on the subscription, so setting or
+  and the setting at each charge and each screen. The subscription's weekly amount stays the full
+  price; only what a charge was is recorded, on its ledger row and as the first charge. So setting or
   removing the mark, or changing the percent, changes the member's next weekly charge. No email tells
   them; the admin does.
 
