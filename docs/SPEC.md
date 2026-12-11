@@ -90,9 +90,12 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
 Signed out, `/` is the landing page, a card per product, and every page's header carries the product links,
 Supper Club, and CSA shares while a season is current, before Sign in (DEC-074). Signed in, `/` goes to Your account.
 
-An address with no page, and a page that finds nothing to show (a missing menu, member or menu-email link), answers
-404 with the farm's Not Found page: the member header for everyone, an admin included, one line, and a link on to Your
-account when signed in or to `/` otherwise. A wrong address is never redirected (DEC-060).
+An address with no page, and a page that finds nothing to show (a missing menu or member, or a menu emails page whose
+link does not match), answers 404 with the farm's Not Found page: the member header for everyone, an admin included,
+one line, and a link on to Your account when signed in or to `/` otherwise. A route that finds nothing, the menu
+email's off link included, answers an empty 404 with no page; the member replies to the email to reach the farm. A
+wrong address is not redirected to a page that exists, except that an admin address first sends a signed-out visitor
+to sign in and a non-admin to `/` (DEC-060).
 
 ## 6. Products
 
@@ -293,11 +296,9 @@ already paid or skipped reads Locked; a closed week reads Closed whatever the lo
 notice heads the account page and Upcoming weeks.
 
 A signed-in member with no active Supper Club subscription, never joined or cancelled, stays on the account page
-they asked for (DEC-055). Update your card, Cancel the Supper Club, and Your account unless the member holds only a
-share, say so in a notice with a way to join; for a member who never joined, Upcoming weeks and History hold no
-Supper Club rows. The only redirects are a signed-out visitor to sign in, a member
-already holding the product from its join page (`/supper-club`, `/csa`), and a member who has not joined the Supper
-Club from `/supper-club/done` and `/supper-club/already`.
+they asked for, which says so in place (DEC-055); for a member who never joined, Upcoming weeks and History hold no
+Supper Club rows. Lacking a subscription redirects a member only from `/supper-club/done` and `/supper-club/already`,
+to `/supper-club`; the account actions write nothing for them and return to the account pages.
 
 Your details' Save is off until a field changes, and while off it reads Saved; that is the confirmation, so a save
 that lands shows no notice and its values become the new baseline. A form refilled after a refused save has Save on,
@@ -306,9 +307,9 @@ since what it holds is not saved (DEC-058).
 ### 7.7 Multilingual
 
 All UI strings live in translation files from day one, enforced by a lint rule that fails on a bare
-string in a component. Each member has a language preference, chosen at signup and changed on their
-account page, its select starting on the browser's language when the app has it, else English;
-transactional email goes out in it. Screens render in English for everyone (§7.13).
+string in a component. Each member has a language preference, chosen at signup, where the select
+starts on the browser's language when the app has it, else English, and changed on their account
+page; transactional email goes out in it. Screens render in English for everyone (§7.13).
 Product, option type, option and dish kind names are data, translated as admin-written text, not catalog
 strings (DEC-027); until admin-written text is translated (§7.5), they show in the farm's English.
 Browser page translation is the fallback for anything else. English and Spanish
