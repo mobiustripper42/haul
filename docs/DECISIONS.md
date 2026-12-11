@@ -28,21 +28,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-065 — A product's pickup days are day counts from its week's Sunday
 
 ### Product rules
-- DEC-007 — Configuration is edited with SQL and seeds, not admin screens
-- DEC-029 — An account is a member row whose email a sign-in code confirms
-- DEC-030 — The pickup-weeks calendar is an admin screen, not SQL
-- DEC-036 — The weekly menu is published by the daily run
-- DEC-039 — A token signed under the session secret names its purpose
-- DEC-042 — A subscription is locked at one decline
-- DEC-045 — A locked subscription can neither skip nor switch
-- DEC-046 — A comp is a subscription column, written by db:comp
-- DEC-049 — Settings are rows in one key-value table, not product columns or env
-- DEC-054 — A member sees a week's menu once the farm assigns it, marked Proposed
 - DEC-061 — The Square member and order import is not built
-- DEC-062 — The CSA is two phases, split where shares go on sale
-- DEC-066 — The menu email goes to the week whose cutoff last passed
-- DEC-067 — A moved week ends before the next week's ordinary first day
-- DEC-069 — The employee discount is worked out at each charge, never stored
 
 ### Interface
 - DEC-008 — Every screen has a desktop and a mobile design, both first class
