@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
   // dev endpoints, the HMR socket included, for an origin not listed here, which breaks hot reload
   // and hydration. Dev only; the production build is unaffected.
   allowedDevOrigins: ["mill-dev"],
+  // AVIF as well as WebP; Next's default is WebP only. Widths and qualities stay at Next's defaults.
+  images: { formats: ["image/avif", "image/webp"] },
   // Lets the bundler resolve the core's NodeNext `.js` specifiers to their `.ts` sources, so the
   // app imports the core through @core/* with no compile step. This is a webpack feature, which is
   // why dev and build run with --webpack: Turbopack fails on `@core/money.js` (DEC-012).
