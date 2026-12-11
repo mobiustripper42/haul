@@ -19,12 +19,12 @@ Decisions live **one per file** in `docs/decisions/DEC-*.md`; `docs/DECISIONS.md
 
 1. `git branch --show-current` — establish what you're reviewing.
 2. Skim the index for the areas the proposal touches, then **read those files**. `grep -rl DEC-042 docs/decisions/` resolves any id; `grep -rl 'topic: "Auth' docs/decisions/` pulls a whole topic. A decision that was changed carries `status: superseded` and `superseded_by:` in its frontmatter — read the successor before relying on the body.
-3. Read the relevant part of `docs/SPEC.md`, especially its out-of-scope list. An amended section carries a generated block under its heading naming the decision and the scope; read it before treating the prose beneath as current.
+3. Read the relevant part of `docs/SPEC.md`, especially its out-of-scope list. A section an older record amended may carry a generated block under its heading naming the decision and the scope; read it before treating the prose beneath as current.
 4. Read `.claude/CLAUDE-context.md` for the project's stack, data model, and conventions. It is authoritative.
 
 **Citation rule: every DEC id in your output must have been read from its file this session** — not from the index, which carries titles only. A confident citation of a stale decision is worse than no citation. If you look for a decision and it isn't there, or doesn't say what another doc claims it says, **report that as a finding** — the doc needs correcting.
 
-**Allocating a new DEC number:** take the next one after the highest in `docs/decisions/`. A collision is no longer silent — `check:decisions` fails on a duplicate id, a dangling reference, a spec amendment that never landed, and a `supersedes` / `superseded_by` pair that does not match.
+**Allocating a new DEC number:** take the next one after the highest in `docs/decisions/`. `check:decisions` fails on a duplicate id, a dangling reference, a spec amendment that never landed, and a `supersedes` / `superseded_by` pair that does not match.
 
 **Search the record before drafting a decision, and say what came back.** `grep -rli --exclude-dir=archive "<subject>" docs/decisions/`. If a decision on that subject exists and this changes it: a `draft` is rewritten in place; an `active` one is superseded by a new record carrying `supersedes: [DEC-<id>]`, and the old one flips to `status: superseded` (DEC-J020). New decisions start as `draft`. Two decisions that merely relate carry a plain see also. **Never hand-write an index row**; `gen:decisions` writes the index.
 
@@ -60,11 +60,11 @@ For every decision brought to you:
 **Recommendation:** proceed / modify / reject
 
 **Reasoning:**
-[2-4 sentences explaining why]
+[why, in as few sentences as the case needs]
 
 **Simpler alternative:** [if applicable]
 
-**Decision:** [state the `grep -rli` result first. Draft `docs/decisions/DEC-<id>-<slug>.md` — frontmatter (`id`, `title`, `topic`, `supersedes:` if it hit and this changes that decision, plus `amends_spec:` if it changes a numbered spec section) and the body. Do not hand-write an index row.]
+**Decision:** [state the `grep -rli` result first. Draft a record only if a future session would reverse the line for not seeing the reason; if so, draft `docs/decisions/DEC-<id>-<slug>.md` — frontmatter (`schema: 2`, `id`, `title`, `topic`, `status: draft`, `date`, `shapes`, `choice`, `rejected`, `revisit_if`, plus `supersedes:` if it hit and this changes that decision) and a body that says why, with the edit to the heading `shapes` names. Do not hand-write an index row.]
 ```
 
 ## Behavior

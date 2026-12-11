@@ -107,13 +107,13 @@ npm run check:dictionary
 | Every screen is two designs, desktop and mobile, both first class | A competent default builds responsive-from-mobile and calls desktop done. Here a new screen is not specced until both designs are named, and a change says where it goes at both widths; tablet uses mobile |
 | Configuration is edited with SQL and seeds | A default builds admin CRUD for every table. Here an admin screen exists only where the farm must act without the developer (DEC-007) |
 | Refunds and store credit are manual in Square | A default payment flow includes refunds. Here the app builds neither, and a week closed after its cutoff is a week credit, not a refund (DEC-005 as DEC-033 restates it; DEC-033 also says what a week credit holds; `docs/SPEC.md` §7.3) |
-| Every UI string goes through translation files | A default hard-codes English and translates later. Here a bare string fails lint from task 0.4 on |
-| A pull request's "Verify by hand" setup is the dev server | The only written recipe for reaching a screen is `@ui-reviewer`'s (`.claude/ui-context.md` § Reaching a screen: port 4100, the e2e database, an env-variable line), so a default copies it into the plan for Eric (pull request #152). His setup is `npm run db:up`, `npm run db:migrate`, the seeds the task needs, `npm run dev` on port 4000 — no URLs, no env line, no port 4100 |
+| Every UI string goes through translation files | A default hard-codes English and translates later. Here a bare string fails lint |
+| A pull request's "Verify by hand" setup is the dev server | The only written recipe for reaching a screen is `@ui-reviewer`'s (`.claude/ui-context.md` § Reaching a screen: port 4100, the e2e database, an env-variable line), so a default copies it into the plan for Eric. His setup is `npm run db:up`, `npm run db:migrate`, the seeds the task needs, `npm run dev` on port 4000 — no URLs, no env line, no port 4100 |
 | "Verify by hand" means Eric is the admin and the member, in the app, end to end | A default verifies with a seed, a report and a test, and calls it checked. Here a seed makes only the state nobody would click to make: configuration, a calendar, filler members. Everything the task is about, Eric makes with his fingers the way the admin or the member would, through the app's own screens, including any real charge through the sandbox. Then he checks the result where the admin and the member would see it: the app's pages, the emails, and the provider's own records. A step the admin or the member could not see is not a verify-by-hand step. A seed re-run must leave a sandbox customer and card on file standing — only `db:reset:dev` clears them |
 
 ## Blast-Radius Triggers
 
-The first money paths, from task 1.2 (the Square port):
+The money paths:
 
 - `src/ports/payments.ts`
 - `src/adapters/square-payments.ts`
@@ -137,7 +137,7 @@ The first money paths, from task 1.2 (the Square port):
 - `src/adapters/postgres-repository.ts`, when the diff touches `enrolWeek`, `confirmSignupRows`, `markChargeSent`, `abandonCharge` or `switchPicks`
 - `src/adapters/in-memory-repository.ts`, when the diff touches `enrolWeek`, `confirmSignupRows`, `markChargeSent`, `abandonCharge` or `switchPicks`
 
-Task 1.4 (the signup charge) added `src/signup.ts` and `src/pickup-week.ts`. Task 2.2 (the charge run) added `src/charge-run.ts` and `src/ledger-charge.ts`. The Phase 1 retro's review (issue 301) added nine of the files after `src/ledger-charge.ts`: the card update's charge, the price a signup charges, the Square customer's email, the cron entry and its bearer check, the two actions that start a charge, the choice between Square and the fake, and the four ledger writes. The repository rows name only those writes and `switchPicks`, because the whole file changes in most data tasks. Issue 316 (the employee discount) added `src/employee-discount.ts`: every charge and every price takes its amount from it. Issue 359 (Phase 2 retro) added the by-hand charge run (`db/charge-run.ts` repeats the Square-or-fake choice, `paymentsFrom`), the meal switch and its `switchPicks`, which sets the weekly price, and the fake repository's ledger writes, the test substrate the money tests run on.
+The repository rows name only the ledger writes and `switchPicks`, because the whole file changes in most data tasks; the fake repository's are listed because they are the test substrate the money tests run on.
 
 ## Never silently
 
@@ -169,7 +169,7 @@ merged migration is fixed by the next file.
 - **UI classes** — token utilities only, from `app/globals.css`; lint fails a raw value, a `style` prop, a low-contrast text colour and a gold fill outside `btn-primary` (DEC-020)
 - **UI strings** — in `src/messages/`, rendered with `t()` from `getTranslator()` in `app/language.ts`; a bare string in a `.tsx` component fails lint (DEC-015)
 - **User-facing text** — src/messages/en.ts
-- **Admin handbook** — a change to an admin screen, or to a chore the app leaves to a person, updates `admin.handbook.text` in `src/messages/en.ts` in the same pull request; no test catches a stale step (issue 147)
+- **Admin handbook** — a change to an admin screen, or to a chore the app leaves to a person, updates `admin.handbook.text` in `src/messages/en.ts` in the same pull request; no test catches a stale step
 
 - **Core and app** — the core under `src/` never imports Next, React or `app/`; lint fails if it does. Core imports carry `.js`; the app reaches the core as `@core/<file>.js`
 - **Database access** — only `src/adapters/pg-connect.ts` imports `pg`; lint fails anywhere else. It applies TLS to every connection, so a caller gets a pool or client from `createPool` / `createClient` and can't forget it (DEC-001)

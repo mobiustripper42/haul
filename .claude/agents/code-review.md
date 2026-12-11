@@ -55,7 +55,7 @@ Review recent changes against project conventions and existing patterns. You are
   → suggested fix (one line)
 
 ### Summary
-[1-2 sentences: overall quality assessment and whether anything needs immediate attention]
+[overall quality assessment and whether anything needs immediate attention, in as few sentences as that needs]
 ```
 
 Severity levels:
