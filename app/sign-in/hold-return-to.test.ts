@@ -10,6 +10,7 @@ import { FakeEmail } from "@core/adapters/fake-email.js";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import type { Member } from "@core/members.js";
 import { issueSignInLink } from "@core/sign-in/code.js";
+import { requestAccountCode, verifyAccountCode } from "../create-account/actions";
 import { requestPaneAccountCode, requestPaneCode, verifyPaneAccountCode, verifyPaneCode } from "../supper-club/actions";
 import { emptyRequest } from "../next-headers-fake";
 import { redirectOf } from "../screen-test-helpers";
@@ -162,19 +163,50 @@ describe("AC3 (issue 267) — a page that needs sign-in is landed on exactly", (
   });
 });
 
-describe("AC4 (issue 267) — creating an account from a page's Sign in lands back on it", () => {
-  const details = (over: Record<string, string> = {}) =>
-    form({ firstName: "New", lastName: "Comer", email: NEWCOMER, phone: "216-555-0100", language: "en", returnTo: PAGE, ...over });
+// At review the operator rewrote AC4: a new account lands back on the page held only when that page is a product's sales page,
+// `/supper-club` or `/csa` with any query, and on `/` from anywhere else; a sign-in still lands on the page held always (AC1 above).
+// The held page comes from the header's Sign in `returnTo`, carried by the sign-in pane's Create an account link into the
+// details form's hidden field. Where the account flows land with no page held is app/create-account/actions.test.ts's and
+// app/supper-club/actions.test.ts's.
+describe("AC4 (issue 267) — a new account lands back on the product it started from, or on the landing", () => {
+  const details = (returnTo: string, over: Record<string, string> = {}) =>
+    form({ firstName: "New", lastName: "Comer", email: NEWCOMER, phone: "216-555-0100", language: "en", returnTo, ...over });
 
-  it("AC4: a new account confirmed in the pane, its details sent with returnTo, lands on the page", async () => {
-    expect(await redirectOf(requestPaneAccountCode(details()))).toBe("/supper-club/create-account/code");
+  /** Sends the details in the pane with `returnTo`, then confirms the emailed code: where the new account lands. */
+  const createdInThePane = async (returnTo: string): Promise<string | undefined> => {
+    expect(await redirectOf(requestPaneAccountCode(details(returnTo)))).toBe("/supper-club/create-account/code");
     const code = await emailedCode(NEWCOMER);
-    expect(await redirectOf(verifyPaneAccountCode(form({ code })))).toBe(PAGE);
+    return redirectOf(verifyPaneAccountCode(form({ code })));
+  };
+
+  it("AC4: a new account confirmed in the pane, its details sent with returnTo a page that is not a product's sales page (/menu), lands on /", async () => {
+    expect(await createdInThePane(PAGE)).toBe("/");
   });
 
-  it("AC4: details refused before any code is sent still hold the page, for the retry", async () => {
-    expect(await redirectOf(requestPaneAccountCode(details({ email: "not-an-email" })))).toMatch(/^\/supper-club\/create-account\?error=/);
-    expect(request.current.cookies[RETURN_TO]).toBe(PAGE);
+  it("AC4: a new account confirmed on /create-account, its details sent with returnTo a page that needs sign-in, lands on /", async () => {
+    expect(await redirectOf(requestAccountCode(details("/account/weeks")))).toBe("/create-account/code");
+    const code = await emailedCode(NEWCOMER);
+    expect(await redirectOf(verifyAccountCode(form({ code })))).toBe("/");
+  });
+
+  it.each([
+    ["the Supper Club's, with its picks", PICKS],
+    ["the Supper Club's, with no query", "/supper-club"],
+    ["the CSA's, with a query", "/csa?from=landings"],
+  ])("AC4: a new account confirmed in the pane, its details sent with returnTo a product's sales page (%s), lands back on it, query included", async (_which, page) => {
+    expect(await createdInThePane(page)).toBe(page);
+  });
+
+  it.each([
+    ["the Supper Club's confirmation", "/supper-club/done"],
+    ["the CSA's confirmation", "/csa/done"],
+  ])("AC4: a new account confirmed in the pane, its details sent with returnTo a page under a product that is not its sales page (%s), lands on /", async (_which, page) => {
+    expect(await createdInThePane(page)).toBe("/");
+  });
+
+  it("AC4: details refused before any code is sent still hold the sales page, for the retry", async () => {
+    expect(await redirectOf(requestPaneAccountCode(details(PICKS, { email: "not-an-email" })))).toMatch(/^\/supper-club\/create-account\?error=/);
+    expect(request.current.cookies[RETURN_TO]).toBe(PICKS);
   });
 });
 

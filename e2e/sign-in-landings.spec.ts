@@ -112,8 +112,10 @@ test.describe("AC3 (issue 267) — a page that needs sign-in brings you back to 
   });
 });
 
-test.describe("AC4 (issue 267) — creating an account from a page's Sign in brings you back to it", () => {
-  test("AC4: someone who opens the header's Sign in on /menu, follows it to Create Account and confirms the new account's code, lands on /menu", async ({ page, request }, testInfo) => {
+// At review the operator rewrote AC4: a new account lands back on a product's sales page it started from, and on `/` from
+// anywhere else. Which held pages count as a sales page is app/sign-in/hold-return-to.test.ts's; here, the round trip from /menu.
+test.describe("AC4 (issue 267) — a new account lands back on the product it started from, or on the landing", () => {
+  test("AC4: someone who opens the header's Sign in on /menu, follows it to Create Account and confirms the new account's code, lands on /", async ({ page, request }, testInfo) => {
     await page.goto("/menu");
     await openHeaderSignIn(page, testInfo);
     await page.getByRole("main").getByRole("link", { name: en["supperClub.createAccount"], exact: true }).click();
@@ -128,6 +130,22 @@ test.describe("AC4 (issue 267) — creating an account from a page's Sign in bri
     const code = await waitForSignInCode(request, NEWCOMER, before);
     await page.getByLabel(en["signIn.codeLabel"]).fill(code);
     await page.getByRole("button", { name: en["createAccount.confirm"], exact: true }).click();
+
+    await expect(page).toHaveURL(at("/"));
+    await expectSignedIn(page);
+  });
+});
+
+test.describe("AC15 (issue 267) — on a sign-in or Create Account page, the header's Sign in keeps the page being returned to", () => {
+  test("AC15: a member who opens the header's Sign in on /menu, follows it to Create Account, then opens the header's Sign in there and signs in, lands on /menu", async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the Create Account pane hides the header's Sign in below lg");
+    await page.goto("/menu");
+    await openHeaderSignIn(page, testInfo);
+    await page.getByRole("main").getByRole("link", { name: en["supperClub.createAccount"], exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname === "/supper-club/create-account");
+
+    await openHeaderSignIn(page, testInfo);
+    await signInHere(page, request, ERIC);
 
     await expect(page).toHaveURL(at("/menu"));
     await expectSignedIn(page);

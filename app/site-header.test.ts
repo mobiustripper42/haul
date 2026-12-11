@@ -257,6 +257,57 @@ describe("AC1 (issue 267) — the header's Sign in carries the page it is on", (
   });
 });
 
+// Issue 267, AC15 (added at review): on the four sign-in and Create Account pages, the header's Sign in carries the `returnTo` in
+// that page's own query, and none when it has none; never the page's own address. Each page draws the header as it does today:
+// the Supper Club's two panes through JoinPage (app/supper-club/join-page.tsx:63, Sign in in the bar only, `wideOnly`), the sign-in
+// pane's marked as the page showing; `/sign-in` and `/create-account` through their layouts with `account: "none"`
+// (app/sign-in/layout.tsx:8, app/create-account/layout.tsx:8), which draw no Sign in, so there no header link may carry the page's
+// own address. Where a sign-in through it lands is e2e/sign-in-landings.spec.ts's.
+describe("AC15 (issue 267) — on a sign-in or Create Account page, the header's Sign in keeps the page being returned to", () => {
+  /** The page a sign-in started from, which these pages hold in their `returnTo`. */
+  const HELD = "/menu?from=landings";
+  const target = (href: unknown) => {
+    const url = new URL(String(href), "https://members.example.test");
+    return { path: url.pathname, returnTo: url.searchParams.get("returnTo") };
+  };
+  /** Every header link, in the bar and in the drawer, as its path and `returnTo`. */
+  const allTargets = ({ buttons, drawer }: Awaited<ReturnType<typeof header>>) =>
+    [...buttons, ...drawer.buttons].filter((button) => button.props.href !== undefined).map((button) => target(button.props.href));
+  const withHeld = (page: string) => `${page}?returnTo=${encodeURIComponent(HELD)}`;
+
+  const PANES = [
+    ["/supper-club/sign-in", "sign-in-current"],
+    ["/supper-club/create-account", "sign-in"],
+  ] as const;
+
+  it.each(PANES)("AC15: on %s holding a returnTo, the header's Sign in goes to the sign-in pane with that same returnTo", async (page, account) => {
+    request.current.headers = { "x-haul-path": withHeld(page) };
+    const { buttons } = await header(account, undefined, true);
+    expect(target(buttons.at(-1)?.props.href)).toEqual({ path: SIGN_IN_PATH, returnTo: HELD });
+  });
+
+  it.each(PANES)("AC15: on %s with no returnTo, the header's Sign in goes to the sign-in pane with none", async (page, account) => {
+    request.current.headers = { "x-haul-path": page };
+    const { buttons } = await header(account, undefined, true);
+    expect(target(buttons.at(-1)?.props.href)).toEqual({ path: SIGN_IN_PATH, returnTo: null });
+  });
+
+  it.each(["/sign-in", "/create-account"])(
+    "AC15: on %s, with a returnTo and without, no header link carries the page's own address, and any Sign in carries the returnTo held",
+    async (page) => {
+      for (const [path, held] of [
+        [withHeld(page), HELD],
+        [page, null],
+      ] as const) {
+        request.current.headers = { "x-haul-path": path };
+        const targets = allTargets(await header("none"));
+        expect(targets.filter((link) => link.returnTo !== null && new URL(link.returnTo, "https://members.example.test").pathname === page)).toEqual([]);
+        expect(targets.filter((link) => link.path === SIGN_IN_PATH).every((link) => link.returnTo === held)).toBe(true);
+      }
+    },
+  );
+});
+
 describe('AC5 (issue 77) — account "sign-in-current"', () => {
   it('AC5: it is the same secondary "Sign in" link, to /supper-club/sign-in, marked as the page showing', async () => {
     const { buttons } = await header("sign-in-current");
