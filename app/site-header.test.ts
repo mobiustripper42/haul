@@ -237,6 +237,26 @@ describe("AC17 — SiteHeader's account link", () => {
   });
 });
 
+// Issue 267: the page the header is drawn on, which `proxy.ts` copies into the request header `x-haul-path` (set by hand
+// here), rides on Sign in as `returnTo`. With no header, as in every other test in this file, Sign in is the pane alone (AC17
+// above). How the query is written is `withReturnTo`'s (app/current-path.test.ts); here it is read for its values.
+describe("AC1 (issue 267) — the header's Sign in carries the page it is on", () => {
+  const PAGE = "/menu?from=landings";
+  const target = (href: unknown) => {
+    const url = new URL(String(href), "https://members.example.test");
+    return { path: url.pathname, returnTo: url.searchParams.get("returnTo") };
+  };
+
+  it("AC1: signed out on a page, the bar's Sign in and the drawer's goes to the sign-in pane with returnTo that page's path and query", async () => {
+    request.current.headers = { "x-haul-path": PAGE };
+    const { buttons, drawer } = await header("sign-in");
+    expect([target(buttons.at(-1)?.props.href), target(drawer.foot.buttons.at(-1)?.props.href)]).toEqual([
+      { path: SIGN_IN_PATH, returnTo: PAGE },
+      { path: SIGN_IN_PATH, returnTo: PAGE },
+    ]);
+  });
+});
+
 describe('AC5 (issue 77) — account "sign-in-current"', () => {
   it('AC5: it is the same secondary "Sign in" link, to /supper-club/sign-in, marked as the page showing', async () => {
     const { buttons } = await header("sign-in-current");

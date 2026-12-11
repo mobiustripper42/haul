@@ -1,4 +1,5 @@
 import { Card } from "../../../components/ui/card";
+import { RETURN_PARAM } from "../../current-path";
 import { SignInForm } from "../../sign-in/sign-in-form";
 import { requestPaneCode } from "../actions";
 import { BackToChoices, JoinPage } from "../join-page";
@@ -11,9 +12,9 @@ export const generateMetadata = titled("signIn.title");
 export default async function PaneSignIn({
   searchParams,
 }: {
-  searchParams: Promise<{ limited?: string; error?: string }>;
+  searchParams: Promise<{ limited?: string; error?: string; [RETURN_PARAM]?: string }>;
 }) {
-  const { limited, error } = await searchParams;
+  const { limited, error, [RETURN_PARAM]: returnTo } = await searchParams;
   return await JoinPage({
     pane: "sign-in",
     children: (
@@ -23,6 +24,7 @@ export default async function PaneSignIn({
           limited,
           error,
           createHref: PANE_CREATE_PAGES.start,
+          returnTo,
           back: await BackToChoices(),
         })}
       </Card>

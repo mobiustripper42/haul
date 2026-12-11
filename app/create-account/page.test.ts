@@ -69,6 +69,12 @@ describe("AC4, AC10, AC12 — /create-account", () => {
     expect(attributesOf((await render()).html, "a").map((link) => link.href)).toEqual(["/sign-in"]);
   });
 
+  it("AC4 (issue 267): the page's returnTo reaches the form's hidden returnTo field", async () => {
+    const element = await CreateAccount({ searchParams: Promise.resolve({ returnTo: "/account/weeks" }) });
+    const inputs = attributesOf(renderToStaticMarkup(findAll(element, "form")[0] ?? null), "input");
+    expect(inputs.filter((input) => input.name === "returnTo").map((input) => input.value)).toEqual(["/account/weeks"]);
+  });
+
   it("screen (issue 55): the page is one Card inside the Shell", async () => {
     const { element } = await render();
     const shells = findAll(element, Shell);

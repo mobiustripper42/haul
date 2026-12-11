@@ -1,7 +1,7 @@
 // Issue 271, AC6 and AC7: the Not Found page, `await NotFound()` rendered through react-dom/server with `next/headers`
 // faked. That a URL with no page answers 404 with it, and that a page calling `notFound()` shows it (AC8), only the real
-// server shows (e2e/not-found.spec.ts). The signed-in-or-not rule's cases are `homePath()`'s (app/home-path.test.ts);
-// here one case each way, read through the real session. SiteHeader is faked: its own markup is the header's tests'; here
+// server shows (e2e/not-found.spec.ts). Issue 267, AC13: its link goes to `/` for everyone, so one case each way, read
+// through the real session; its line is the same in every state, so the signed-in case reads only where it goes. SiteHeader is faked: its own markup is the header's tests'; here
 // it is read as the call the page makes. The translator is a stand-in that writes each key in guillemets, so the link's
 // line is read by the key it shows, and no test reads the page's words. Issue 98, AC9: signed out, the link goes to `/`, the
 // landing page, and its line is the to-the-home-page one.
@@ -14,7 +14,6 @@ import { Card } from "../components/ui/card";
 import { Shell } from "../components/ui/shell";
 import { emptyRequest } from "./next-headers-fake";
 import NotFound from "./not-found";
-import { ACCOUNT_PATH } from "./paths";
 import { attributesOf, findAll, textsOf } from "./screen-test-helpers";
 import { SiteHeader } from "./site-header";
 
@@ -88,8 +87,8 @@ describe("AC7 (issue 271) — the link onward follows who is signed in", () => {
     expect(linksOf(mainOf((await render()).html))).toEqual([{ href: "/", texts: ["«notFound.toHome»"] }]);
   });
 
-  it(`AC7: signed in as a member, the one link goes to ${ACCOUNT_PATH} and reads the to-Your-account line`, async () => {
+  it("AC13 (issue 267): signed in as a member, the one link goes to /", async () => {
     await signInAsMember();
-    expect(linksOf(mainOf((await render()).html))).toEqual([{ href: ACCOUNT_PATH, texts: ["«notFound.toAccount»"] }]);
+    expect(linksOf(mainOf((await render()).html)).map((link) => link.href)).toEqual(["/"]);
   });
 });

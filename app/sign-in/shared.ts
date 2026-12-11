@@ -7,7 +7,7 @@ import { createTranslator, pluralKey, type Language } from "@core/i18n.js";
 import { deliverSignInCode, deliverSignInLink, signInLinkUrl } from "@core/sign-in-email.js";
 import type { Repository } from "@core/ports/repository.js";
 import { errorFields, recordEventAs } from "@core/record-event.js";
-import { returnToOr } from "@core/return-to.js";
+import { returnToOr, safeReturnTo } from "@core/return-to.js";
 import { clientIpFrom } from "@core/sign-in/client-ip.js";
 import {
   issueSignInCode,
@@ -21,6 +21,7 @@ import {
 import { limitKeyFor, refusalFrom, takeRateLimit } from "@core/sign-in/rate-limit.js";
 import type { RateLimitStore } from "@core/sign-in/store.js";
 import { cleanTypedText } from "@core/typed-text.js";
+import { RETURN_PARAM } from "../current-path";
 import { RETURN_TO_COOKIE, SIGN_IN_EMAIL_COOKIE, startSession } from "../session";
 import { getEmail, getRepository, getSessionSecret, getSiteUrl } from "../services";
 
@@ -90,6 +91,23 @@ export async function setFlowCookie(name: string, value: string): Promise<void> 
 }
 
 /**
+ * Holds the page a sign-in came from (issue 267): writes `RETURN_TO_COOKIE` from the form's `returnTo` field, replacing any
+ * page held before, so the header's Sign in beats a sales card's abandoned one. A value that leads off the site (`safeReturnTo`
+ * changes it) holds nothing and clears what was held, so the sign-in lands as with no page: writing `safeReturnTo`'s `/` would
+ * land on `/`. Nothing when the field is absent or empty. Called first by the request-code actions, before any refusal, so a
+ * limited or failed retry keeps the page.
+ */
+export async function holdReturnTo(formData: FormData): Promise<void> {
+  const value = textField(formData, RETURN_PARAM);
+  if (value === "") return;
+  if (safeReturnTo(value) !== value) {
+    (await cookies()).delete(RETURN_TO_COOKIE);
+    return;
+  }
+  await setFlowCookie(RETURN_TO_COOKIE, value);
+}
+
+/**
  * Runs `store` then `send` after the response, so a member's request costs what a stranger's does.
  * Store first, send second, so nothing reaches an inbox before it can work. A failure is logged with
  * the stage that threw, without the error's message, the code, the link or the message text. The
@@ -133,6 +151,7 @@ export async function finishSignIn(subjectId: string, pages: Pick<FlowPages, "do
 
 /** Asks for a code. A member's email and a stranger's get the same cookie and the same redirect. */
 export async function requestCodeFor(formData: FormData, pages: FlowPages): Promise<void> {
+  await holdReturnTo(formData);
   const email = cleanTypedText(textField(formData, "email"));
   if (email === "") redirect(pages.start);
 

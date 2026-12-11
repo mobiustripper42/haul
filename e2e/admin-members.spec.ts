@@ -69,14 +69,14 @@ test.describe("AC1 — through the real redirects", () => {
     await expect(page).toHaveURL(onPath("/sign-in"));
   });
 
-  // Issue 97, AC2: they are still sent to /, which sends a signed-in member to /account (issue 136, AC6c),
-  // and a member with no Supper Club subscription stays there (issue 260, AC10).
-  test("AC1, AC10 (issue 260): a signed-in member whose role is not admin ends on /account from both", async ({ page, request }) => {
+  // Issue 97, AC2: they are still sent to /, which issue 267's AC8 makes the landing for a signed-in member too, not a
+  // redirect to /account.
+  test("AC1, AC8 (issue 267): a signed-in member whose role is not admin ends on / from both", async ({ page, request }) => {
     await signIn(page, request, ERIC);
     await page.goto("/admin");
-    await expect(page).toHaveURL(onPath("/account"));
+    await expect(page).toHaveURL(onPath("/"));
     await page.goto(adminMembersCsvPath(await supperClubId()));
-    await expect(page).toHaveURL(onPath("/account"));
+    await expect(page).toHaveURL(onPath("/"));
   });
 });
 

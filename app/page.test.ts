@@ -1,7 +1,8 @@
 // Issue 97, AC1 sent / on to the Supper Club; issue 98 ends that: signed out, / draws the landing page (AC1, AC4). The unit
 // test sees what `Home()` gives: a page, read as its markup, or the target of a redirect, which `redirect` is mocked to throw
-// with. That / answers 200 only a real request shows (e2e/home-redirect.spec.ts). Issue 136, AC6c (issue 98's AC2): a
-// signed-in member, of any role, goes to their account home instead. The landing page reads the Supper Club and the
+// with. That / answers 200 only a real request shows (e2e/home-redirect.spec.ts). Issue 267, AC8 (which ends issue 136's
+// AC6c): signed in, of any role, / is the landing too, without its sign-in line, which is read by its catalog line, present
+// or absent; signed out, its link carries the page as `returnTo` (AC1). The landing page reads the Supper Club and the
 // current season, so each test arranges both, at a time inside the season's reach (./account/share-fixture.ts). The
 // page's links are read by where they go, inside `<main>`, since the signed-out header carries the same two (AC5,
 // app/site-header.test.ts); never its words.
@@ -10,13 +11,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { ROLES, type Role } from "@core/members.js";
+import { en } from "@core/messages/en.js";
 import { signSession } from "@core/sign-in/session.js";
 import { SEASON } from "./account/share-fixture";
 import { addSupperClub } from "./admin/subscribers-fixture";
 import { emptyRequest } from "./next-headers-fake";
 import Home from "./page";
-import { ACCOUNT_PATH } from "./paths";
-import { attributesOf, redirectOf } from "./screen-test-helpers";
+import { attributesOf, screenMarkup } from "./screen-test-helpers";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("./next-headers-fake").RequestState }));
 const services = vi.hoisted(() => ({
@@ -53,9 +54,6 @@ async function signInAs(role: Role): Promise<void> {
   request.current.cookies.ocf_session = signSession({ subjectId: member.id, expiresAt }, services.secret);
 }
 
-// Inside an async function, so a `Home` that redirects synchronously is caught the same way.
-const landing = () => redirectOf((async () => Home())());
-
 /**
  * What / gives signed out: where it redirects, or the page it draws, rendered. An element whose type is a function, the
  * landing component written as JSX, is called and awaited first, since react-dom/server cannot render an async component.
@@ -75,6 +73,9 @@ const signedOut = async (): Promise<{ redirect?: string; html: string }> => {
       : page;
   return { html: renderToStaticMarkup(drawn as ReactElement) };
 };
+
+/** What / gives with the session the request carries, signed in or out: `signedOut` reads no session of its own. */
+const homeOf = signedOut;
 
 const mainOf = (html: string): string => /<main\b[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
 const hrefsOf = (html: string): string[] => attributesOf(html, "a").map((link) => link.href ?? "");
@@ -99,9 +100,35 @@ describe("AC4 — the Supper Club card links to this week's menu", () => {
   });
 });
 
-describe("AC6c — / sends a signed-in member to their account", () => {
-  it.each(ROLES)(`AC6c: signed in as a %s, / redirects to ${ACCOUNT_PATH}`, async (role) => {
+describe("AC8 (issue 267) — signed in, / is the landing, not a redirect", () => {
+  /** Whether the landing's main holds its sign-in line, read by its catalog line. */
+  const hasSignInLine = (html: string): boolean => screenMarkup(mainOf(html)).includes(en["landing.alreadyMember"]);
+
+  it.each(ROLES)("AC8: signed in with role %s, / draws the landing, not a redirect, without its sign-in line", async (role) => {
     await signInAs(role);
-    await expect(landing()).resolves.toBe(ACCOUNT_PATH);
+    const { redirect, html } = await homeOf();
+    expect(redirect).toBeUndefined();
+    expect(hrefsOf(mainOf(html))).toEqual(expect.arrayContaining(["/supper-club", "/csa"]));
+    expect(hasSignInLine(html)).toBe(false);
+  });
+
+  it("AC8: signed out, / draws its sign-in line", async () => {
+    const { redirect, html } = await signedOut();
+    expect(redirect).toBeUndefined();
+    expect(hasSignInLine(html)).toBe(true);
+  });
+});
+
+// Issue 267: the landing's sign-in line carries the page as `returnTo`, which `proxy.ts` copies into the request header
+// `x-haul-path` (set by hand here). How the query is written is `withReturnTo`'s (app/current-path.test.ts).
+describe("AC1 (issue 267) — the landing's sign-in line carries the page", () => {
+  it("AC1: signed out, the line's link goes to the sign-in pane with returnTo /", async () => {
+    request.current.headers = { "x-haul-path": "/" };
+    const { html } = await signedOut();
+    const toPane = hrefsOf(mainOf(html))
+      .map((href) => new URL(href, "https://members.example.test"))
+      .filter((url) => url.pathname === "/supper-club/sign-in")
+      .map((url) => url.searchParams.get("returnTo"));
+    expect(toPane).toEqual(["/"]);
   });
 });

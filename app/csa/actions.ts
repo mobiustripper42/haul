@@ -16,7 +16,7 @@ import { getEmail, getPayments, getRepository, getSiteUrl } from "../services";
 import { getSignedInMember } from "../session";
 import { sendAfterResponse, textField } from "../sign-in/shared";
 import { PAY_ERROR_SOLD_OUT } from "../supper-club/paths";
-import { BUY_ANCHOR, CSA_ALREADY_FROM_PAY_PATH, CSA_DONE_PATH, CSA_PATH } from "./paths";
+import { BUY_ANCHOR, CSA_DONE_PATH, CSA_FROM_PAY_PATH, CSA_PATH } from "./paths";
 import { shareWording, sizeNameOf } from "./payment-wording";
 import { findSeason } from "./season";
 
@@ -42,7 +42,7 @@ function landing(result: SignupResult, choices: Record<string, string>): string 
     case "paid":
       return CSA_DONE_PATH;
     case "already_subscribed":
-      return CSA_ALREADY_FROM_PAY_PATH;
+      return CSA_FROM_PAY_PATH;
     case "sold_out":
       return backToPage(PAY_ERROR_SOLD_OUT, choices);
     case "not_open":

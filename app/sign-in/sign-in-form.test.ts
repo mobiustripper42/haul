@@ -96,6 +96,29 @@ describe("SignInForm", () => {
   });
 });
 
+// Issue 267: given `returnTo`, the form holds it in a hidden field, which the request-code action reads, and its link to
+// Create Account carries it. Without it the form is as above. How the link's query is written is `withReturnTo`'s
+// (app/current-path.test.ts), so the link is read for its values.
+describe("issue 267 — SignInForm given returnTo", () => {
+  const PAGE = "/menu?from=landings";
+  const withReturnTo = async () => {
+    const element = await SignInForm({ action, createHref: "/to-create", returnTo: PAGE });
+    return { element, html: renderToStaticMarkup(element) };
+  };
+  /** The inputs inside the form, as rendered: only those reach the action. */
+  const formInputs = (element: ReactNode) => attributesOf(renderToStaticMarkup(findAll(element, "form")[0] ?? null), "input");
+
+  it("AC1: the form holds a hidden field named returnTo with the page's path and query", async () => {
+    const hidden = formInputs((await withReturnTo()).element).filter((input) => input.name === "returnTo");
+    expect(hidden).toEqual([expect.objectContaining({ type: "hidden", value: PAGE })]);
+  });
+
+  it("AC4: the closing link to Create Account carries the page as returnTo", async () => {
+    const links = attributesOf((await withReturnTo()).html, "a").map((link) => new URL(link.href ?? "", "https://members.example.test"));
+    expect(links.map((url) => [url.pathname, url.searchParams.get("returnTo")])).toEqual([["/to-create", PAGE]]);
+  });
+});
+
 describe("the notices (issue 9, AC33; issue 22, AC22)", () => {
   it("AC33: with no notices it shows no alert", async () => {
     expect(alertTexts((await render()).html)).toEqual([]);

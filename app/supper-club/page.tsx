@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { resolveChoices } from "@core/choices.js";
 import { discountedCents, discountedProduct, memberDiscountPercent } from "@core/employee-discount.js";
 import type { Translator } from "@core/i18n.js";
@@ -8,10 +7,12 @@ import { isChargeOut } from "@core/signup.js";
 import type { PendingSignup } from "@core/ports/repository.js";
 import { Card } from "../../components/ui/card";
 import { Notice } from "../../components/ui/notice";
+import { AlreadyCard } from "../already-card";
 import { accountLegend, BuyForm } from "../buy-form";
 import { cardEntrySettings } from "../card-entry-settings";
 import { getLanguage, getTranslator } from "../language";
 import { getFarmContactEmail, getRepository } from "../services";
+import { ACCOUNT_WEEKS_PATH } from "../paths";
 import { getSignedInMember } from "../session";
 import { signedInText } from "../signed-in-line";
 import { PaymentSection } from "../payment-section";
@@ -19,7 +20,7 @@ import { JoinPage } from "./join-page";
 import { paymentWording } from "./payment-wording";
 import { joinSupperClub } from "./actions";
 import { boxOf, pickupWeekOf, picksOf } from "./picks";
-import { PAY_ERROR_SOLD_OUT, PAY_ERRORS, SUPPER_CLUB_ALREADY_PATH, SUPPER_CLUB_PATH } from "./paths";
+import { PAY_ERROR_SOLD_OUT, PAY_ERRORS, SUPPER_CLUB_FROM_PAY, SUPPER_CLUB_PATH } from "./paths";
 import { SoldOutCard } from "./sold-out-card";
 import { titled } from "../page-title";
 
@@ -94,8 +95,8 @@ async function paymentSection({
  * type of the product, so an option type added in data adds a picker. The pickers and both account buttons
  * are one GET form to `/supper-club/continue`, which keeps the choices through sign-in; signed in, the form
  * is a GET to this page, so Enter on a radio keeps the choices and never reaches sign-in, and the payment
- * section is its own POST form after it. A member who already has a subscription goes to the already page, picks
- * discarded; one whose payment got no answer sees the card form over the row's picks instead of the pickers, with the
+ * section is its own POST form after it. A member who already has a subscription sees the already card in the pane, in
+ * place, picks discarded (issue 267); one whose payment got no answer sees the card form over the row's picks instead of the pickers, with the
  * retry notice, decided by their pending row and never by the URL. At the cap everyone else sees the sold-out card
  * in the Join card's place, decided by the count and never by the URL.
  */
@@ -108,7 +109,17 @@ export default async function SupperClub({
   const repo = getRepository();
   const product = await requireSupperClub(repo);
 
-  if (member && (await repo.findActiveSubscription(member.id, product.id))) redirect(SUPPER_CLUB_ALREADY_PATH);
+  if (member && (await repo.findActiveSubscription(member.id, product.id))) {
+    return await JoinPage({
+      pane: "already",
+      children: await AlreadyCard({
+        title: t("supperClub.already.title"),
+        href: ACCOUNT_WEEKS_PATH,
+        label: t("account.weeks.title"),
+        fromPay: query.from === SUPPER_CLUB_FROM_PAY,
+      }),
+    });
+  }
   const pending = member ? await repo.findPendingSignup(member.id, product.id) : null;
   // The charge went out and no answer came back: the member enters their card again, for the row's picks.
   const stranded = pending !== null && isChargeOut(pending) ? pending : null;

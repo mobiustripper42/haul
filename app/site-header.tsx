@@ -8,6 +8,7 @@ import { SiteBar } from "../components/ui/site-bar";
 import { Wordmark } from "../components/ui/wordmark";
 import { CSA_PATH } from "./csa/paths";
 import { findSeason, loadShare } from "./csa/season";
+import { currentPath, withReturnTo } from "./current-path";
 import { getTranslator } from "./language";
 import {
   ACCOUNT_HISTORY_PATH,
@@ -114,7 +115,7 @@ function SwitchLink({ href, label, inBar }: { href: string; label: string; inBar
  * leads back to the product list, and in the drawer the product's name first; the product list and the Handbook hand it none,
  * and it holds Handbook alone, with no band. `current` names the page showing: its link is marked
  * in both. Signed out (issue 98) the header has the same bar and drawer, holding the product links (`productLinks`), and `account` adds
- * a link after them: "sign-in" a secondary Sign in to the Supper Club's sign-in pane,
+ * a link after them: "sign-in" a secondary Sign in to the Supper Club's sign-in pane holding the page the header is on (`returnTo`, issue 267),
  * "sign-in-current" the same link marked as the page showing, "none" nothing. `wideOnly` leaves a Sign in
  * out of the drawer's foot, for a pane page whose card already is the sign-in. Called inline,
  * `{await SiteHeader({ account })}`, as `JoinPage` is.
@@ -130,9 +131,12 @@ export async function SiteHeader({
   current?: Current;
   product?: ProductWithOptions;
 }) {
-  const [t, member] = await Promise.all([getTranslator(), getSignedInMember()]);
+  const [t, member, path] = await Promise.all([getTranslator(), getSignedInMember(), currentPath()]);
+  // Sign in carries the page it is drawn on, so signing in lands back on it (issue 267); on the sign-in pane, which is that
+  // sign-in, it carries nothing.
+  const signInHref = account === "sign-in-current" ? PANE_SIGN_IN_PAGES.start : withReturnTo(PANE_SIGN_IN_PAGES.start, path);
   const signIn = (
-    <Button kind="secondary" href={PANE_SIGN_IN_PAGES.start} current={account === "sign-in-current"}>
+    <Button kind="secondary" href={signInHref} current={account === "sign-in-current"}>
       {t("home.signIn")}
     </Button>
   );

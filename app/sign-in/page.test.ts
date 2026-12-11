@@ -74,6 +74,16 @@ describe("AC7 (issue 19) — /sign-in in its card", () => {
   });
 });
 
+// Issue 267: the page's `returnTo`, which a guard's redirect carries, reaches the form's hidden field. What the form does with
+// it is app/sign-in/sign-in-form.test.ts's.
+describe("AC3 (issue 267) — /sign-in with returnTo", () => {
+  it("AC3: the page's returnTo reaches the form's hidden returnTo field", async () => {
+    const element = await SignIn({ searchParams: Promise.resolve({ returnTo: "/account/weeks" }) });
+    const inputs = attributesOf(renderToStaticMarkup(findAll(element, "form")[0] ?? null), "input");
+    expect(inputs.filter((input) => input.name === "returnTo").map((input) => input.value)).toEqual(["/account/weeks"]);
+  });
+});
+
 // A signed-out visitor's form is AC33 and AC7 above, run signed out.
 describe("AC9 (issue 219) — /sign-in while signed in", () => {
   /** A signed-in member, with `role`; whether they hold a subscription is no matter here (requireAccount's, on /account). */

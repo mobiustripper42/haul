@@ -1,4 +1,5 @@
-// Issue 56, AC5 and AC13: /supper-club/done and /supper-club/already, each `await Page()` rendered through
+// Issue 56, AC5 and AC13: /supper-club/done, and the already card a member with a subscription sees in place on
+// /supper-club (issue 267, AC9 and AC11, where /supper-club/already was), each `await Page()` rendered through
 // react-dom/server with `next/headers` faked and the composition root handing out an InMemoryRepository.
 // A width's effect is measured in e2e/supper-club.spec.ts; these hold what each page says and who reaches it.
 // The words are read from the catalog; the member's own data (their choices, the amounts, the date) is typed.
@@ -20,9 +21,9 @@ import { Shell } from "../../components/ui/shell";
 import { emptyRequest } from "../next-headers-fake";
 import { ACCOUNT_PATH, ACCOUNT_WEEKS_PATH } from "../paths";
 import { findAll, inOrder, redirectOf, screenMarkup, textsOf } from "../screen-test-helpers";
-import SupperClubAlready from "./already/page";
 import SupperClubDone from "./done/page";
-import { FARM_SITE_URL, SUPPER_CLUB_ALREADY_PATH, SUPPER_CLUB_DONE_PATH, SUPPER_CLUB_FROM_PAY, SUPPER_CLUB_PATH } from "./paths";
+import SupperClub from "./page";
+import { FARM_SITE_URL, SUPPER_CLUB_DONE_PATH, SUPPER_CLUB_FROM_PAY, SUPPER_CLUB_PATH } from "./paths";
 import { SignupBox } from "./signup-box";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
@@ -42,6 +43,7 @@ vi.mock("next/server", () => ({ after: () => {} }));
 vi.mock("../services", () => ({
   getRepository: () => services.repo,
   getSessionSecret: () => services.secret,
+  isProduction: () => process.env.NODE_ENV === "production",
   getFarmContactEmail: () => undefined,
 }));
 
@@ -119,16 +121,9 @@ describe("the paths", () => {
   it("AC13: the confirmation is at /supper-club/done", () => {
     expect(SUPPER_CLUB_DONE_PATH).toBe("/supper-club/done");
   });
-
-  it("AC5: the already-a-member page is at /supper-club/already", () => {
-    expect(SUPPER_CLUB_ALREADY_PATH).toBe("/supper-club/already");
-  });
 });
 
-describe.each([
-  ["/supper-club/done", SupperClubDone],
-  ["/supper-club/already", () => SupperClubAlready({ searchParams: Promise.resolve({}) })],
-] as const)("who reaches %s", (path, Page) => {
+describe.each([["/supper-club/done", SupperClubDone]] as const)("who reaches %s", (path, Page) => {
   it(`AC13: a signed-out visitor on ${path} goes to /supper-club`, async () => {
     expect(await redirectOf(Page())).toBe(SUPPER_CLUB_PATH);
   });
@@ -158,6 +153,56 @@ describe.each([
     });
     await services.repo.confirmSignupRows(ledgerId, "PAYMENT_1", amountCents, NOW);
     expect(await redirectOf(Page())).toBe(SUPPER_CLUB_PATH);
+  });
+});
+
+/**
+ * /supper-club, drawn in place, signed in or out (issue 267, AC9): a redirect fails the test on where it went, since the page
+ * answers every visitor in place.
+ */
+const supperClubPage = async (query: { from?: string | string[] } = {}) => {
+  try {
+    return await SupperClub({ searchParams: Promise.resolve(query) });
+  } catch (e) {
+    const to = (e as { redirectTo?: unknown } | null)?.redirectTo;
+    if (typeof to === "string") expect.fail(`/supper-club redirected to ${to}`);
+    throw e;
+  }
+};
+/** Whether /supper-club draws the already card, read by its title's catalog line. */
+const showsAlreadyCard = async () => textsOf(renderToStaticMarkup(await supperClubPage())).includes(t("supperClub.already.title"));
+
+// Issue 267, AC9: where "who reaches /supper-club/already" was. Only a member with an active subscription sees the card.
+describe("AC9 (issue 267) — who sees the already card on /supper-club", () => {
+  it("AC9: a signed-out visitor does not", async () => {
+    expect(await showsAlreadyCard()).toBe(false);
+  });
+
+  it("AC9: a member with no subscription does not", async () => {
+    await signIn();
+    expect(await showsAlreadyCard()).toBe(false);
+  });
+
+  it("AC9: a member with only a pending row does not", async () => {
+    await save(await signIn());
+    expect(await showsAlreadyCard()).toBe(false);
+  });
+
+  it("AC9: a member whose only box is for another product does not", async () => {
+    const member = await signIn();
+    const crate = services.repo.addProduct({ ...product, name: "Crate" });
+    const { ledgerId, amountCents } = await services.repo.savePendingSignup({
+      memberId: member.id,
+      productId: crate.id,
+      choices: Object.fromEntries(crate.optionTypes.map((type) => [type.id, type.options[0]?.id ?? ""])),
+      firstChargeCents: 8000,
+      weeklyCents: 8000,
+      pickupDate: "2027-01-03",
+      consentText: "I agree.",
+      consentAt: NOW,
+    });
+    await services.repo.confirmSignupRows(ledgerId, "PAYMENT_1", amountCents, NOW);
+    expect(await showsAlreadyCard()).toBe(false);
   });
 });
 
@@ -261,9 +306,9 @@ describe("AC13 — the confirmation", () => {
   });
 });
 
-describe("AC5 — the already-a-member page", () => {
+describe("AC9, AC11 (issue 267) — the already card on /supper-club", () => {
   const render = async (query: { from?: string | string[] } = {}) => {
-    const element = await SupperClubAlready({ searchParams: Promise.resolve(query) });
+    const element = await supperClubPage(query);
     return { element, html: renderToStaticMarkup(element) };
   };
 
@@ -271,7 +316,7 @@ describe("AC5 — the already-a-member page", () => {
   const paneOf = (element: ReactNode) => findAll(element, "section").at(-1) ?? null;
 
   // Issue 221, AC6: "Nothing was charged" is for a refused Pay or Try again, which land with the Pay mark
-  // (./actions.test.ts); a plain visit to /supper-club redirects here with none (./page.test.ts), as `{}` below.
+  // (./actions.test.ts); a plain visit to /supper-club has none, as `{}` below.
   it("AC6 (issue 221): with the Pay mark, the page says nothing was charged", async () => {
     await subscribe(await signIn());
     const { element } = await render({ from: SUPPER_CLUB_FROM_PAY });
@@ -293,8 +338,7 @@ describe("AC5 — the already-a-member page", () => {
     expect(findAll(paneOf(element), Button).filter((button) => button.props.href === ACCOUNT_WEEKS_PATH)).toHaveLength(1);
   });
 
-  // Issue 97, AC9: with / redirecting, "Go to your account" would only reload this page; it comes back
-  // with the account pages in task 2.4. The confirmation keeps its button (above).
+  // Issue 97, AC9: the already card's one link is Upcoming weeks; the confirmation keeps its "Go to your account" (above).
   it('AC9: it has no "Go to your account" link', async () => {
     await subscribe(await signIn());
     const { element } = await render();

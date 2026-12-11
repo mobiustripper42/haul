@@ -1,6 +1,5 @@
 // Issue 271: a URL the app has no page for, and a page that finds nothing, answer 404 with the farm's Not Found page.
-// The status only the real server shows; what the page holds, and where its link goes, is Vitest's (app/not-found.test.ts,
-// app/home-path.test.ts). Here: the status, the site header, and one link onward, and that a page calling `notFound()`
+// The status only the real server shows; what the page holds, and where its link goes, is Vitest's (app/not-found.test.ts). Here: the status, the site header, and one link onward, and that a page calling `notFound()`
 // shows the same page as a URL no route matches, read as its main's text under the same session.
 import type { Page } from "@playwright/test";
 import { adminMemberPath, adminMenuPath } from "../src/admin-paths.js";
