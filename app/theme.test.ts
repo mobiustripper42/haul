@@ -446,7 +446,8 @@ describe("AC3 — tokens.json gains what the approved frame draws", () => {
 // Issue 373: the type scale's two modes. Compact is the @theme's own values, and admin keeps it on every screen;
 // comfortable raises the small styles on public and member pages wherever AC19's desktop rule does not apply.
 
-const NOT_DESKTOP_WITH_A_MOUSE = "@medianotalland(min-width:1024px)and(pointer:fine)";
+// Built from AC19's query, so retuning the desktop rule without this one fails both tests.
+const NOT_DESKTOP_WITH_A_MOUSE = DESKTOP_WITH_A_MOUSE.replace(/^@media/, "@medianotalland");
 const COMPACT_CLASS = ".density-compact";
 
 /** Every `--text-*` custom property the shipped CSS declares, with its selector and the at-rules around it, whitespace removed. */
@@ -530,5 +531,13 @@ describe("Issue 373 — the type scale's compact and comfortable modes", () => {
     const { css } = await shippedBuild();
     const outside = textDeclarations(css).filter((d) => !d.around.some((p) => p.startsWith("@layertheme")));
     expect(outside.filter((d) => !(d.around.length === 1 && d.around[0] === NOT_DESKTOP_WITH_A_MOUSE && [":root", COMPACT_CLASS].includes(d.selector)))).toEqual([]);
+  });
+
+  it("AC4: the shipped utilities read each mode's variables, so the modes reach the page", async () => {
+    const { css } = await shippedBuild();
+    for (const name of ["small", "label", "field-label", "byline"]) {
+      expect(declarationsOf(css, `text-${name}`)).toMatch(new RegExp(`font-size:\\s*var\\(--text-${name}\\)`));
+      expect(declarationsOf(css, `text-${name}`)).toMatch(new RegExp(`var\\(--text-${name}--line-height\\)`));
+    }
   });
 });

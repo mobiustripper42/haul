@@ -566,7 +566,8 @@
  * The type scale's two modes (issue 373; tokens.json's type.modes). Compact is the @theme's own values; comfortable
  * raises the small styles on public and member pages wherever AC19's desktop rule does not apply. Admin chooses
  * compact in one place, app/admin/layout.tsx. Every value here is a token's comfortable or own value, held to
- * tokens.json by app/theme.test.ts. Unlayered, so it beats the theme layer's :root.
+ * tokens.json by app/theme.test.ts. Unlayered, so it beats the theme layer's :root. The query is AC19's, negated;
+ * the test builds one from the other, so change both together.
  */
 @media not all and (min-width: 1024px) and (pointer: fine) {
   :root {
