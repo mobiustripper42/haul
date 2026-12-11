@@ -59,9 +59,9 @@ gh issue list --label "phase:<N>" --state closed --json number,createdAt,closedA
 - `points` = Σ of each closed issue's `points:M` label. An issue with **no** `points:` label is skipped and listed in the retro so it is visible — never guess a value.
 - `planned` = Σ of the phase's original estimates in PROJECT_PLAN.md.
 - `phase_start_iso` = the first `createdAt`; `phase_end_iso` = the last `closedAt`. `days` = the gap between them, in days.
-- `dev_end_iso` = the last `closedAt` among the closed issues **without** the `deploy` label. `dev_days` = `phase_start_iso` to `dev_end_iso`, in days; `waiting_days` = `days` − `dev_days`, so the two always sum to `days`. `deploy` marks hosting, launch and setup work that waits on people outside the dev loop; the operator tags it by hand, and an untagged deploy issue counts as code, which skews the split but breaks nothing. **No closed `deploy` issue in the phase: no split** — `days` prints alone, as before. A deploy issue that closed before the last code issue gives `0 waiting`, which is a true result and prints.
+- `dev_end_iso` = the last `closedAt` among the closed issues **without** the `deploy` label. `dev_days` = `phase_start_iso` to `dev_end_iso`, in days; `waiting_days` = `days` − `dev_days`, so the two always sum to `days`. `deploy` marks hosting, launch and setup work that waits on people outside the dev loop; the operator tags it by hand, and an untagged deploy issue counts as code, which skews the split but breaks nothing. **No closed `deploy` issue in the phase: no split** — `days` prints alone. A deploy issue that closed before the last code issue gives `0 waiting`, which is a true result and prints.
 - `re_estimated` = tasks whose points changed between original estimate and final. `net_drift` = Σ final − Σ original; positive means tasks ran bigger than pointed.
-- `window_start_iso` = the last `closedAt` among phase `<N-1>`'s closed issues; for Phase 1, or when phase `<N-1>` has no closed issues, `phase_start_iso`. Starting at the first issue's `createdAt` instead dropped every pull request merged between the last phase's close and this phase's first issue (observed in Haul) — work done in the gap belongs to no phase otherwise.
+- `window_start_iso` = the last `closedAt` among phase `<N-1>`'s closed issues; for Phase 1, or when phase `<N-1>` has no closed issues, `phase_start_iso`. That counts a pull request merged between the last phase's close and this phase's first issue: work done in the gap belongs to no phase otherwise.
   ```
   gh issue list --label "phase:<N-1>" --state closed --json closedAt --limit 200
   ```
@@ -70,7 +70,7 @@ gh issue list --label "phase:<N>" --state closed --json number,createdAt,closedA
   gh pr list --state merged --search "merged:><window_start_iso> merged:<=<phase_end_iso>" --json number,title,mergedAt --limit 100
   ```
 
-**No rate is computed.** Points, days and drift are enough to derive one later if it is ever wanted, and a per-week number was the thing the old retro led with while nobody used it. Never re-pair PR-open → PR-merge to recover "effort" — that window math is the bug an earlier velocity model died on.
+**No rate is computed** (DEC-J010). The extractor described in `docs/VELOCITY_AND_POKER_GUIDE.md` does the division when a rate is wanted.
 
 The numbers line, used in Steps 6, 7 and 10:
 
@@ -102,7 +102,7 @@ With a closed `deploy` issue in the phase, the Days cell carries the same split,
 
 ## Step 4 — What happened
 
-Write **two or three sentences, 60 words at most**, from the closed issues, the Step 1 moves and descopes, and the phase's session files (their `## Task` blocks and Next Steps). Say what shipped, what was added or cut, and what got in the way. A roadblock is named if there was one; "none" is not written if there wasn't.
+Write **two or three sentences**, from the closed issues, the Step 1 moves and descopes, and the phase's session files (their `## Task` blocks and Next Steps). Say what shipped, what was added or cut, and what got in the way. A roadblock is named if there was one; "none" is not written if there wasn't.
 
 Show it to the operator before asking anything. It is there to remind them what happened — they are working across several projects and should not have to remember.
 
@@ -112,13 +112,13 @@ Ask one question and record the answer verbatim:
 
 > **How did it go, and what would you change?**
 
-One or two sentences is the expected answer. Do not follow up, and do not ask the old three questions separately.
+One or two sentences is the expected answer. Do not follow up.
 
 ## Step 6 — PM read
 
 Invoke `@pm` with the numbers line, the Step 4 account, the operator's verbatim take, the closed-issue list with moves and descopes, and `docs/RETROSPECTIVES.md` for comparison. Let `@pm` read the session files for detail.
 
-**`@pm` returns one paragraph, 120 words at most.** It reacts to the operator's take rather than paraphrasing it, compares against earlier phases only when a pattern is actually there, and ends on one thing to do differently. Count the words before showing it; over the cap goes back to `@pm` to cut, not to the operator to read.
+**`@pm` returns one paragraph.** It reacts to the operator's take rather than paraphrasing it, compares against earlier phases only when a pattern is actually there, and ends on one thing to do differently.
 
 Show it verbatim:
 > **PM read on Phase N:**
@@ -133,7 +133,7 @@ Show it verbatim:
 
 ## Step 7 — Append to RETROSPECTIVES.md
 
-Read `docs/RETROSPECTIVES.md` first (Edit requires a prior Read). If it doesn't exist, create it with Write and the header `# Retrospectives\n\n`. Otherwise Edit it so the new block lands at the top: insert it directly above the first `## Phase` heading, or at the end of the file when there is none. Never anchor on the header's wording — the scaffold's reads `# [Project Name] — Phase Retrospectives`, and an Edit keyed on `# Retrospectives` cannot match it (observed in Haul). The block:
+Read `docs/RETROSPECTIVES.md` first (Edit requires a prior Read). If it doesn't exist, create it with Write and the header `# Retrospectives\n\n`. Otherwise Edit it so the new block lands at the top: insert it directly above the first `## Phase` heading, or at the end of the file when there is none. Never anchor on the header's wording — the scaffold's reads `# [Project Name] — Phase Retrospectives`, and an Edit keyed on `# Retrospectives` cannot match it. The block:
 
 ```
 ## Phase <N> — <YYYY-MM-DD>

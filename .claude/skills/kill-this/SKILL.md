@@ -1,6 +1,6 @@
 ---
 name: kill-this
-description: Per-task PR + session file update. Build check, commit code, push the task branch, run code review, open a PR, and append a `## Task <N>` block to the running session file on the orphan `sessions` branch. May run multiple times in one Claude window — one per task. Pair with `/its-dead` once at the end of the window. Time math + version bump moved to `/retro`.
+description: Per-task PR + session file update. Build check, commit code, push the task branch, run code review, open a PR, and append a `## Task <N>` block to the running session file on the orphan `sessions` branch. May run multiple times in one Claude window — one per task. Pair with `/its-dead` once at the end of the window.
 ---
 
 You are shipping one task. The session invokes `/kill-this` itself once the task's proof passes, and the operator can invoke it too (DEC-J014). It runs **per task**, not per session — there may be N invocations between `/its-alive` and `/its-dead`. Each one opens its own PR and appends one `## Task <N>` block to the session file (which lives on the orphan `sessions` branch via `.sessions-worktree/`).
@@ -14,6 +14,8 @@ BRANCH=$(git branch --show-current)
 ```
 
 **No match:** STOP. The user must run `/its-alive` first.
+
+**`BRANCH` is `main`:** STOP, with nothing staged, committed or pushed. Tell the operator the work needs a task branch.
 
 **More than one match:** another window has a session open. Narrow by checkout before asking. `/its-alive` records the transcript path, and that path is built from the directory the session was opened in (`/its-alive`'s transcript-path step), so it names the checkout:
 
@@ -56,10 +58,7 @@ git commit -m "<phase/task summary>
 
 If there is nothing to commit, surface that and stop here — no PR for no code.
 
-**Push the branch — do not open a PR yet:**
-
-- **On `main` (solo flow, unprotected main):** `git push origin main`. Skip Steps 3+4 — no PR. Go to Step 5.
-- **On a `task/*`, `claude/<slug>`, or feature branch:** `git push -u origin $BRANCH`. Continue.
+**Push the branch — do not open a PR yet:** `git push -u origin $BRANCH`.
 
 Build the PR title from the issue the PR closes, never from a commit: `SUBJECT=$(gh issue view <N> --json title -q .title)`, as it stands (`Phase X.Y — <title>`). A commit subject is as long as whoever wrote the last commit made it; the issue title is short and fixed before any code exists. No issue, the first commit's subject on the branch.
 
@@ -75,15 +74,15 @@ git fetch origin "$BASE"
 
 `base.mjs` prints the newest open pull request this branch was cut from, or `main` when there is none. If it exits non-zero, stop and print its stderr: it does not guess. **`BASE` is never `production`** — a deploy pointer is not a pull request base; if the script prints it, stop. `PARENT_PR` is used twice below, for Step 3.6's receipt row and Step 4.2's Summary line.
 
-**Every branch diff in this skill is against `origin/$BASE`, fetched first** and three-dot, so it starts at the branch point. A local branch can sit behind it, and a diff against a stale one carries other people's merged work into the checks without saying so (observed in Haul). Against `origin/main` on a stacked task, the diff would also carry the parent's commits and hand every reviewer the parent's work again.
+**Every branch diff in this skill is against `origin/$BASE`, fetched first** and three-dot, so it starts at the branch point. A local branch can sit behind it, and a diff against a stale one carries other people's merged work into the checks without saying so. Against `origin/main` on a stacked task, the diff would also carry the parent's commits and hand every reviewer the parent's work again.
 
 Do Step 3.4's screen check and Step 3.5's trigger check **first**: each is a property of the diff and needs no review to answer. Then start every review this PR gets **in one message, each as a background agent** (`run_in_background: true`):
 
-- `@code-review` against `git diff HEAD~1`, always.
+- `@code-review` against `git diff origin/$BASE...HEAD`, always.
 - On a trigger hit, a `general-purpose` agent whose whole task is: *invoke `/security-review` with the Skill tool on this branch and return its report verbatim.*
 - On a screen in the diff, `@ui-reviewer` with the routes Step 3.4 listed and this scope: *in the languages and at the viewports `.claude/ui-context.md` names, only these routes. Name any route you could not reach as not reached; never review it from source and call it clean.*
 
-**Why `/security-review` runs inside its own agent.** Its closing instruction is that the final reply contains the markdown report and nothing else. Run in this turn, that instruction ended `/kill-this` there: from 2026-10-05 to 2026-10-09 every centerline run stopped after it and waited for the operator to type "please continue", and a sentence in this file telling the model to carry on past it changed nothing. Muster appeared not to stop only because its `@code-review` was still running in the background, and that agent's notification started the next turn. Inside an agent, the instruction governs the agent's reply, which is exactly where the report should go.
+**Why `/security-review` runs inside its own agent.** Its closing instruction is that the final reply contains the markdown report and nothing else. Run in this turn, that instruction ends `/kill-this` there; inside an agent, it governs the agent's reply, which is exactly where the report should go.
 
 **Then end the turn.** Ending it is correct here, not a stall: each agent's report arrives as a notification that starts a new turn. You started one agent, plus one on a trigger hit and one on a screen in the diff — up to three; that count is how you know which notification is the last. On each one:
 
@@ -146,7 +145,7 @@ Review passes:
 
 A route `@ui-reviewer` could not reach stays on its row as not reached, so a partial review never reads as a clean one.
 
-**Why this is its own step.** With more than one possible pass, "no news" is ambiguous in the one direction that matters: a review that silently didn't run looks exactly like a review that ran clean. That ambiguity was reported once already — a trigger warning appeared and the operator could not tell from the output whether `@code-review` had run at all. The receipt is unconditional so absence never has to be inferred.
+**Why this is its own step.** With more than one possible pass, "no news" is ambiguous in the one direction that matters: a review that silently didn't run looks exactly like a review that ran clean. The receipt is unconditional so absence never has to be inferred.
 
 **A pass that errored is `✗`, not a missing line.** If `@code-review` fails to return, or `/security-review` can't run, say so on its row and continue to the PR — but never let a failed pass render as a quiet absence. The whole point of the receipt is that absence is never something the reader has to infer.
 
@@ -195,7 +194,7 @@ Each hand step is three things, and a step missing any of them is not a step:
 
 Close with **`Reset:`** — what to undo afterwards, or `none`. A reviewer who won't touch prod data because they can't tell what's reversible has been given no test plan at all.
 
-**Open the hand section with `#### Setup`, and make it literal.** Everything below is drawn from a test plan that worked — one the operator had to ask for, which is why it is written down here instead of depending on someone thinking of it.
+**Open the hand section with `#### Setup`, and make it literal.**
 
 - **The commands, in order, in one block** the reviewer can paste. Not "seed the database" — the actual command names.
 - **Flag anything destructive on the line itself.** `npm run db:reset:dev  # destructive: wipes your dev data` is the difference between a reviewer running your plan and closing the tab.
@@ -207,7 +206,7 @@ Close with **`Reset:`** — what to undo afterwards, or `none`. A reviewer who w
 
 **Test the abort path, not just the happy one.** Where the change adds a confirm, a cancel, or a destructive action, a step that clicks Cancel and asserts **nothing was written** is worth more than the one that clicks OK — it is the path nobody writes a test for and the one that silently does damage when it's wrong.
 
-**A green suite never satisfies the hand section on a rendered change.** This is the rule the others exist to serve, and it is written from a specific failure: a PR shipped with five numbered test-plan items — full gate green, eight new e2e cases, an entire 116-test mobile project at 375px, nine specs rerouted — and **not one step a human performed**. It read as thorough. Four defects reached the operator within minutes of merge: a control behind a modal backdrop, an undersized touch target, a dead-end link, and a drawer that could not be closed at 375px. Every suite was green the whole time. **None of those four is a class of defect a passing test can catch**, because each is a question about what a person can reach, hit, read, or escape.
+**A green suite never satisfies the hand section on a rendered change.** A suite checks what its author thought to assert; whether a person can reach a control, hit it, read it or get back out is found by doing it.
 
 So when the diff touches anything rendered, the hand section answers, in whatever form fits:
 

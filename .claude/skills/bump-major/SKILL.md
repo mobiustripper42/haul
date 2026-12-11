@@ -9,7 +9,7 @@ You are bumping the project's major version. Major bumps are manual because they
 
 Run `node -e "process.exit(require('./package.json').version ? 0 : 1)" 2>/dev/null || echo "not versioned"`. If it prints `not versioned` — no `package.json`, or one with no `version` field — STOP. Tell the user: "/bump-major requires a `package.json` with a `version` field (versioned projects only). This repo has none." Do not proceed.
 
-**The gate is the `version` field, not the file.** It used to be `[ -f package.json ]`, which was always a proxy for "is this a versioned thing" and stopped being a good one the moment a repo wanted a test runner without a version. Jig is that repo: it carries a `private`, version-less manifest so it can run `vitest`, and all three version skills must skip it exactly as they did when it had no manifest at all. A project that *is* versioned is unaffected — it has both.
+**The gate is the `version` field, not the file.** A repo can carry a version-less `package.json` just to run a test runner, and is not versioned; `/retro` and `/promote-production` use the same gate.
 
 ## Step 1 — Resolve working branch
 
@@ -65,7 +65,7 @@ git commit -m "Bump major version to v$NEW_VERSION — <RATIONALE>"
 ```
 git tag "v$NEW_VERSION"
 ```
-Tags land on the trunk at bump time. Promotion to `production` (if the project has it) carries the already-tagged commit — `/promote-production` does not tag.
+Tags land on the trunk at bump time. While this tag is on `main`'s HEAD, `/promote-production` ships it as it is.
 
 **Push:**
 ```

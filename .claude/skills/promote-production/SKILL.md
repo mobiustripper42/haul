@@ -111,7 +111,7 @@ If the `production` push fails, STOP. Surface the failure with full output. Loca
 
 ## Step 5.5 — Wait for the deploy to land
 
-A push is not a deploy. A host can pull the commit and fail to build it, keep serving the old app, and look exactly like a success — CenterLine ran a day that way, its phone app calling a route the server did not have yet.
+A push is not a deploy. A host can pull the commit and fail to build it, keep serving the old app, and look exactly like a success.
 
 **Use the Read tool** on `.claude/CLAUDE-context.md` for a `## Post-promote checks` section — never a `sed`/`grep` one-liner. No section: skip this step silently, and Step 6 reports the deploy as not checked.
 

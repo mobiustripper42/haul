@@ -28,7 +28,7 @@ Project-specific docs are listed in `.claude/CLAUDE-context.md` under `## Additi
 4. **Prove it first** — where a check can be written, it comes before the change: write it, run it, watch it fail *for the reason you expect*. That failure is what proves the check bites; one written afterwards has never been observed failing, so it may assert nothing. The check must exercise the thing in its own title — a test named for one thing that calls another turns an unverified claim into an apparently-verified one. **What counts as a check: the `Proof` slot in `.claude/CLAUDE-context.md` § Workflow Mechanisms.**
 5. **Build it** — until it passes. Writing code first and then reconstructing the proof by deleting it to watch the test fail is the prove-it step the long way round.
 6. **Run the proof** — the checks covering what you touched, not the whole suite. **The test is coverage, not confidence:** if the checks you ran exercise the files you changed, that is the whole proof. Running everything again *because you are about to hand back* is the banned case, and the one that actually happens — "I'm finishing" feels like a reason and isn't. If a change plausibly reaches code you can't name, say so and ask. **Command: the `Proof command` slot.**
-7. **Ship it: run `/kill-this` when the proof passes** — yourself, without waiting to be asked (DEC-J014). The approved plan already approved shipping it; the pull request is where the work gets looked at, and merging is the gate. **Reaching the same end state by hand is never acceptable** — a hand-typed `git push` + `gh pr create` produces a pull request that looks identical and has never been read by `@code-review`, and that absence announces itself to nobody. **Don't ship when the proof can't pass, or when the build hit a decision the plan didn't settle** — stop there and ask, as before.
+7. **Ship it: run `/kill-this` when the proof passes** — yourself, without waiting to be asked (DEC-J014). The approved plan already approved shipping it; the pull request is where the work gets looked at, and merging is the gate. **Reaching the same end state by hand is never acceptable** — a hand-typed `git push` + `gh pr create` produces a pull request that looks identical and has never been read by `@code-review`, and that absence announces itself to nobody. **Don't ship when the proof can't pass, or when the build hit a decision the plan didn't settle** — stop there and ask.
 8. **Stop with the pull request.** Hand back the link, what changed and what passes, then **stop and wait**. Do not start the next task: it needs its own approved plan, however obvious it is. **If the change made something a person looks at — a screen, a report, a command's output — put it in front of them here**, rendered rather than described. In a terminal session a file card cannot be delivered, so Read each screenshot before the hand-back reply, one PNG per call: the app shows an image the session reads inline in the transcript, where the operator can open it on any device.
 9. **Pick up another task or close out** — between tasks, `/save-this` then `/clear`, and the next task starts at step 1 in a clean context; or `/its-dead` once at the end of the window. Merge pull requests whenever.
 
@@ -83,7 +83,7 @@ Two things the gate cannot check, which is why they are here:
 
 **Task model:** PROJECT_PLAN.md is read at planning and written at retro, untouched mid-phase. Current tasks are GitHub Issues. The phase ends when its issues close.
 
-**Workflow fixes don't get made here.** A skill or shared agent that misbehaves in this project is not fixed in this project — those files are canonical in jig, no automation syncs them in either direction, and a local fix becomes invisible drift in a file meant to be identical everywhere. Say what broke. Do not edit the file here, and do not copy a fix in from jig yourself: fixing it is a deliberate act in jig, and bringing the fix here is a jig session's copy, asked for by name.
+**Workflow fixes don't get made here.** A skill or shared agent that misbehaves in this project is not fixed in this project — those files are canonical in jig, nothing syncs them on its own, in either direction, and a local fix forks a file meant to be identical everywhere: jig never gets the fix, and the sync stops updating that copy until a person decides what happens to it. Say what broke. The one exception is a prototype the operator asks for by name: a change made here on purpose to see how it works in use, then harvested into jig.
 
 ## Agents
 
@@ -151,7 +151,7 @@ Filled in per project under `## Median gaps` in `.claude/CLAUDE-context.md`.
 
 ## Approval Before Action (all tasks)
 
-For every task — bug, feature, or question — explain the plan and wait before doing anything:
+For every task — bug, feature, or question — explain the plan and wait for a go before you edit a file, commit, push, or run an environment-changing command. Reading files and running diagnostic commands need no go:
 
 1. State what you'll create or modify and why, and list the commands you'll run.
 2. For a bug or question: explain the cause and your proposed fix first.
@@ -159,7 +159,7 @@ For every task — bug, feature, or question — explain the plan and wait befor
 
 **A task specced for `/build-task` is the one exception, and only in form:** the written plan is the spec as presented in the conversation from `task-spec.md`, the approval is the operator running `/build-task`, and its Step 0 writes that spec into the issue unless `/save-this` already has. Writing the spec into the issue is saving it, not approving it. Nothing is cut during the walk: /build-task cuts the branch, from the spec's Cut from line.
 
-**Answering a question you asked is not approval.** This is where "or equivalent" gets abused, and it is the observed failure — twice in one session, twice again in another. A scoping answer, a preference between options you offered, and a refusal to decide all say *what the thing should be*. None says *start building it*. Approval is a reply to the written plan, so if no plan was written, nothing said since can have approved one. When the register is collaborative and fast and you're clearly agreeing, that is exactly when this goes wrong.
+**Answering a question you asked is not approval.** This is where "or equivalent" gets abused. A scoping answer, a preference between options you offered, and a refusal to decide all say *what the thing should be*. None says *start building it*. Approval is a reply to the written plan, so if no plan was written, nothing said since can have approved one. When the register is collaborative and fast and you're clearly agreeing, that is exactly when this goes wrong.
 
 **Working through a numbered document is not the ordinary task loop.** A runbook, migration plan or checklist: each step is its own cycle — present, wait, do, wait again before commit or push. Don't fold investigate → edit → commit → push into one turn because the step is numbered and looks atomic.
 

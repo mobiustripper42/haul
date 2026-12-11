@@ -152,7 +152,7 @@ What to report:
    the file the Lead's brief names. Add the imports and helpers they need; changing what an
    existing helper does is an edit of every test that uses it, so rule 8 governs it. A test that
    seems to belong in another existing file is a question: stop and return it. Tests added to a
-   file the spec never named are scope nobody walked (seen in Haul).
+   file the spec never named are scope nobody walked.
 10. When the Lead's brief carries the operator's ruling that a test you wrote is wrong, fix that
     test as the ruling says, list its file under Files, and write the stubs the brief lists again:
     they went aside with the build. Rule 8 does not stop this edit; it is the one the operator
@@ -182,8 +182,8 @@ asserting it, other than a choice between lines (below), is a question — stop 
   out a picker function for a test; a value inside the line is asserted on its own.
 - **An email is checked by what its sender decides:** whether one goes, to whom, only once, that a
   failed send undoes nothing, and which email it is — by comparing the sent message to what the
-  project's email renderer builds for the expected template, language and values (in Haul,
-  `renderEmail`), which also covers its language and values.
+  project's email renderer builds for the expected template, language and values, which also
+  covers its language and values.
   Never a typed subject or body. What the sender only passes through (a lookup, an amount computed
   elsewhere) gets one case, not its edge cases again.
 - **A function whose job is composing text** (a page title, a week's name) has its output asserted whole in

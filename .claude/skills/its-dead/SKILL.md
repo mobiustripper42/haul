@@ -1,9 +1,9 @@
 ---
 name: its-dead
-description: Session end. Stamps `ended:` on the open session file, tallies total points from per-task blocks, displays wall_clock to screen for gut-check, commits + pushes the sessions branch. No time math, no version bump, no merge handshake — those moved to `/retro`. Run once at the end of a Claude window after every task's `/kill-this` has shipped its PR.
+description: Session end. Stamps `ended:` on the open session file, tallies total points from per-task blocks, displays wall_clock to screen for gut-check, commits + pushes the sessions branch. Run once at the end of a Claude window after every task's `/kill-this` has shipped its PR.
 ---
 
-You are closing the session. This is a one-action skill: stamp `ended:`, write `status: closed`, commit + push to the orphan `sessions` branch. All time math (wall_clock and active = wall_clock − breaks, via transcript break inference) and version bumps moved to `/retro`. The session file becomes atomic — never modified after this runs.
+You are closing the session. This is a one-action skill: stamp `ended:`, write `status: closed`, commit + push to the orphan `sessions` branch. Version bumps and the phase's numbers belong to `/retro`. The session file becomes atomic — never modified after this runs.
 
 ## Step 0 — Locate the open session (on the sessions worktree)
 
@@ -11,7 +11,7 @@ You are closing the session. This is a one-action skill: stamp `ended:`, write `
 grep -l "^status: open" .sessions-worktree/sessions/*.md 2>/dev/null
 ```
 
-**Exactly one match:** that's `SESSION_FILE`. NEW MODE. Continue.
+**Exactly one match:** that's `SESSION_FILE`. Continue.
 
 **No match:** STOP and ask the user how to proceed. Do not invent a session file — `/its-alive` creates it, and its absence means the session was never opened.
 
@@ -42,9 +42,7 @@ grep -E "^\*\*Points:\*\*" "$SESSION_FILE"
 Sum the lines whose value starts with a number, taking that leading number; write the total into the frontmatter:
 - `points: <SUM>`
 
-**A line whose value is 0 or does not start with a number is an unpointed task, and counts 0** — `/kill-this` writes `0 (unpointed)`, and Haul's older files carry `**Points:** unpointed (planning work)` and `**Points:** —`. Name each one in Step 4's output as unpointed, so a 0 is visibly a choice. A numeric-only grep skipped the non-numeric lines, so the cross-check below came up short and the tally stopped on every session with an unpointed task (observed in Haul).
-
-**No `-A <N>` window, and that is the fix, not a simplification.** This step used to read `grep -A 5 "^## Task " | grep "Points:"`, which assumes `**Points:**` sits within five lines of its `## Task` heading. It does not: `/kill-this`'s own block template puts the open-ended `**Completed:**` bullet list first (`kill-this/SKILL.md` § Step 5), so in one observed session the four real gaps were 61, 55, 52 and 53 lines. The windowed command matched nothing and returned `points: 0`. `^\*\*Points:\*\*` is anchored and unique to that template, so it needs no window to avoid a false match.
+**A line whose value is 0 or does not start with a number is an unpointed task, and counts 0** — `/kill-this` writes `0 (unpointed)`. Name each one in Step 4's output as unpointed, so a 0 is visibly a choice.
 
 **Cross-check the count before you write.** The number of matches must equal the number of `## Task <N>` blocks:
 
@@ -54,7 +52,7 @@ grep -c "^## Task " "$SESSION_FILE"
 
 If the two disagree, stop and say so rather than writing a sum. This is here because a wrong number cannot be corrected later: `/its-dead` writes `points:` into a file that is atomic the moment it closes, and `/retro` reads it as the phase's real cost.
 
-If no `## Task <N>` blocks exist (a session that ran `/its-alive` and `/its-dead` with no `/kill-this` in between), `points: 0`. No warning — sometimes the work is exploration that didn't ship. **Zero task blocks and zero points is a fact; task blocks with zero points is a bug** — the two used to produce identical output, which is why the undercount was silent.
+If no `## Task <N>` blocks exist (a session that ran `/its-alive` and `/its-dead` with no `/kill-this` in between), `points: 0`. No warning — sometimes the work is exploration that didn't ship.
 
 ## Step 3 — Append session-wide Context (optional)
 
@@ -84,7 +82,7 @@ Emit as plain prose lines, never fenced; drop the leading `>`, it marks the exam
 
 **Do not write this to the file.** The user verifies; `/retro` computes the persisted numbers at phase end.
 
-If the wall_clock looks wildly wrong (e.g. user expected 2h, sees 9h because of an overnight gap), the user can record a note in the Context section. The actual active time will be inferred at retro (wall_clock minus transcript break gaps); the displayed wall_clock is just the raw delta.
+If the wall_clock looks wildly wrong (e.g. user expected 2h, sees 9h because of an overnight gap), the user can record a note in the Context section. The displayed wall_clock is the raw delta, and `/retro` does not use it.
 
 ## Step 4.5 — PRs opened outside `/kill-this` (the review that didn't run)
 
@@ -158,19 +156,8 @@ Emit as plain prose lines, never fenced; drop the leading `>`, it marks the exam
 > Points (per-task sum): <S>
 >
 > The session file is now atomic — no further writes will modify it.
-> Time math (active = wall_clock − breaks, via break inference) + version bump will run at /retro.
+> Phase numbers and the version bump run at /retro.
 
 If any `pr_numbers` PR is still OPEN, append the line:
 
 > ⚠ PRs still OPEN: #N1, #N2. Merge them whenever — order and timing don't matter for retro math.
-
-If on a phase-rituals project, append:
-```
-Phase progress: gh issue list --label phase:current --state open
-```
-
-## Notes
-
-- Sanity check at close: the displayed wall_clock is `ended − started`. If it includes overnight or away-from-desk time, that's correct — `/retro` will subtract break gaps later. The screen number isn't the final number.
-- No interactive merge handshake (an earlier version had one). The user merges PRs whenever convenient — before `/its-dead`, after, doesn't matter. Retro reads GitHub for merge timestamps at retro time.
-- Atomicity guarantee: once `status: closed` is set and the file is pushed, this skill is done. No subsequent skill modifies this file. `/its-alive`'s old Step 7.5 backfill is gone.
