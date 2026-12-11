@@ -31,23 +31,6 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-061 — The Square member and order import is not built
 
 ### Interface
-- DEC-008 — Every screen has a desktop and a mobile design, both first class
-- DEC-015 — UI strings are translated in the core, without an i18n library
-- DEC-020 — Styling is Tailwind v4, its theme rebuilt from the design's tokens
-- DEC-024 — Every look a screen uses is one component, and lint refuses a hand-built copy
-- DEC-043 — Screens are English; emails follow the member's language
-- DEC-044 — Spanish is not required per key; a missing key renders in English
-- DEC-047 — The signed-in header is one bar: links inline from 1024px, a drawer below
-- DEC-048 — A list row shows one main action; two or more others go under More
-- DEC-050 — In-app links are next/link, drawn only in components/ui/
-- DEC-051 — Every tap shows it landed, and a sending form locks the page
-- DEC-055 — A signed-in member is never sent to another page for lacking a subscription
-- DEC-056 — An admin sees one interface at a time; the page picks it and a switch crosses
-- DEC-057 — A form assumes its script runs: the server sends it as the script keeps it
-- DEC-058 — A Save off until changed reads Saved, and a save that lands shows no Notice
-- DEC-059 — A week's name keeps the full month, a single day the short one, a month its day
-- DEC-060 — An address with no page answers 404 with the farm's page, never a redirect
-- DEC-068 — A photo is a file in public/photos, drawn by the one Photo component
 - DEC-073 — An admin page names its product in its address, and its header holds its links
 - DEC-074 — The signed-out header carries the product links
 
