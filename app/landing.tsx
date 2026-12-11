@@ -38,7 +38,7 @@ function ProductCard({
 }) {
   return (
     <Card width="fill">
-      <Photo file={photo} alt={alt} />
+      <Photo file={photo} alt={alt} crop="4:3" />
       <div className="flex flex-col gap-2">
         <Eyebrow tone="muted">{eyebrow}</Eyebrow>
         <Heading level={2}>{title}</Heading>

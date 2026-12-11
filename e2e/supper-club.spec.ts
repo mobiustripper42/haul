@@ -576,23 +576,22 @@ test("AC3, AC9 (issue 57): the last spot goes while a member is on the page: pay
   expect(card.width).toBeCloseTo(join.width, 0);
 });
 
-// Issue 322, AC2: the photo arrives with its file's own width and height, and is drawn whole at those proportions, as
-// e2e/csa.spec.ts checks the CSA's photos on feature/csa-build. Under Vitest an imported photo has a stand-in size; only a
-// browser reads the file's.
-test("AC2 (issue 322): the photo on /supper-club is sent with its file's own width and height, and is drawn whole at those proportions", async ({ page }) => {
+// Issue 322, AC2, as issue 331 left it: the photo is drawn whole at its file's own proportions, as e2e/csa.spec.ts checks
+// the CSA's photos. Under Vitest an imported photo has a stand-in size; only a real build puts the file's width and height on
+// the element. The copy the browser receives is sized to its column (issue 331, e2e/photos.spec.ts).
+test("AC2 (issue 322): the photo on /supper-club is drawn whole at its file's proportions", async ({ page }) => {
   await page.goto("/supper-club");
   const photos = page.getByRole("main").getByRole("img");
   await expect(photos).toHaveCount(1);
   const photo = photos.first();
   // The file has arrived and decoded: a photo the browser cannot show has a natural width of 0.
   await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  const sent = { width: Number(await photo.getAttribute("width")), height: Number(await photo.getAttribute("height")) };
-  const natural = await photo.evaluate((img: HTMLImageElement) => ({ width: img.naturalWidth, height: img.naturalHeight }));
-  expect(sent).toEqual(natural);
+  // The file's own width and height, which the build reads from the file and Photo puts on the element.
+  const file = { width: Number(await photo.getAttribute("width")), height: Number(await photo.getAttribute("height")) };
   // Drawn whole: the box the photo stands in has the file's proportions, within a pixel of rounding either way.
   const box = await photo.boundingBox();
   expect(box).not.toBeNull();
-  expect(Math.abs((box?.width ?? 0) * natural.height - (box?.height ?? 0) * natural.width)).toBeLessThanOrEqual(natural.width + natural.height);
+  expect(Math.abs((box?.width ?? 0) * file.height - (box?.height ?? 0) * file.width)).toBeLessThanOrEqual(file.width + file.height);
 });
 
 // Issue 322, AC7: the jump button below lg. Found by its role and its `#join` address, which the criterion names.
