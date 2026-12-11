@@ -142,7 +142,7 @@ describe("AC1 — the secret fires the run", () => {
     ]);
   });
 
-  it("AC1: the run is given the app's repository and email, now at the request, the site URL, the Upcoming weeks and Weeks links under it, the env's weekday and the session secret", async () => {
+  it("AC1: the run is given the app's repository and email, now at the request, the site URL, the Upcoming weeks link under it, the env's weekday and the session secret", async () => {
     vi.stubEnv("CRON_SECRET", SECRET);
     vi.stubEnv("MENU_EMAIL_WEEKDAY", "4");
 
@@ -155,7 +155,6 @@ describe("AC1 — the secret fires the run", () => {
       now: RUN_AT,
       siteUrl: SITE_URL,
       accountWeeksUrl: "https://members.example.test/account/weeks",
-      adminWeeksUrl: "https://members.example.test/admin/weeks",
       emailWeekday: 4,
       sessionSecret: SESSION_SECRET,
     });

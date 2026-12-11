@@ -409,7 +409,7 @@ describe.skipIf(!up)(`issue 34 — audit_event() against <test db>_audit_events$
       ).rows;
 
     it("AC1: a charge_run event recorded under the charge run's actor is one row in table 'cron', keyed on its path, actor system:charge-run, the report in detail", async () => {
-      const report: ChargeRunReport = { weekOf: "2027-01-10", enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: false, locked: 0 };
+      const report: ChargeRunReport = { weekOf: "2027-01-10", enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: false, locked: 0, told: 0 };
       const m = await mark();
       await repo.withActor(CHARGE_RUN_ACTOR, (r) => r.recordEvent({ kind: "charge_run", path: "/api/charge-run", detail: { report } }));
       expect(await eventRowsSince(m)).toEqual([

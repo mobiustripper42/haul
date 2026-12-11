@@ -504,6 +504,31 @@ describe("issue 56 — the pay action", () => {
       expect(services.payments.charges).toEqual([]);
     });
 
+    // Issue 286, AC11: the sales check is signUp's (src/signup.test.ts); this is where its two refusals land for the Supper
+    // Club. The Supper Club page showing its sales window is issue 363.
+    it.each([
+      ["sales that open after now (not_open)", { salesOpen: new Date("2026-11-15T12:00:00.000Z") }],
+      ["sales that closed before now (closed)", { salesClose: new Date("2026-10-01T12:00:00.000Z") }],
+    ])("AC11 (issue 286): a Supper Club with %s lands on the page with payError=error, and nothing is charged", async (_what, window) => {
+      repo = new InMemoryRepository();
+      services.repo = repo;
+      product = repo.addProduct({ ...product, ...window });
+      const [size, menu] = product.optionTypes;
+      sizeId = size?.id ?? "no size type";
+      menuId = menu?.id ?? "no menu type";
+      optionIds = {
+        two: size?.options[0]?.id ?? "no option",
+        four: size?.options[1]?.id ?? "no option",
+        standard: menu?.options[0]?.id ?? "no option",
+        vegan: menu?.options[1]?.id ?? "no option",
+      };
+      member = await repo.createMember({ email: ADA });
+      await repo.confirmMemberEmail(member.id, T0);
+      signIn();
+      expect(landed(await join(pay()))).toMatchObject({ path: "/supper-club", query: { payError: "error" } });
+      expect(services.payments.charges).toEqual([]);
+    });
+
     it("AC5: a member who already has a box, from a second tab, lands on /supper-club/already, with one already_subscribed event", async () => {
       signIn();
       await join(pay());
@@ -557,6 +582,19 @@ describe("issue 56 — the pay action", () => {
       it("AC5, AC9 (issue 57): the value the page and this action share is PAY_ERROR_SOLD_OUT, soldout", () => {
         expect(PAY_ERROR_SOLD_OUT).toBe("soldout");
       });
+    });
+  });
+
+  // Issue 296, AC6: only the charge run tells the admins about a charge it can't confirm; a signup's unknown is left to
+  // the run's next firing, which looks it up. What the run sends is src/charge-run.test.ts's.
+  describe("AC6 (issue 296) — a signup that ends unknown tells no admin", () => {
+    it("AC6: with an admin on file, a pay with no answer records charge_outcome_unknown, emails no admin and records no charge_unknown_told", async () => {
+      const lenny = await repo.createMember({ email: "lenny@example.com", role: "admin" });
+      await stranded();
+      await runScheduled();
+      expect(repo.events().map((event) => event.kind)).toContain("charge_outcome_unknown");
+      expect(repo.events().filter((event) => event.kind === "charge_unknown_told")).toEqual([]);
+      expect((services.email as FakeEmail).sent.filter((message) => message.to === lenny.email)).toEqual([]);
     });
   });
 

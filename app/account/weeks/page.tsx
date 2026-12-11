@@ -1,8 +1,10 @@
 import type { ReactElement } from "react";
 import { lockedWeek, type UpcomingRow } from "@core/account-weeks.js";
+import { mealLabel } from "@core/member-list.js";
 import type { Language, Translator } from "@core/i18n.js";
 import { formatPickupDate, listedWeekTitle } from "@core/pickup-week.js";
 import type { MemberWeeks } from "@core/ports/repository.js";
+import { BoldValue } from "../../../components/ui/bold-value";
 import { Badge } from "../../../components/ui/badge";
 import { BulletList } from "../../../components/ui/bullet-list";
 import { Button } from "../../../components/ui/button";
@@ -13,17 +15,20 @@ import { Hint } from "../../../components/ui/hint";
 import { Shell } from "../../../components/ui/shell";
 import { TwoColumns } from "../../../components/ui/two-columns";
 import { WeekList } from "../../../components/ui/week-list";
+import { loadShare } from "../../csa/season";
 import { getLanguage, getTranslator } from "../../language";
 import { titled } from "../../page-title";
 import { ACCOUNT_HISTORY_ID, ACCOUNT_WEEKS_CUTOFF_ERROR } from "../../paths";
 import { SiteHeader } from "../../site-header";
 import { CutoffNotice } from "../cutoff-notice";
 import { declinedNotice } from "../declined-notice";
-import { requireAccount, type Subscribed } from "../subscriber";
+import { productLine } from "../product-line";
+import { ShareHint, shareHistoryRow } from "../share-card";
+import { holdsBoth, isShareOnly, requireAccount, type Subscribed } from "../subscriber";
 import { MARKER_BADGES } from "../week-markers";
 import { skipWeek, unskipWeek } from "./actions";
 import { History } from "./history";
-import { loadHistoryRows, loadNextPickup, loadUpcomingRows, loadWeekMenus } from "./rows";
+import { loadHistoryRows, loadNextPickup, loadRowPicks, loadUpcomingRows, loadWeekMenus } from "./rows";
 
 export const generateMetadata = titled("account.weeks.title");
 
@@ -58,8 +63,11 @@ function actionOf(row: UpcomingRow, t: Translator, language: Language) {
   );
 }
 
-/** The rows, the declined Notice and the History of a member holding a subscription: the page's reads, once the member is known to have one. */
-async function subscribedWeeks(subscribed: Subscribed, now: Date, t: Translator, language: Language) {
+/**
+ * The rows, the declined Notice and the History of a member holding a subscription: the page's reads, once the member is known to have one.
+ * Issue 290: `both` is a member who holds a share too, whose rows lead with the product line.
+ */
+async function subscribedWeeks(subscribed: Subscribed, now: Date, t: Translator, language: Language, both: boolean) {
   const { confirmation } = subscribed;
   const locked = lockedWeek(confirmation);
   const [upcoming, history, next] = await Promise.all([
@@ -67,7 +75,11 @@ async function subscribedWeeks(subscribed: Subscribed, now: Date, t: Translator,
     loadHistoryRows(subscribed.product, confirmation.subscriptionId, confirmation.pickupDate, now),
     locked === null ? null : loadNextPickup(subscribed, now),
   ]);
-  const [{ notice }, menus] = await Promise.all([declinedNotice(subscribed, next, t, language), loadWeekMenus(subscribed, upcoming, history.ledger)]);
+  const [{ notice }, { picks, menus }] = await Promise.all([
+    declinedNotice(subscribed, next, t, language),
+    // Issue 290: one picks read gives the menus' dishes and the product line's meal.
+    loadRowPicks(subscribed, upcoming, history.ledger).then(async (picks) => ({ picks, menus: await loadWeekMenus(subscribed, upcoming, picks) })),
+  ]);
   // Issue 243: the first listed week with a rolldown is the one open when the page loads.
   const openWeek = upcoming.find((row) => menus.has(row.week.weekOf))?.week.weekOf;
   const rows = upcoming.map((row) => {
@@ -75,7 +87,7 @@ async function subscribedWeeks(subscribed: Subscribed, now: Date, t: Translator,
     return {
       id: row.week.weekOf,
       title: listedWeekTitle(t, row.week, language),
-      lines: [lineOf(row, t, language, locked)],
+      lines: both ? [productLine(t, subscribed.product.name, mealLabel(picks.get(row.week.weekOf) ?? [])), lineOf(row, t, language, locked)] : [lineOf(row, t, language, locked)],
       // Issue 230: a Skipped week with Unskip takes no badge: its line says Skipped, and its Unskip is the strong button.
       badge: row.marker === "coming" || (row.marker === "skipped" && row.action === "unskip") ? undefined : <Badge kind={MARKER_BADGES[row.marker].kind}>{t(MARKER_BADGES[row.marker].key)}</Badge>,
       action: actionOf(row, t, language),
@@ -112,9 +124,14 @@ export default async function UpcomingWeeks({ searchParams }: { searchParams?: P
   const account = await requireAccount();
   const { member, product, confirmation } = account;
   const now = new Date();
-  const [t, language, query] = await Promise.all([getTranslator(), getLanguage(), searchParams]);
+  const [t, language, query, share] = await Promise.all([getTranslator(), getLanguage(), searchParams, loadShare(member.id)]);
+  // Issue 289: a share holder with no Supper Club subscription has no weeks yet, and one History row, the share's.
+  const heldShare = isShareOnly(confirmation, share) ? share : null;
+  // Issue 290: a member holding both has the product line on each row, and the share's line under the list.
+  const bothShare = holdsBoth(confirmation, share) ? share : null;
+  const historyShare = heldShare ?? bothShare;
   const { rows, notice, history } = confirmation
-    ? await subscribedWeeks({ member, product, confirmation }, now, t, language)
+    ? await subscribedWeeks({ member, product, confirmation }, now, t, language, bothShare !== null)
     : { rows: [], notice: null, history: { rows: [], ledger: NO_WEEKS } };
 
   return (
@@ -129,11 +146,28 @@ export default async function UpcomingWeeks({ searchParams }: { searchParams?: P
                 {notice}
                 {query?.error === ACCOUNT_WEEKS_CUTOFF_ERROR && <CutoffNotice t={t} />}
                 <Card width="fill">
-                  <WeekList rows={rows} empty={t("account.weeks.empty")} />
+                  {heldShare ? (
+                    <>
+                      <p>{t("account.weeks.shareEmpty")}</p>
+                      <ShareHint lead={t("account.weeks.shareSoon")} share={heldShare} t={t} language={language} />
+                    </>
+                  ) : (
+                    <>
+                      <WeekList rows={rows} empty={t("account.weeks.empty")} />
+                      {bothShare && (
+                        <ShareHint
+                          lead={<BoldValue line={(value) => t("account.weeks.shareJoins", { product: value, size: mealLabel(bothShare.confirmation.options) })} value={bothShare.season.name} />}
+                          share={bothShare}
+                          t={t}
+                          language={language}
+                        />
+                      )}
+                    </>
+                  )}
                 </Card>
               </>
             ),
-            right: History({ past: history.rows, ledger: history.ledger, t, language }),
+            right: History({ past: history.rows, ledger: history.ledger, t, language, share: historyShare ? { row: shareHistoryRow(historyShare, t, language), paidOn: historyShare.confirmation.chargedDate } : undefined, product: bothShare ? product.name : undefined }),
             rightId: ACCOUNT_HISTORY_ID,
           })}
         </div>

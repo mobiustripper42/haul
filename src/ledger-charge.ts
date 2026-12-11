@@ -4,10 +4,11 @@ import { createTranslator, type Language } from "./i18n.js";
 import type { Member } from "./members.js";
 import { formatUsdWhole } from "./money.js";
 import { mealLabel } from "./member-list.js";
-import { clevelandDate, formatPickupDate, monthDay, pickupWeek, weekTitle } from "./pickup-week.js";
+import { addDays, clevelandDate, formatPickupDate, formatShortDate, monthDay, ordinaryOffsets, pickupWeek, weekTitle, type PickupDays } from "./pickup-week.js";
 import type { EmailPort } from "./ports/email.js";
 import { IdempotencyKeyReusedError, isRefusedCharge, OrderAlreadyPaidError, PaymentsError, type Card, type ChargeLine, type ChargeResult, type PaymentsPort } from "./ports/payments.js";
 import type { Actor, AuditEventDetail, Repository } from "./ports/repository.js";
+import { isPrepaid, type ProductWithOptions } from "./products.js";
 import { errorFields, recordEventAs } from "./record-event.js";
 
 /**
@@ -30,14 +31,21 @@ export async function recordDecline(repo: Repository, actor: Actor, memberId: st
 }
 
 /**
- * The order's one line for a row (issue 297): the product, the row's picks and its week. The note is always English: the farm
- * reads it in Square. Built here once, for the signup, the charge run and the card update.
+ * The order's one line for a row (issue 297): the product, the row's picks and a note. A weekly product's note is its week; a
+ * prepaid product's (issue 286) is the season, naming the first pickup day, the row's week plus the product's ordinary first
+ * offset. The note is always English: the farm reads it in Square. Built here once, for the signup, the charge run and the card update.
  */
-export function chargeLine(productName: string, row: { options: { typeName: string; optionName: string }[]; pickupDate: string }): ChargeLine {
+export function chargeLine(
+  product: Pick<ProductWithOptions, "name" | "billing" | "pickupFirstOffset" | "pickupLastOffset">,
+  row: { options: { typeName: string; optionName: string }[]; pickupDate: string },
+): ChargeLine {
+  const t = createTranslator("en");
   return {
-    name: productName,
+    name: product.name,
     variation: mealLabel(row.options),
-    note: createTranslator("en")("square.line.week", { date: monthDay(row.pickupDate, "en") }),
+    note: isPrepaid(product)
+      ? t("square.line.season", { date: formatShortDate(addDays(row.pickupDate, ordinaryOffsets(product).first), "en") })
+      : t("square.line.week", { date: monthDay(row.pickupDate, "en") }),
   };
 }
 
@@ -296,21 +304,21 @@ export async function sendMemberEmail(
 }
 
 /** The week's title in `language`, the week's days as the week has them now, so a moved week is named by its moved days. */
-export async function weekNamed(repo: Repository, productId: string, pickupDate: string, language: Language): Promise<string> {
-  const changed = (await repo.listChangedWeeks(productId, pickupDate)).find((week) => week.weekOf === pickupDate) ?? null;
-  return weekTitle(createTranslator(language), pickupWeek(pickupDate, changed), language);
+export async function weekNamed(repo: Repository, product: { id: string } & PickupDays, pickupDate: string, language: Language): Promise<string> {
+  const changed = (await repo.listChangedWeeks(product.id, pickupDate)).find((week) => week.weekOf === pickupDate) ?? null;
+  return weekTitle(createTranslator(language), pickupWeek(product, pickupDate, changed), language);
 }
 
 /** The receipt for a week paid: the amount, the day it was charged and the week's days. */
 export async function renderReceipt(
   repo: Repository,
-  productId: string,
+  product: { id: string } & PickupDays,
   row: { pickupDate: string; amountCents: number },
   paidAt: Date,
   member: Member,
   siteUrl: string,
 ): Promise<{ template: "receipt"; subject: string; text: string }> {
-  const week = await weekNamed(repo, productId, row.pickupDate, member.language);
+  const week = await weekNamed(repo, product, row.pickupDate, member.language);
   return renderEmail(
     "receipt",
     member.language,

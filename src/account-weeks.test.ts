@@ -21,7 +21,7 @@ const PRODUCT: ProductWithOptions = {
 /** A listed week: an ordinary Sunday and Monday, open unless closed. */
 const week = (weekOf: string, { closed = false } = {}): AdminWeek => {
   const closedAt = closed ? new Date("2027-01-20T15:00:00.000Z") : null;
-  return { ...pickupWeek(weekOf, null), cutoff: new Date(`${weekOf}T05:00:00.000Z`), closedAt, note: null, moved: false, cutoffPassed: false, canReopen: closed };
+  return { ...pickupWeek(PRODUCT, weekOf, null), cutoff: new Date(`${weekOf}T05:00:00.000Z`), closedAt, note: null, moved: false, ordinary: pickupWeek(PRODUCT, weekOf, null), cutoffPassed: false, canReopen: closed };
 };
 
 const sundays = (first: string, count: number, step = 7): string[] =>
@@ -400,6 +400,7 @@ describe("AC1 (issue 198) — lockedWeek: whether a subscription is locked", () 
     pickupDate: "2027-01-03",
     firstDay: "2027-01-03",
     lastDay: "2027-01-04",
+    moved: false,
     chargedDate: "2026-12-01",
     firstChargeCents: 4500,
     weeklyCents: 4500,

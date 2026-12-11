@@ -12,7 +12,7 @@ export type CardFormText = { cardLabel: string; cardHint: string; testCard: stri
 /**
  * Issue 145: the new card's entry and Save card. Save is the form's action: it asks `CardEntry` for a token, adds it to
  * what the form holds, and only then calls `saveCard`; with no token Square's form is showing what is wrong, or the card
- * form says it failed, and nothing is sent. The tokenize-then-submit steps are the signup's (app/supper-club/payment-section.tsx), written again here.
+ * form says it failed, and nothing is sent. The tokenize-then-submit steps are the signup's (app/payment-section.tsx), written again here.
  */
 export function CardForm({ amountCents, card, text }: { amountCents: number; card: ReturnType<typeof cardEntrySettings>; text: CardFormText }) {
   const entry = useRef<CardEntryHandle>(null);

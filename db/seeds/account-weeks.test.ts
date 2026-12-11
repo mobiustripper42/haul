@@ -66,7 +66,7 @@ describe.skipIf(!up)(`AC11 — the account-weeks seed against <test db>_account_
     const charged: string[] = [];
     for (let sunday = OCT_25; cutoffInstant(settings, sunday).getTime() <= now.getTime(); sunday = addDays(sunday, 7)) charged.push(sunday);
     const today = clevelandDate(now);
-    const past = charged.filter((sunday) => pickupWeek(sunday, null).lastDay < today);
+    const past = charged.filter((sunday) => pickupWeek(settings, sunday, null).lastDay < today);
 
     const subscriptions = (
       await pool.query<{ id: string; status: string }>(

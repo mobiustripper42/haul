@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Hint } from "./hint";
 import { ListRow } from "./list-row";
 
-export type WeekListRow = { id: string; title: string; lines: string[]; amount?: string; badge?: ReactNode; action?: ReactNode; below?: ReactNode };
+export type WeekListRow = { id: string; title: string; lines: ReactNode[]; amount?: string; badge?: ReactNode; action?: ReactNode; below?: ReactNode };
 
 /**
  * The account pages' weeks (issue 155): a list of rows, divided as the admin weeks list's. Each row's top is the title
@@ -31,8 +31,9 @@ export function WeekList({ rows, empty }: { rows: WeekListRow[]; empty?: string 
                 {row.action}
               </div>
             </div>
-            {rest.map((line) => (
-              <Hint key={line}>{line}</Hint>
+            {rest.map((line, at) => (
+              // Issue 290: a line can be a node, so it is keyed by its position, not its text.
+              <Hint key={at}>{line}</Hint>
             ))}
             {row.below}
           </ListRow>

@@ -1,9 +1,10 @@
 /** A legal document, block by block: what the Terms and Privacy pages draw. */
 export type LegalBlock = { kind: "heading"; text: string } | { kind: "paragraph"; text: string } | { kind: "list"; items: string[] };
 
-/** Where the two pages live. Here and not in `app/`, because the core sends the emails that link to them. */
+/** Where the three pages live. Here and not in `app/`, because the core sends the emails that link to them. */
 export const TERMS_PATH = "/terms";
 export const PRIVACY_PATH = "/privacy";
+export const HELP_PATH = "/help";
 
 const HEADING = "## ";
 const BULLET = "- ";

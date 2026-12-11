@@ -11,9 +11,11 @@ import type { ProductWithOptions } from "@core/products.js";
 import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
 import { addSupperClub } from "../admin/subscribers-fixture";
+import { loadShare } from "../csa/season";
 import { emptyRequest } from "../next-headers-fake";
 import { redirectOf } from "../screen-test-helpers";
-import { requireAccount } from "./subscriber";
+import { buyShare, SEASON } from "./share-fixture";
+import { holdsBoth, requireAccount } from "./subscriber";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
 const services = vi.hoisted(() => ({
@@ -130,6 +132,48 @@ describe("issue 139 — requireAccount after a cancel", () => {
     const again = await paid(member);
     signIn(member);
     expect(await requireAccount()).toMatchObject({ confirmation: { subscriptionId: again.subscriptionId, status: "active", cancelledAt: null } });
+  });
+});
+
+// Issue 290: "both" has one home, holdsBoth, and its edges are run here: a Supper Club subscription, active or cancelled,
+// beside a paid share in the current season. Which subscription is found is requireAccount's (above) and which share is
+// paid loadShare's (app/csa/season.test.ts); here each is read as they give it. Each page then has one accepted and one
+// rejected case through it.
+describe("AC1–AC4 (issue 290) — holdsBoth", () => {
+  /** Ada's account as the pages read it, with a Supper Club subscription in `status` (or none) and a paid share (or none). */
+  const arrange = async (status: "active" | "cancelled" | "none", withShare: boolean) => {
+    const season = services.repo.addProduct(SEASON);
+    const member = await ada();
+    if (status !== "none") {
+      const rows = await signup(member);
+      await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, new Date("2026-12-01T17:00:05.000Z"));
+      if (status === "cancelled") expect(await services.repo.cancelSubscription(rows.subscriptionId, NOW)).toBe(true);
+    }
+    if (withShare) await buyShare(services.repo, member, season);
+    signIn(member);
+    const { confirmation } = await requireAccount();
+    const share = await loadShare(member.id);
+    expect(confirmation?.status ?? "none").toBe(status);
+    expect(share !== null).toBe(withShare);
+    return { confirmation, share };
+  };
+
+  it.each<[string, "active" | "cancelled"]>([
+    ["an active", "active"],
+    ["a cancelled", "cancelled"],
+  ])("AC2: %s Supper Club subscription and a paid share hold both", async (_what, status) => {
+    const { confirmation, share } = await arrange(status, true);
+    expect(holdsBoth(confirmation, share)).toBe(true);
+  });
+
+  it.each<[string, "active" | "cancelled" | "none", boolean]>([
+    ["a share and no Supper Club subscription", "none", true],
+    ["an active Supper Club subscription and no share", "active", false],
+    ["a cancelled Supper Club subscription and no share", "cancelled", false],
+    ["neither", "none", false],
+  ])("AC2: %s is not both", async (_what, status, withShare) => {
+    const { confirmation, share } = await arrange(status, withShare);
+    expect(holdsBoth(confirmation, share)).toBe(false);
   });
 });
 

@@ -24,10 +24,10 @@ import { Notice } from "../../components/ui/notice";
 import { OptionPicker } from "../../components/ui/option-picker";
 import { Shell } from "../../components/ui/shell";
 import { emptyRequest } from "../next-headers-fake";
+import { PaymentSection } from "../payment-section";
 import { alertTexts, attributesOf, findAll, redirectOf } from "../screen-test-helpers";
 import SupperClub from "./page";
 import { paymentWording } from "./payment-wording";
-import { PaymentSection } from "./payment-section";
 import { SoldOutCard } from "./sold-out-card";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
@@ -533,12 +533,12 @@ describe("issue 57 — the sold-out card", () => {
   describe("AC9, AC15, AC16 — what the card is given", () => {
     it("AC9: payError=soldout at the cap gives the card its notice", async () => {
       await soldOut();
-      expect(soldOutCardOf((await render({ payError: "soldout" })).element)?.notice).toBe(true);
+      expect(soldOutCardOf((await render({ payError: "soldout" })).element)?.notice).toBe(t("supperClub.soldOut.notice"));
     });
 
     it("AC9: the notice shows on payError=soldout alone: another payError gives the card none", async () => {
       await soldOut();
-      expect(soldOutCardOf((await render({ payError: "declined" })).element)?.notice).toBe(false);
+      expect(soldOutCardOf((await render({ payError: "declined" })).element)?.notice).toBeUndefined();
     });
 
     it("AC16: the farm's email, when set, is what the card is given; unset it is given none", async () => {

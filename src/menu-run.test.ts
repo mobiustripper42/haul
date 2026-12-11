@@ -33,7 +33,8 @@ const RUN_AT = new Date("2027-01-14T20:00:00.000Z");
 const THURSDAY = 4;
 const SITE_URL = "https://members.example.test";
 const ACCOUNT_WEEKS_URL = "https://members.example.test/account/weeks";
-const ADMIN_WEEKS_URL = "https://members.example.test/admin/weeks";
+/** Issue 291, AC13: the Supper Club's Weeks under its product, the link the run builds for the admins' alerts. */
+const adminWeeksUrl = (): string => `${SITE_URL}/admin/products/${product.id}/weeks`;
 const SECRET = "s".repeat(32) + "-test-secret";
 /** The autumn menu's two meals and their dishes, in position order, as the email's menus value (issue 321: Lentil soup is Vegan's swap). */
 const AUTUMN_MENUS = "Standard\nSquash soup\nRye bread\n\nVegan\nLentil soup\nRye bread";
@@ -111,7 +112,6 @@ const run = (over: Partial<MenuRunDeps> = {}): Promise<MenuRunReport> =>
     now: RUN_AT,
     siteUrl: SITE_URL,
     accountWeeksUrl: ACCOUNT_WEEKS_URL,
-    adminWeeksUrl: ADMIN_WEEKS_URL,
     emailWeekday: THURSDAY,
     sessionSecret: SECRET,
     ...over,
@@ -175,7 +175,7 @@ function inSequence(text: string, parts: readonly string[]): string[] {
 }
 
 const titleOf = (week: PickupWeek, language: Language = "en") => weekTitle(createTranslator(language), week, language);
-const ordinary = (weekOf: string) => pickupWeek(weekOf, null);
+const ordinary = (weekOf: string) => pickupWeek(product, weekOf, null);
 
 /**
  * The menu email `who` gets for `week`, a meal line for each of `meals` (each box's picks), in their language; with
@@ -211,7 +211,7 @@ function missingNoteFor(who: Member, weeks: PickupWeek[]): EmailMessage {
   return {
     to: who.email,
     memberId: who.id,
-    ...renderEmail("missingNote", who.language, { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), link: ADMIN_WEEKS_URL }, SITE_URL),
+    ...renderEmail("missingNote", who.language, { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), link: adminWeeksUrl() }, SITE_URL),
   };
 }
 
@@ -246,7 +246,7 @@ function missingMenuFor(who: Member, weeks: PickupWeek[], weekdayOn: string): Em
     ...renderEmail(
       "missingMenu",
       who.language,
-      { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), weekday: weekdayName(weekdayOn, who.language), link: ADMIN_WEEKS_URL },
+      { weeks: weeks.map((week) => titleOf(week, who.language)).join(" · "), weekday: weekdayName(weekdayOn, who.language), link: adminWeeksUrl() },
       SITE_URL,
     ),
   };
@@ -473,7 +473,10 @@ describe("AC4 — when the menu email goes out, and only once", () => {
 });
 
 describe("AC5 — the menu email", () => {
-  const WEEK_DAYS = ordinary(WEEK);
+  let WEEK_DAYS: PickupWeek;
+  beforeEach(() => {
+    WEEK_DAYS = ordinary(WEEK);
+  });
 
   it("AC5: in English: the menu email for the week, each menu option's name and lines in position order, the meal, the week after's charge date, the Upcoming weeks link and the off link", async () => {
     await assign(WEEK);
@@ -494,7 +497,7 @@ describe("AC5 — the menu email", () => {
   });
 
   it("AC5: a moved week is named by its moved days, in the heading and the pickup line", async () => {
-    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17" };
+    const moved: PickupWeek = { weekOf: WEEK, firstDay: "2027-01-16", lastDay: "2027-01-17", moved: true };
     await repo.savePickupWeek(product.id, { weekOf: WEEK, closedAt: null, note: null, firstDay: moved.firstDay, lastDay: moved.lastDay });
     await assign(WEEK);
     const ada = await withRow("paid");
@@ -808,7 +811,7 @@ describe("AC8 (issue 231) — the missing-note email", () => {
     expect(noteRemindersTo(michael)).toEqual([missingNoteFor(michael, [ordinary(WEEK)])]);
     for (const who of [lenny, michael]) {
       const text = noteRemindersTo(who)[0]?.text ?? "";
-      expect(text).toContain(ADMIN_WEEKS_URL);
+      expect(text).toContain(adminWeeksUrl());
       expect(`${noteRemindersTo(who)[0]?.subject ?? ""}\n${text}`).toContain(titleOf(ordinary(WEEK), who.language));
     }
     expect(sentTo(member)).toEqual([]);
@@ -993,5 +996,44 @@ describe("AC2, AC3 (issue 341) — the run's emails name their member and templa
 describe("Issue 186, AC2 — MenuRunDeps", () => {
   it("AC2 (issue 186): MenuRunDeps has no menuUrl field, so a caller passing one fails typecheck", () => {
     expectTypeOf<MenuRunDeps>().not.toHaveProperty("menuUrl");
+  });
+});
+
+// Issue 283, AC8: the Supper Club picked up on Tuesday only, from Tuesday, January 5. Its first week is the week of
+// Sunday, January 3, before its first pickup date, and that week is closed.
+describe("AC8 (issue 283) — the run reads a product's weeks from its first week", () => {
+  beforeEach(async () => {
+    repo = new InMemoryRepository();
+    product = repo.addProduct({ name: "Supper Club", cap: 50, firstPickupDate: "2027-01-05", cutoffWeekday: 1, cutoffTime: "24:00:00", pickupFirstOffset: 2, pickupLastOffset: 2, optionTypes: [] });
+    await repo.closePickupWeek(product.id, FIRST, null, new Date("2026-12-15T15:00:00.000Z"));
+  });
+
+  it("AC8: the closed first week is never the current one: long before, the current week is January 10", async () => {
+    expect((await currentWeekMenu(repo, product, new Date("2026-12-20T17:00:00.000Z")))?.week.weekOf).toBe("2027-01-10");
+  });
+
+  it("AC8: the closed first week gets no missing-menu reminder: on Saturday January 2, only January 10 counts", async () => {
+    expect((await run(at("2027-01-02T17:00:00.000Z"))).reminder.weeks).toEqual(["2027-01-10"]);
+  });
+
+  // Issue 385: the menu email's week (issue 309) reads the changed weeks from the first week too, not from the first pickup day.
+  it("AC8 (issue 385): the closed first week gets no menu email: on Friday January 1, after its cutoff, the menu email's week is null", async () => {
+    expect((await run(at("2027-01-01T17:00:00.000Z"))).menuEmail).toEqual({ weekOf: null, sent: 0 });
+  });
+});
+
+// Issue 291, AC13: the admins' alerts link to the Supper Club's Weeks under its product, a link the run builds from the
+// product it loads; its callers pass none. Which emails go and in which words is AC6's and issue 231's above.
+describe("AC13 (issue 291) — the alerts' Weeks link", () => {
+  it("AC13: with January 17 holding no menu and no note, the missing-menu and missing-note emails each link to <site>/admin/products/<Supper Club id>/weeks", async () => {
+    const lenny = await admin();
+    await run();
+    expect(menuRemindersTo(lenny).map((message) => message.text.includes(adminWeeksUrl()))).toEqual([true]);
+    expect(noteRemindersTo(lenny).map((message) => message.text.includes(adminWeeksUrl()))).toEqual([true]);
+  });
+
+  // A type assertion, so it bites under `npm run typecheck`, not under `vitest run`; the test above is its partner there.
+  it("AC13: MenuRunDeps has no adminWeeksUrl field, so a caller passing one fails typecheck", () => {
+    expectTypeOf<MenuRunDeps>().not.toHaveProperty("adminWeeksUrl");
   });
 });

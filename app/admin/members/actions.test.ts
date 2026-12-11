@@ -37,6 +37,7 @@ vi.mock("../../services", () => ({
 
 const DAY = 24 * 60 * 60_000;
 const SUBSCRIPTION = "6f1d2c3b-4a5e-4f60-8b7a-9c0d1e2f3a4b";
+const PRODUCT = "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a98";
 const UNKNOWN_UUID = "00000000-0000-4000-8000-000000000000";
 
 beforeEach(() => {
@@ -132,15 +133,18 @@ describe("AC3 (issue 315) — only an admin changes the mark", () => {
 });
 
 describe("AC8 (issue 315) — the admin lands back on the page they pressed it on", () => {
-  it("AC8: a post carrying a subscription goes to that subscription's member page", async () => {
+  it("AC8: a post carrying a product and a subscription goes to that subscription's member page, under its product (issue 385)", async () => {
     await signInAs("admin");
     const memberId = await rosa();
-    await expect(post({ member: memberId, employee: "1", subscription: SUBSCRIPTION })).resolves.toBe(`/admin/members/${SUBSCRIPTION}`);
+    await expect(post({ member: memberId, employee: "1", product: PRODUCT, subscription: SUBSCRIPTION })).resolves.toBe(
+      `/admin/products/${PRODUCT}/members/${SUBSCRIPTION}`,
+    );
   });
 
   it.each([
     ["no subscription field", {}],
     ["an empty subscription", { subscription: "" }],
+    ["a subscription and no product (issue 385)", { subscription: SUBSCRIPTION }],
   ])("AC8: a post with %s goes to the member's account page", async (_what, extra) => {
     await signInAs("admin");
     const memberId = await rosa();
@@ -151,7 +155,9 @@ describe("AC8 (issue 315) — the admin lands back on the page they pressed it o
     await signInAs("admin");
     const memberId = await rosa();
     const subscription = "https://elsewhere.example/x";
-    await expect(post({ member: memberId, employee: "1", subscription })).resolves.toBe(`/admin/members/${encodeURIComponent(subscription)}`);
+    await expect(post({ member: memberId, employee: "1", product: PRODUCT, subscription })).resolves.toBe(
+      `/admin/products/${PRODUCT}/members/${encodeURIComponent(subscription)}`,
+    );
   });
 });
 

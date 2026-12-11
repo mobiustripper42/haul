@@ -1,8 +1,9 @@
 // Issue 97, AC7: the footer every page ends with. `await SiteFooter()` read as the tree it returns, with
 // `next/headers` faked, as app/site-header.test.ts reads the header.
 // FARM_CONTACT_EMAIL is set and unset in the environment, which is what `getFarmContactEmail()` reads.
+// Issue 293, AC2: Help sits after Privacy and before Contact, so the farm's contact stays last.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVACY_PATH, TERMS_PATH } from "@core/legal-documents.js";
+import { HELP_PATH, PRIVACY_PATH, TERMS_PATH } from "@core/legal-documents.js";
 import { Button } from "../components/ui/button";
 import { SiteBar } from "../components/ui/site-bar";
 import { emptyRequest } from "./next-headers-fake";
@@ -41,11 +42,11 @@ describe("AC7 — the footer", () => {
   });
 
   it("AC7: Terms goes to TERMS_PATH, Privacy to PRIVACY_PATH, and Contact to exactly mailto:<FARM_CONTACT_EMAIL>, no query", async () => {
-    expect((await render()).buttons.map((button) => button.props.href)).toEqual([TERMS_PATH, PRIVACY_PATH, `mailto:${CONTACT}`]);
+    expect((await render()).buttons.map((button) => button.props.href)).toEqual([TERMS_PATH, PRIVACY_PATH, HELP_PATH, `mailto:${CONTACT}`]);
   });
 
   it("AC7: Terms, Privacy and Contact are quiet links", async () => {
-    expect((await render()).buttons.map((button) => button.props.kind)).toEqual(["quiet", "quiet", "quiet"]);
+    expect((await render()).buttons.map((button) => button.props.kind)).toEqual(["quiet", "quiet", "quiet", "quiet"]);
   });
 
   it.each([
@@ -54,6 +55,6 @@ describe("AC7 — the footer", () => {
   ])("AC7: with FARM_CONTACT_EMAIL %s, Contact is left out, and Terms and Privacy stay", async (_what, value) => {
     vi.stubEnv("FARM_CONTACT_EMAIL", value);
     const { buttons } = await render();
-    expect(buttons.map((button) => button.props.href)).toEqual([TERMS_PATH, PRIVACY_PATH]);
+    expect(buttons.map((button) => button.props.href)).toEqual([TERMS_PATH, PRIVACY_PATH, HELP_PATH]);
   });
 });

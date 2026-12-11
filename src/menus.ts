@@ -2,7 +2,7 @@
 import type { Translator } from "./i18n.js";
 import { SEPARATOR } from "./member-list.js";
 import type { AdminWeek } from "./pickup-week.js";
-import type { ProductOption, ProductOptionType, ProductWithOptions } from "./products.js";
+import { menuTextsType, type ProductOption, type ProductWithOptions } from "./products.js";
 
 /** A kind of dish, a row of `dish_kinds`: configuration the operator edits by SQL (DEC-007), shared by every product. */
 export type DishKind = { id: string; name: string; position: number };
@@ -28,11 +28,6 @@ export const MENU_LIMITS = { name: 100, dish: 100 };
 
 /** The five kinds' names in position order: read by the `supper-club` seed and by the in-memory repository's starting kinds. */
 export const SEED_DISH_KINDS: readonly string[] = ["Protein Main", "Grain or Bread", "Vegetable Side", "Salad", "Soup or Stew"];
-
-/** The product's option type marked `menuTexts`, the one whose options are the meals a menu is read for (issue 243). */
-function menuTextsType(product: ProductWithOptions): ProductOptionType | undefined {
-  return product.optionTypes.find((candidate) => candidate.menuTexts === true);
-}
 
 /**
  * The meals of the product's option type marked `menuTexts`, in position order; `[]` when none is marked.

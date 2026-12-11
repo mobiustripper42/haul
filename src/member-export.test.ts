@@ -2,7 +2,7 @@
 // test sees what a spreadsheet would, whichever way a cell was quoted.
 import { describe, expect, it } from "vitest";
 import { parseCsv } from "./member-export-test-helpers.js";
-import { subscribersCsv } from "./member-export.js";
+import { membersCsvFilename, subscribersCsv } from "./member-export.js";
 import type { Subscriber } from "./ports/repository.js";
 
 const TYPES = ["How many people?", "Which menu?"];
@@ -194,5 +194,26 @@ describe("AC10 — a formula", () => {
     const out = cells({ lastName: typed });
     expectNeutralised(out["Last name"], typed);
     expect(out["First name"]).toBe("Rosa");
+  });
+});
+
+// Issue 292: a season's spreadsheet heads its date column Bought and is named for the product; the Supper Club's keeps Joined
+// (the default, AC9 above) and supper-club-members.csv. Which header and filename each product gets is the route's
+// (app/admin/products/[product]/members.csv/route.test.ts).
+describe("AC6 (issue 292) — a season's spreadsheet", () => {
+  it("AC6: the date column takes the header given, and its cells are still each row's joined date", () => {
+    const [header, first] = parseCsv(subscribersCsv(["Share size"], [row({ options: [{ typeName: "Share size", optionName: "Full share" }] })], "Bought"));
+    expect(header).toEqual(["Last name", "First name", "Email", "Phone", "Share size", "Bought"]);
+    expect(first?.slice(4)).toEqual(["Full share", "2026-12-01"]);
+  });
+
+  it.each([
+    ["Summer CSA 2027", "summer-csa-2027-members.csv"],
+    ["Supper Club", "supper-club-members.csv"],
+    ["Fall  Share — 2026!", "fall-share-2026-members.csv"],
+    ["  (Winter) Crate ", "winter-crate-members.csv"],
+    ["Café Crate", "caf-crate-members.csv"],
+  ])("AC6: the product %j's file is %s", (name, filename) => {
+    expect(membersCsvFilename({ name })).toBe(filename);
   });
 });

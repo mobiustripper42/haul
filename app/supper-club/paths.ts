@@ -21,6 +21,9 @@ export const SUPPER_CLUB_ALREADY_FROM_PAY_PATH = `${SUPPER_CLUB_ALREADY_PATH}?fr
 /** The `payError` value a sold-out refusal lands on, and the only one the page reads as the sold-out notice. */
 export const PAY_ERROR_SOLD_OUT = "soldout";
 
+/** The `payError` values the pay form shows (issue 286), read by the Supper Club's page and /csa. */
+export const PAY_ERRORS = ["consent", "declined", "error"] as const;
+
 /** The farm's own site, where the confirmation sends a member back to. */
 export const FARM_SITE_URL = "https://ohiocityfarm.com";
 

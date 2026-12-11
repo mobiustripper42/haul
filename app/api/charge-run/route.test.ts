@@ -1,5 +1,5 @@
 // Issue 135, AC1 and AC2: the cron route, `GET` with the composition root mocked over the three fakes, as
-// app/admin/members.csv/route.test.ts mocks it, and the real charge run underneath: `runCharges` is wrapped, not
+// app/admin/products/[product]/members.csv/route.test.ts mocks it, and the real charge run underneath: `runCharges` is wrapped, not
 // replaced, so what the route hands it can be read. The run's own cases are src/charge-run.test.ts's; here one charge,
 // one decline and one no-answer go through it, so the events the route is declared to record (app/audit-entry-points.ts)
 // are the ones it records. The clock is pinned with fake Date.
@@ -119,7 +119,7 @@ describe("AC1 — the secret fires the run", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type") ?? "no content-type").toMatch(/^application\/json\b/);
-    const expected: ChargeRunReport = { weekOf: WEEK, enrolled: 3, paid: 1, declined: 1, unknown: 1, dropped: 0, skipped: false, locked: 0 };
+    const expected: ChargeRunReport = { weekOf: WEEK, enrolled: 3, paid: 1, declined: 1, unknown: 1, dropped: 0, skipped: false, locked: 0, told: 0 };
     expect(await response.json()).toEqual(expected);
     expect(Object.fromEntries(services.payments.charges.map((charge) => [charge.customerId, charge.result.outcome]))).toEqual({
       [paid.customerId]: "paid",
@@ -136,7 +136,7 @@ describe("AC1 — the secret fires the run", () => {
     await services.repo.claimCardUpdate(subscriptionId, RUN_AT);
     const row = await services.repo.findPendingCharge(subscriptionId);
     if (!row) throw new Error("the claimed row is gone");
-    const line = chargeLine(product.name, row);
+    const line = chargeLine(product, row);
     await services.payments.charge({
       customerId,
       sourceId: "cnon:card-update",
@@ -250,8 +250,29 @@ describe("issue 174 — AC9: a skipped firing", () => {
     const response = await fire(`Bearer ${SECRET}`);
 
     expect(response.status).toBe(200);
-    const expected: ChargeRunReport = { weekOf: null, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: true, locked: 0 };
+    const expected: ChargeRunReport = { weekOf: null, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: true, locked: 0, told: 0 };
     expect(await response.json()).toEqual(expected);
+  });
+});
+
+// Issue 296, AC8: the admins told about a charge the run can't confirm, counted in the report the route returns, and the
+// event the route is declared to record for it (app/audit-entry-points.ts). What the email says and when it goes is
+// src/charge-run.test.ts's.
+describe("issue 296 — AC8: the report counts the admins' emails", () => {
+  it("AC8: with an admin on file and a charge with no answer, the route's JSON carries told 1, and the run records charge_unknown_told on the admin", async () => {
+    vi.stubEnv("CRON_SECRET", SECRET);
+    const lenny = await services.repo.createMember({ email: "lenny@example.com", role: "admin" });
+    const silent = await subscriber();
+    noAnswerFor(silent.cardId);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await fire(`Bearer ${SECRET}`);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ unknown: 1, told: 1 });
+    expect(services.repo.events().filter((event) => event.kind === "charge_unknown_told")).toEqual([
+      expect.objectContaining({ kind: "charge_unknown_told", memberId: lenny.id }),
+    ]);
   });
 });
 
@@ -277,7 +298,7 @@ describe("issue 340 — every firing is recorded", () => {
 
     const response = await fire(`Bearer ${SECRET}`);
 
-    const report: ChargeRunReport = { weekOf: WEEK, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: false, locked: 0 };
+    const report: ChargeRunReport = { weekOf: WEEK, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: false, locked: 0, told: 0 };
     expect(await response.json()).toEqual(report);
     expect(services.repo.events()).toEqual([{ kind: "charge_run", path: "/api/charge-run", detail: { report }, actor: CHARGE_RUN_ACTOR }]);
   });
@@ -289,7 +310,7 @@ describe("issue 340 — every firing is recorded", () => {
 
     await fire(`Bearer ${SECRET}`);
 
-    const report: ChargeRunReport = { weekOf: null, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: true, locked: 0 };
+    const report: ChargeRunReport = { weekOf: null, enrolled: 0, paid: 0, declined: 0, unknown: 0, dropped: 0, skipped: true, locked: 0, told: 0 };
     expect(services.repo.events()).toEqual([{ kind: "charge_run", path: "/api/charge-run", detail: { report }, actor: CHARGE_RUN_ACTOR }]);
   });
 

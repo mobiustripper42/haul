@@ -9,19 +9,22 @@ import { setEmployeeMark } from "./members/actions";
 /**
  * Issue 315: the Employee card, the same on the account page and the subscriber's page: whether the person is an
  * employee, and one button that flips the mark. An admin counts as an employee with no mark, so the card says so and
- * has no button. `subscriptionId`, given, is posted back so the admin returns to the subscriber's page.
+ * has no button. `productId` and `subscriptionId`, given, are posted back so the admin returns to the subscriber's page, which
+ * names its product in its address (issue 385).
  */
 export function EmployeeMark({
   t,
   memberId,
   employee,
   role,
+  productId,
   subscriptionId,
 }: {
   t: Translator;
   memberId: string;
   employee?: boolean;
   role: Role;
+  productId?: string;
   subscriptionId?: string;
 }): ReactNode {
   const marked = employee === true;
@@ -33,6 +36,7 @@ export function EmployeeMark({
         <form action={setEmployeeMark}>
           <input type="hidden" name="member" value={memberId} />
           <input type="hidden" name="employee" value={marked ? "0" : "1"} />
+          {productId !== undefined && <input type="hidden" name="product" value={productId} />}
           {subscriptionId !== undefined && <input type="hidden" name="subscription" value={subscriptionId} />}
           <Button kind="secondary" type="submit">
             {t(marked ? "admin.member.unmarkEmployee" : "admin.member.markEmployee")}

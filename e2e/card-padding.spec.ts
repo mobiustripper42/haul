@@ -5,9 +5,10 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { runSeed } from "../db/seed.js";
 import { SQUARE_SANDBOX_VALUES } from "../src/adapters/square-payments.js";
+import { adminProductPath } from "../src/admin-paths.js";
 import { en } from "../src/messages/en.js";
 import { e2eDatabaseUrl } from "./database";
-import { expect, signIn, test } from "./fixtures";
+import { expect, signIn, supperClubId, test } from "./fixtures";
 
 const ERIC = "eric@ocf.xx";
 const LENNY = "lenny@ocf.xx";
@@ -134,7 +135,7 @@ test.describe("AC2 — a divided list adds no space at its ends", () => {
 
   test("AC2: admin Weeks' list has no space above its first row or below its last, and the rows between keep theirs", async ({ page, request }) => {
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin/weeks");
+    await page.goto(adminProductPath(await supperClubId(), "weeks"));
 
     await expectDivided(listInCard(page));
   });
@@ -142,7 +143,7 @@ test.describe("AC2 — a divided list adds no space at its ends", () => {
   test("AC2: the Menus list has no space above its first row or below its last, and the rows between keep theirs", async ({ page, request }) => {
     await runSeed("menus", e2eDatabaseUrl());
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin/menus");
+    await page.goto(adminProductPath(await supperClubId(), "menus"));
 
     await expectDivided(listInCard(page));
   });
@@ -151,7 +152,7 @@ test.describe("AC2 — a divided list adds no space at its ends", () => {
     mobileOnly(testInfo, "the stacked members list is drawn below 720px only");
     await runSeed("subscribers", e2eDatabaseUrl());
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin");
+    await page.goto(adminProductPath(await supperClubId(), "members"));
 
     // Issue 263: the members card, the one holding the search; the never-subscribed card below it has stacked rows too.
     const membersCard = page.locator("section", { has: page.getByLabel(en["admin.members.search"], { exact: true }) });
@@ -194,7 +195,7 @@ test.describe("AC10 — a data table still meets its card's edges", () => {
     await atCriterionWidth(page, testInfo);
     await runSeed("week-lists", e2eDatabaseUrl());
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin/lists");
+    await page.goto(adminProductPath(await supperClubId(), "lists"));
 
     await expectTablesMeetTheirCards(page);
   });
@@ -204,7 +205,7 @@ test.describe("AC10 — a data table still meets its card's edges", () => {
     await atCriterionWidth(page, testInfo);
     await runSeed("subscribers", e2eDatabaseUrl());
     await signIn(page, request, LENNY, "/admin");
-    await page.goto("/admin");
+    await page.goto(adminProductPath(await supperClubId(), "members"));
 
     await expectTablesMeetTheirCards(page);
   });

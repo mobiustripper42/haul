@@ -8,6 +8,9 @@ export type ProductOption = { id: string; name: string; priceCents: number; posi
 /** `menuTexts` marks the type whose options each get a menu text (issue 140), at most one per product; absent reads as false. */
 export type ProductOptionType = { id: string; name: string; position: number; menuTexts?: boolean; options: ProductOption[] };
 
+/** How a product is charged: each week, or once up front (issue 282). */
+export type Billing = "weekly" | "prepaid";
+
 export type ProductWithOptions = {
   id: string;
   name: string;
@@ -15,6 +18,18 @@ export type ProductWithOptions = {
   firstPickupDate: string;
   cutoffWeekday: number;
   cutoffTime: string;
+  /** Issue 282: absent reads as weekly. */
+  billing?: Billing;
+  /** Issue 282: `YYYY-MM-DD`; absent reads as null. */
+  lastPickupDate?: string | null;
+  /** Issue 282: absent reads as null. */
+  salesOpen?: Date | null;
+  /** Issue 282: absent reads as null. */
+  salesClose?: Date | null;
+  /** Issue 283: the first pickup day, in days from the week's Sunday; absent reads as 0. */
+  pickupFirstOffset?: number;
+  /** Issue 283: the last pickup day, in days from the week's Sunday; absent reads as 1. */
+  pickupLastOffset?: number;
   optionTypes: ProductOptionType[];
 };
 
@@ -57,6 +72,54 @@ export function cheapestChoices(product: ProductWithOptions): { choices: Record<
 /** The one comparison of held spots with the cap: a cap lowered below the count still reads as sold out. */
 export function isSoldOut(product: { cap: number }, held: number): boolean {
   return held >= product.cap;
+}
+
+/**
+ * Whether a product is on sale at `now` (issue 282): `not_open` before `salesOpen`, `closed` from `salesClose` on, `open`
+ * otherwise. The window is half-open, so `now` equal to `salesOpen` is open; a bound that is null or absent never limits.
+ */
+export function salesState(product: Pick<ProductWithOptions, "salesOpen" | "salesClose">, now: Date): "not_open" | "open" | "closed" {
+  if (product.salesOpen && now.getTime() < product.salesOpen.getTime()) return "not_open";
+  if (product.salesClose && now.getTime() >= product.salesClose.getTime()) return "closed";
+  return "open";
+}
+
+/** Every price the picks can come to: the sum of one option from each type. */
+export function pricesOf(product: ProductWithOptions): number[] {
+  let sums = new Set([0]);
+  for (const type of product.optionTypes) {
+    sums = new Set([...sums].flatMap((sum) => type.options.map((option) => sum + option.priceCents)));
+  }
+  return [...sums];
+}
+
+/** Whether the product is charged once up front (issue 282; DEC-064): the one test of the charge type, absent reading as weekly. */
+export function isPrepaid(product: Pick<ProductWithOptions, "billing">): boolean {
+  return product.billing === "prepaid";
+}
+
+/** The product's option type marked `menuTexts`, the one whose options are the meals a menu is read for (issue 243). */
+export function menuTextsType(product: ProductWithOptions): ProductOptionType | undefined {
+  return product.optionTypes.find((candidate) => candidate.menuTexts === true);
+}
+
+/** An admin section a product can have, in the header's order (issue 291). */
+export type AdminSection = "members" | "menus" | "weeks" | "lists";
+
+/**
+ * The admin sections the product has, in the header's order (issue 291): Members always, Menus when one of its option types has
+ * menu texts, Weeks and Weekly lists when it is not prepaid. The header's links and the pages' 404 guard both read it.
+ */
+export function adminSections(product: ProductWithOptions): AdminSection[] {
+  const sections: AdminSection[] = ["members"];
+  if (menuTextsType(product)) sections.push("menus");
+  if (!isPrepaid(product)) sections.push("weeks", "lists");
+  return sections;
+}
+
+/** Whether the product's last pickup day is before `today`, Cleveland's date (issue 291): the product list's Past. */
+export function hasEnded(product: ProductWithOptions, today: string): boolean {
+  return product.lastPickupDate != null && product.lastPickupDate < today;
 }
 
 /** The Supper Club product. It is seeded data, so a database without it is broken, not empty. */

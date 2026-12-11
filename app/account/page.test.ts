@@ -21,10 +21,12 @@ import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { createTranslator, pluralKey, type Language, type MessageKey } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
 import { formatUsdWhole } from "@core/money.js";
-import { pickupWeek, pickupWhereLine, weekTitle, type ChangedWeek } from "@core/pickup-week.js";
+import { mealLabel } from "@core/member-list.js";
+import { firstWeek, formatPickupDate, monthDay, pickupWeek, pickupWhereLine, weekdayName, weekTitle, type ChangedWeek } from "@core/pickup-week.js";
 import type { Card } from "@core/ports/payments.js";
 import type { PendingSignup } from "@core/ports/repository.js";
-import type { ProductWithOptions } from "@core/products.js";
+import type { ProductInput, ProductWithOptions } from "@core/products.js";
+import { seasonPickupDays } from "@core/season.js";
 import { hashCode } from "@core/sign-in/code.js";
 import { EMPLOYEE_DISCOUNT_PERCENT_KEY } from "@core/settings.js";
 import { signSession } from "@core/sign-in/session.js";
@@ -32,18 +34,22 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { ButtonRow } from "../../components/ui/button-row";
 import { Card as CardBox } from "../../components/ui/card";
+import { Eyebrow } from "../../components/ui/eyebrow";
 import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Notice } from "../../components/ui/notice";
 import { OptionPicker } from "../../components/ui/option-picker";
+import { TwoColumns } from "../../components/ui/two-columns";
 import { emptyRequest } from "../next-headers-fake";
-import { alertTexts, attributesOf, findAll, redirectOf, screenMarkup, sentencesOf, textsOf } from "../screen-test-helpers";
+import { alertTexts, attributesOf, escapeRegExp, findAll, redirectOf, screenMarkup, sentencesOf, textsOf } from "../screen-test-helpers";
 import { SiteHeader } from "../site-header";
 import { SUBSCRIPTION_BADGES } from "../subscription-badges";
 import { EmployeeBadge } from "../admin/employee-badge";
+import { SUPPER_CLUB_PATH } from "../supper-club/paths";
 import { addSupperClub } from "../admin/subscribers-fixture";
 import { payDeclinedWeek } from "./declined-fixture";
 import { keepOldEmail } from "./details-actions";
+import { MARKER_BADGES } from "./week-markers";
 import Account from "./page";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
@@ -72,6 +78,11 @@ vi.mock("../services", () => ({
   getSessionSecret: () => services.secret,
 }));
 vi.mock("../site-header", () => ({ SiteHeader: vi.fn(async () => createElement("header", null, "the header")) }));
+// Issue 288: TwoColumns as built, watched, so a test can read what the page puts in each column whatever draws it.
+vi.mock("../../components/ui/two-columns", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../components/ui/two-columns")>();
+  return { TwoColumns: vi.fn(actual.TwoColumns) };
+});
 vi.mock("./details-actions", () => {
   const action = (name: string) => Object.assign(async () => {}, { $$FORM_ACTION: () => ({ name: `$ACTION_ID_${name}`, action: name }) });
   return {
@@ -187,7 +198,7 @@ const render = async (query?: Query) => {
 const namesNoWeek = (text: string): boolean => [FEB_7, FEB_14].every((weekOf) => !text.includes(titleOf(weekOf)));
 
 /** The title of the week of `weekOf` as the page's language writes it, with its row's days. */
-const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(weekOf, changed), "en");
+const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(product, weekOf, changed), "en");
 
 /** The page's two columns, left first: each outermost div holding exactly one Card. */
 const columnsOf = (element: ReactElement): ReactElement[] => {
@@ -229,8 +240,9 @@ describe("AC1 (issue 136) — /account, signed out", () => {
 // Issue 260: a member who never joined stays on the page. Who counts as never joined is requireAccount's
 // (./subscriber.test.ts), so here it is one with no subscription; what the Notice is is noSupperClubNotice's
 // (./no-supper-club-notice.test.ts), so here it is read by its lead's catalog line. Which Notice shows, or none, is a choice.
+// Issue 98, AC8: it is the no-product Notice, whose lead is `account.noProduct` and whose one button goes to `/`.
 describe("AC4 (issue 260) — /account, a member who never joined", () => {
-  const NEVER_JOINED = t("account.noSupperClub");
+  const NEVER_JOINED = t("account.noProduct");
 
   /** Ada, signed in, with no subscription. */
   const neverAda = async (): Promise<Member> => {
@@ -265,7 +277,7 @@ describe("AC4 (issue 260) — /account, a member who never joined", () => {
     const { element, html } = await stays();
     expect(findAll(element, CardBox)).toHaveLength(1);
     expect(findAll(element, Badge)).toEqual([]);
-    expect(linksOf(html)).toEqual(["/supper-club"]);
+    expect(linksOf(html)).toEqual(["/"]);
     expect(actionsOf(html)).toEqual(["saveDetails"]);
   });
 
@@ -363,7 +375,7 @@ describe("AC3b (issue 136) — the next pickup", () => {
     signIn(member);
     const { runs, text } = await render();
     expect(text).toContain(titleOf(FEB_7, moved));
-    expect(runs).toContain(pickupWhereLine(t, pickupWeek(FEB_7, moved), "en"));
+    expect(runs).toContain(pickupWhereLine(t, pickupWeek(product, FEB_7, moved), "en"));
   });
 
   it("AC3b: on a closed week's own Monday pickup day the week is still seen as closed, and passed over to the week after", async () => {
@@ -1300,6 +1312,346 @@ describe("issue 238 — the pending-switch line", () => {
     expect(lines).toHaveLength(1);
     const bold = [...(lines[0] ?? "").matchAll(/<strong\b[^>]*>([\s\S]*?)<\/strong>/g)].map(([, inner = ""]) => textsOf(inner).join(" "));
     expect(bold).toEqual(["3–4 people · Vegan"]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 288: a summer share on Your account. The season is the one findSeason gives for today (app/csa/season.test.ts,
+// src/season.test.ts) and the share findSignupConfirmation's (src/adapters/signup-contract.ts); here the page draws what
+// they give. The columns are read from what the page hands TwoColumns, so a card is found whatever draws it. The share card
+// is the left column's Card holding the share's size, and is read by its values, its Eyebrow and its Badge's kind; the
+// Badge's word and the Hint are words, the same in every state, checked at the hand-back. The lines sharePickupLines
+// composes are its own tests' (src/pickup-week.test.ts); here their values: the date, the weekday.
+
+/** The season, picked up on Tuesdays: its first week is May 30's, picked up Tuesday, June 1; its last pickup is October 26. */
+const SEASON: ProductInput = {
+  name: "Harvest Share",
+  cap: 300,
+  billing: "prepaid",
+  firstPickupDate: "2027-06-01",
+  lastPickupDate: "2027-10-31",
+  cutoffWeekday: 1,
+  cutoffTime: "24:00:00",
+  pickupFirstOffset: 2,
+  pickupLastOffset: 2,
+  optionTypes: [
+    {
+      name: "Share size",
+      position: 1,
+      options: [
+        { name: "Full share", priceCents: 79500, position: 1 },
+        { name: "Half share", priceCents: 39500, position: 2 },
+      ],
+    },
+  ],
+};
+
+/** When the share was paid: noon in Cleveland on November 20, a day no other line on the page names. */
+const SHARE_PAID_AT = new Date("2026-11-20T17:00:00.000Z");
+
+/** The member's share of `season` at `size`, for its first week: paid at SHARE_PAID_AT, or, `pending`, Square's answer not yet confirmed. */
+const buyShare = async (member: Member, season: ProductWithOptions, { size = "Full share", pending = false } = {}): Promise<void> => {
+  const option = season.optionTypes[0]?.options.find((candidate) => candidate.name === size);
+  const rows = await services.repo.savePendingSignup({
+    memberId: member.id,
+    productId: season.id,
+    choices: Object.fromEntries(season.optionTypes.map((type) => [type.id, option?.id ?? "no such option"])),
+    firstChargeCents: option?.priceCents ?? 0,
+    weeklyCents: option?.priceCents ?? 0,
+    pickupDate: firstWeek(season),
+    consentText: "I agree to one charge for the season.",
+    consentAt: new Date(SHARE_PAID_AT.getTime() - MINUTE),
+  });
+  if (!pending) await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, SHARE_PAID_AT);
+};
+
+/** What the page handed TwoColumns on its last draw, each column as markup. */
+const columnsMarkup = (): { left: string; right: string } => {
+  const props = vi.mocked(TwoColumns).mock.lastCall?.[0];
+  const markup = (node: ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node));
+  return { left: markup(props?.left), right: markup(props?.right) };
+};
+
+/** The values the share card shows for the member's share of `season`, as the repository and the season's row give them. */
+const shareValues = async (member: Member, season: ProductWithOptions) => {
+  const confirmation = await services.repo.findSignupConfirmation(member.id, season.id);
+  const days = seasonPickupDays(season);
+  if (!confirmation || !days) throw new Error("no paid share, or a season with no last pickup date");
+  return {
+    size: mealLabel(confirmation.options),
+    firstPickup: formatPickupDate(confirmation.firstDay, "en"),
+    weekday: weekdayName(confirmation.firstDay, "en"),
+    first: monthDay(days.first, "en"),
+    last: monthDay(days.last, "en"),
+    year: days.last.slice(0, 4),
+    paid: monthDay(confirmation.chargedDate, "en"),
+  };
+};
+
+/** Spaces as sentencesOf leaves them: every run of white space, a non-breaking one included, one space. */
+const flat = (text: string): string => text.replace(/\s+/g, " ");
+
+/** The left column's Card holding `size`, or undefined. */
+const shareCardIn = (left: string, size: string): string | undefined => sectionsOf(left).find((section) => textsOf(section).includes(size));
+
+/** The text of each Eyebrow, of either tone, in `markup`. */
+const eyebrowTexts = (markup: string): string[] =>
+  (["teal", "muted"] as const).flatMap((tone) => {
+    const open = renderToStaticMarkup(createElement(Eyebrow, { tone, children: "" })).split("")[0] ?? "";
+    return [...markup.matchAll(new RegExp(`${escapeRegExp(open)}([\\s\\S]*?)</span>`, "g"))].map(([, inner = ""]) => textsOf(inner).join(" "));
+  });
+
+/** Whether `markup` holds a Badge of `kind`: an element carrying the class that kind's Badge draws. */
+const holdsBadge = (markup: string, kind: (typeof MARKER_BADGES)["paid"]["kind"]): boolean => {
+  const badge = attributesOf(renderToStaticMarkup(createElement(Badge, { kind, children: "x" })), "span")[0]?.class;
+  expect(badge).toBeDefined();
+  return attributesOf(markup, "span").some((span) => span.class === badge);
+};
+
+/** Your details' form: the one posting to saveDetails, its inner markup. */
+const detailsForm = (html: string): string => formsOf(html).find((form) => form.action === "saveDetails")?.inner ?? "";
+
+/** The inputs named menuEmails in `form`. */
+const menuInputs = (form: string) => attributesOf(form, "input").filter((input) => input.name === "menuEmails");
+
+/** What `form` sends for menuEmails when submitted: a hidden field's value, a ticked box's ("on" with none set). */
+const menuPosted = (form: string): string[] =>
+  menuInputs(form)
+    .filter((input) => input.type === "hidden" || (input.type === "checkbox" && "checked" in input))
+    .map((input) => input.value ?? (input.type === "checkbox" ? "on" : ""));
+
+describe("AC1 (issue 288) — a share holder sees their share on Your account", () => {
+  let season: ProductWithOptions;
+
+  beforeEach(() => {
+    season = services.repo.addProduct(SEASON);
+  });
+
+  /** Ada, signed in, with a paid Full share and no Supper Club; the share card's values. */
+  const shareAda = async () => {
+    const member = await ada();
+    await buyShare(member, season);
+    signIn(member);
+    return shareValues(member, season);
+  };
+
+  it("AC1: the left column holds a Card with the size and a Badge of the paid marker's kind", async () => {
+    const values = await shareAda();
+    await render();
+    const card = shareCardIn(columnsMarkup().left, values.size);
+    expect(card).toBeDefined();
+    expect(holdsBadge(card ?? "", MARKER_BADGES.paid.kind)).toBe(true);
+  });
+
+  it("AC1: the share card's Eyebrow is the season's name, from the product row, read ignoring case", async () => {
+    const values = await shareAda();
+    await render();
+    const card = shareCardIn(columnsMarkup().left, values.size) ?? "";
+    expect(eyebrowTexts(card).map((text) => text.toLowerCase())).toContain(SEASON.name.toLowerCase());
+  });
+
+  it("AC1: the first pickup line names the paid week's first day, and the where line, apart from it, names that weekday", async () => {
+    const values = await shareAda();
+    await render();
+    const sentences = sentencesOf(shareCardIn(columnsMarkup().left, values.size) ?? "");
+    expect(sentences.filter((sentence) => sentence.includes(flat(values.firstPickup)))).toHaveLength(1);
+    expect(sentences.filter((sentence) => sentence.includes(values.weekday) && !sentence.includes(flat(values.firstPickup)))).not.toEqual([]);
+  });
+
+  it("AC1: one line carries the season's first and last pickup days, the last day's year and the day the share was paid", async () => {
+    const values = await shareAda();
+    await render();
+    const sentences = sentencesOf(shareCardIn(columnsMarkup().left, values.size) ?? "");
+    const line = sentences.filter((sentence) => [values.first, values.last, values.year, values.paid].every((value) => sentence.includes(flat(value))));
+    expect(line).toHaveLength(1);
+  });
+
+  it("AC1: for a season running into the next year, the year is the last pickup day's, not the first's", async () => {
+    // November 1, 2027: the Harvest Share ended the day before, so the Winter Share is the current season.
+    vi.setSystemTime(new Date("2027-11-01T17:00:00.000Z"));
+    const winter = services.repo.addProduct({ ...SEASON, name: "Winter Share", firstPickupDate: "2027-11-02", lastPickupDate: "2028-02-29" });
+    const member = await ada();
+    await buyShare(member, winter);
+    signIn(member);
+    const values = await shareValues(member, winter);
+    expect(values.year).toBe("2028");
+    await render();
+    const sentences = sentencesOf(shareCardIn(columnsMarkup().left, values.size) ?? "");
+    const line = sentences.filter((sentence) => [values.first, values.last].every((value) => sentence.includes(flat(value))));
+    expect(line).toHaveLength(1);
+    expect(line[0]).toContain("2028");
+    expect(line[0]).not.toContain("2027");
+  });
+});
+
+describe("AC2 (issue 288) — the share card has nothing to press", () => {
+  it("AC2: the share card holds no button, link, form or field", async () => {
+    const season = services.repo.addProduct(SEASON);
+    const member = await ada();
+    await buyShare(member, season);
+    signIn(member);
+    const { size } = await shareValues(member, season);
+    await render();
+    const card = shareCardIn(columnsMarkup().left, size);
+    expect(card).toBeDefined();
+    expect(["a", "button", "form", "input", "select", "textarea"].flatMap((tag) => attributesOf(card ?? "", tag))).toEqual([]);
+  });
+});
+
+// A member with a share and no Supper Club subscription: findMemberSubscription gives requireAccount null, as for a member
+// who never joined (AC4, issue 260, above), but the page skips the never-joined Notice. The header is faked here, so its
+// Supper Club link is app/site-header.test.ts's.
+describe("AC3, AC4, AC5 (issue 288) — a member with a share and no Supper Club", () => {
+  let season: ProductWithOptions;
+
+  beforeEach(() => {
+    season = services.repo.addProduct(SEASON);
+  });
+
+  /** Ada, signed in, with a paid Full share and no Supper Club subscription; her member and the share's size. */
+  const shareOnlyAda = async (): Promise<{ member: Member; size: string }> => {
+    const member = await ada();
+    await buyShare(member, season);
+    signIn(member);
+    return { member, size: (await shareValues(member, season)).size };
+  };
+
+  it("AC3: the left column holds no Notice", async () => {
+    await shareOnlyAda();
+    await render();
+    expect(alertTexts(columnsMarkup().left)).toEqual([]);
+  });
+
+  it("AC3: the left column's one Card is the share card, and nothing in the columns links to the Supper Club", async () => {
+    const { size } = await shareOnlyAda();
+    await render();
+    const { left, right } = columnsMarkup();
+    expect(sectionsOf(left)).toHaveLength(1);
+    expect(shareCardIn(left, size)).toBeDefined();
+    expect(linksOf(left + right)).not.toContain(SUPPER_CLUB_PATH);
+  });
+
+  it("AC4: Your details' form has no menuEmails checkbox", async () => {
+    await shareOnlyAda();
+    const { html } = await render();
+    expect(detailsForm(html)).not.toBe("");
+    expect(menuInputs(detailsForm(html)).filter((input) => input.type === "checkbox")).toEqual([]);
+  });
+
+  it("AC5: with menu emails stored on, the form carries them in a hidden menuEmails field holding on, so a save keeps them on", async () => {
+    const { member } = await shareOnlyAda();
+    await services.repo.setMenuEmails(member.id, true);
+    const form = detailsForm((await render()).html);
+    expect(menuInputs(form)).toEqual([expect.objectContaining({ type: "hidden", value: "on" })]);
+    expect(menuPosted(form)).toEqual(["on"]);
+  });
+
+  it("AC5: with menu emails stored off, the form sends nothing for menuEmails, so a save keeps them off", async () => {
+    const { member } = await shareOnlyAda();
+    await services.repo.setMenuEmails(member.id, false);
+    expect(menuPosted(detailsForm((await render()).html))).toEqual([]);
+  });
+});
+
+describe("AC6 (issue 288) — a member with both keeps their Supper Club card first", () => {
+  /** Ada, signed in, with an active Supper Club subscription (2 people, Standard) and a paid Full share; the share's size. */
+  const bothAda = async (): Promise<string> => {
+    const season = services.repo.addProduct(SEASON);
+    const { member } = await activeAda();
+    await buyShare(member, season);
+    return (await shareValues(member, season)).size;
+  };
+
+  it("AC6: the left column holds the Supper Club card, then the share card", async () => {
+    const size = await bothAda();
+    await render();
+    const kinds = sectionsOf(columnsMarkup().left).map((section) =>
+      textsOf(section).includes("2 people · Standard") ? "supper club" : textsOf(section).includes(size) ? "share" : "other",
+    );
+    expect(kinds).toEqual(["supper club", "share"]);
+  });
+
+  it("AC6: Your details' form shows the menuEmails checkbox; guards AC4", async () => {
+    await bothAda();
+    const form = detailsForm((await render()).html);
+    expect(menuInputs(form)).toEqual([expect.objectContaining({ type: "checkbox" })]);
+  });
+});
+
+// The page with no share in reach is the page as it was before issue 288: here, for a member who never joined, the
+// never-joined Notice, no share card and the menu checkbox. Each case is drawn before and after the season (and the
+// share) exist, at the same time. Which share is paid is findSignupConfirmation's and which season is current
+// currentSeason's; here each case goes through the page once.
+describe("AC7 (issue 288) — no share, no card", () => {
+  it.each<[string, Date, (member: Member) => Promise<void>]>([
+    [
+      "none bought",
+      NOW,
+      async () => {
+        services.repo.addProduct(SEASON);
+      },
+    ],
+    [
+      "the payment still pending",
+      NOW,
+      async (member) => {
+        await buyShare(member, services.repo.addProduct(SEASON), { pending: true });
+      },
+    ],
+    [
+      "the season's last pickup date passed",
+      // November 1, 2027, noon in Cleveland: the day after the season's last pickup date, October 31.
+      new Date("2027-11-01T16:00:00.000Z"),
+      async (member) => {
+        await buyShare(member, services.repo.addProduct(SEASON));
+      },
+    ],
+  ])("AC7: with %s, the page is the page with no season at all", async (_what, at, arrange) => {
+    vi.setSystemTime(at);
+    const member = await ada();
+    signIn(member);
+    const before = (await render()).html;
+    await arrange(member);
+    expect((await render()).html).toBe(before);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 290: a member holding both products. Who holds both is holdsBoth's (./subscriber.test.ts, which runs its edges);
+// here one accepted and one rejected case go through the page. The Supper Club card is the left column's Card holding the
+// subscription's meal; its label is the Supper Club product row's name, a value, read uppercased as the criterion asks.
+describe("AC1 (issue 290) — the Supper Club card is labelled when a share card sits beside it", () => {
+  /** The left column's Card holding the Supper Club meal, as markup. */
+  const supperClubCard = (): string => sectionsOf(columnsMarkup().left).find((section) => textsOf(section).includes("2 people · Standard")) ?? "";
+
+  /** The text of the Eyebrow, of either tone, that `markup` opens with, or undefined when it opens with anything else. */
+  const leadingEyebrow = (markup: string): string | undefined => {
+    const start = markup.trimStart();
+    for (const tone of ["teal", "muted"] as const) {
+      const open = renderToStaticMarkup(createElement(Eyebrow, { tone, children: "" })).split("</span>")[0] ?? "";
+      if (start.startsWith(open)) return textsOf(start.slice(open.length, start.indexOf("</span>"))).join(" ");
+    }
+    return undefined;
+  };
+
+  it("AC1: given both, the Supper Club card's first element is an Eyebrow holding the Supper Club product's name, uppercased", async () => {
+    const season = services.repo.addProduct(SEASON);
+    const { member } = await activeAda();
+    await buyShare(member, season);
+    await render();
+    const card = supperClubCard();
+    expect(card).not.toBe("");
+    expect(leadingEyebrow(card)).toBe(product.name.toUpperCase());
+  });
+
+  it("AC1: with a Supper Club subscription and no share, the Supper Club card has no Eyebrow", async () => {
+    services.repo.addProduct(SEASON);
+    await activeAda();
+    await render();
+    const card = supperClubCard();
+    expect(card).not.toBe("");
+    expect(leadingEyebrow(card)).toBeUndefined();
+    expect(eyebrowTexts(card)).toEqual([]);
   });
 });
 

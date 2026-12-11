@@ -19,6 +19,10 @@ const LOOKS = {
   locked: OUTLINE,
   /** An account whose email is not confirmed (issue 263): the plain outline, no icon. */
   unconfirmed: OUTLINE,
+  /** A product on sale (issue 291): the success look. */
+  onSale: "bg-sage-soft text-success",
+  /** A product that has ended (issue 291): the plain outline, no icon. */
+  ended: OUTLINE,
   /** A person who counts as a Re:Source Cleveland employee (issue 315): the plain outline, no icon. */
   employee: OUTLINE,
   /** A menu a dish belongs to, Herbivore or Omnivore (issue 322): the plain outline, no icon. */

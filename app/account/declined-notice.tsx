@@ -40,7 +40,7 @@ export async function declinedNotice(subscribed: Subscribed, next: AdminWeek | n
   const declinedRows = await getRepository().listDeclinedCharges(confirmation.subscriptionId);
   const declined = declinedRows.length > 0;
   const declinedWeek = next && declinedRows.find((row) => !row.closed);
-  const declinedLine = declinedWeek && t("account.card.declinedWeek", { week: await weekNamed(getRepository(), product.id, declinedWeek.pickupDate, language) });
+  const declinedLine = declinedWeek && t("account.card.declinedWeek", { week: await weekNamed(getRepository(), product, declinedWeek.pickupDate, language) });
   const notice: ReactElement | null = declined
     ? cardNotice(t, t("account.card.declinedLead"), [t("account.card.declinedBody"), declinedLine].filter(Boolean).join(" "))
     : null;

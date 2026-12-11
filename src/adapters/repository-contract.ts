@@ -566,6 +566,35 @@ export function runRepositoryContract(
       });
     });
 
+    // Issue 296: whether a row's admins were told, by the ledger id the told event holds. Which rows the run tells about
+    // is src/charge-run.test.ts's; here the read's own edges.
+    describe("hasEventForLedger (issue 296)", () => {
+      const LEDGER = "4f9b6a3e-2c1d-4e8f-9a7b-1c2d3e4f5a6b";
+      const OTHER_LEDGER = "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d";
+      const told = (memberId: string, ledgerId: string) => ({ kind: "charge_unknown_told" as const, memberId, detail: { ledgerId } });
+
+      it("AC4: true once an event of the kind carries the ledger id as detail.ledgerId, recorded inside or outside withActor", async () => {
+        const lenny = await repo.createMember({ email: "lenny@example.com", role: "admin" });
+        await repo.recordEvent(told(lenny.id, LEDGER));
+        await repo.withActor({ system: "charge-run" }, (r) => r.recordEvent(told(lenny.id, OTHER_LEDGER)));
+        expect(await repo.hasEventForLedger("charge_unknown_told", LEDGER)).toBe(true);
+        expect(await repo.hasEventForLedger("charge_unknown_told", OTHER_LEDGER)).toBe(true);
+      });
+
+      it("AC4: false for another ledger id, and for another kind carrying the ledger id", async () => {
+        const lenny = await repo.createMember({ email: "lenny@example.com", role: "admin" });
+        const ada = await repo.createMember({ email: "ada@example.com" });
+        await repo.recordEvent(told(lenny.id, LEDGER));
+        await repo.recordEvent({ kind: "charge_outcome_unknown", memberId: ada.id, detail: { ledgerId: OTHER_LEDGER } });
+        expect(await repo.hasEventForLedger("charge_unknown_told", OTHER_LEDGER)).toBe(false);
+        expect(await repo.hasEventForLedger("charge_outcome_unknown", LEDGER)).toBe(false);
+      });
+
+      it("AC4: with no events it is false", async () => {
+        expect(await repo.hasEventForLedger("charge_unknown_told", LEDGER)).toBe(false);
+      });
+    });
+
     // Issue 231: a settings row read by its key. Rows are written by SQL and the seed only, so each adapter's test file
     // hands the contract its own way to write one (`setSetting`).
     describe("readSetting (issue 231)", () => {

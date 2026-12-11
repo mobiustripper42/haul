@@ -7,26 +7,33 @@
 // of it is the call the page makes.
 // Issue 243: History is the page's second list. Its rows are ./history.test.ts's, so a test that reads every row here reads the
 // Upcoming column's.
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
 import { createTranslator, type MessageKey } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
-import { cutoffInstant, formatPickupDate, pickupWeek, weekTitle, type ChangedWeek } from "@core/pickup-week.js";
+import { mealLabel } from "@core/member-list.js";
+import { formatUsdWhole } from "@core/money.js";
+import { cutoffInstant, formatPickupDate, monthDay, pickupWeek, weekTitle, type ChangedWeek } from "@core/pickup-week.js";
 import type { Card } from "@core/ports/payments.js";
-import type { PendingSignup } from "@core/ports/repository.js";
+import type { PendingSignup, SignupConfirmation } from "@core/ports/repository.js";
 import type { ProductWithOptions } from "@core/products.js";
+import { seasonPickupDays } from "@core/season.js";
 import { signSession } from "@core/sign-in/session.js";
 import { Badge, type BadgeKind } from "../../../components/ui/badge";
 import { Button } from "../../../components/ui/button";
+import { Hint } from "../../../components/ui/hint";
 import { addSupperClub, MENUS, SIZES } from "../../admin/subscribers-fixture";
 import { emptyRequest } from "../../next-headers-fake";
 import { ACCOUNT_CARD_PATH } from "../../paths";
-import { alertTexts, attributesOf, textsOf } from "../../screen-test-helpers";
+import { alertTexts, attributesOf, screenMarkup, textsOf } from "../../screen-test-helpers";
 import { SiteHeader } from "../../site-header";
 import { SUBSCRIPTION_BADGES } from "../../subscription-badges";
 import { payDeclinedWeek } from "../declined-fixture";
+import { productLine } from "../product-line";
+import { buyShare, SEASON, SHARE_PAID_AT } from "../share-fixture";
+import { MARKER_BADGES } from "../week-markers";
 import { historyColumn, listItems, upcomingColumn } from "./columns-fixture";
 import UpcomingWeeks from "./page";
 
@@ -119,7 +126,7 @@ const CLOSED_AT = new Date("2027-02-02T15:00:00.000Z");
 const close = (weekOf: string) => services.repo.closePickupWeek(product.id, weekOf, null, CLOSED_AT);
 
 /** The week's title with its ordinary days, as the page's language writes it. */
-const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(weekOf, changed), "en");
+const titleOf = (weekOf: string, changed: ChangedWeek | null = null): string => weekTitle(t, pickupWeek(product, weekOf, changed), "en");
 
 /** The page's markup, and each Upcoming row's runs of text, in order. */
 const render = async (): Promise<{ html: string; rows: string[][] }> => {
@@ -769,5 +776,264 @@ describe("issue 243 — the menus on the weeks", () => {
         [titleOf(FEB_14), STANDARD_DISHES],
       ]);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 289: a member with a paid share in the current season and no Supper Club subscription. Which share is held is
+// loadShare's and which season is current findSeason's (app/csa/season.test.ts); here the page draws what they give. The
+// Upcoming card's lines and the History row's line are the page's choice for this member over the never-joined member's, so
+// they are read by their catalog lines; the first pickup line is sharePickupLines' (src/pickup-week.test.ts), so here its date.
+
+/** Every run of white space, a non-breaking one included, one space. */
+const flat = (text: string): string => text.replace(/\s+/g, " ");
+
+/** The markup inside each Card (a `<section>`), in order. */
+const cardsIn = (markup: string): string[] => [...markup.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)].map((match) => match[1] ?? "");
+
+/** The text of each Hint in `markup`: each span carrying the class a Hint draws, read to its own closing tag, spaces flattened. */
+const hintTexts = (markup: string): string[] => {
+  const hintClass = attributesOf(renderToStaticMarkup(createElement(Hint, { children: "x" })), "span")[0]?.class;
+  expect(hintClass).toBeDefined();
+  const tags = [...markup.matchAll(/<(\/?)span\b([^>]*)>/g)];
+  return tags.flatMap((tag, at) => {
+    if (tag[1] !== "" || attributesOf(`<span${tag[2] ?? ""}>`, "span")[0]?.class !== hintClass) return [];
+    let depth = 0;
+    for (const next of tags.slice(at)) {
+      depth += next[1] === "" ? 1 : -1;
+      if (depth === 0) return [flat(textsOf(markup.slice(tag.index + tag[0].length, next.index)).join(" "))];
+    }
+    return [];
+  });
+};
+
+describe("AC3, AC4 (issue 289) — Upcoming weeks for a member with a share and no Supper Club", () => {
+  let season: ProductWithOptions;
+
+  beforeEach(() => {
+    season = services.repo.addProduct(SEASON);
+  });
+
+  /** Ada, signed in at the clock's time, with a paid Full share and no Supper Club subscription; the share's confirmation. */
+  const shareOnlyAda = async (): Promise<SignupConfirmation> => {
+    const member = await ada();
+    const confirmation = await buyShare(services.repo, member, season);
+    signIn(member);
+    return confirmation;
+  };
+
+  it("AC3: the Upcoming card holds no row and not the empty line: the share's body line, then one Hint of the share's line followed by the first pickup's date", async () => {
+    const confirmation = await shareOnlyAda();
+    const { html, rows } = await render();
+    const column = upcomingColumn(html);
+    expect(rows).toEqual([]);
+    expect(attributesOf(column, "ul")).toEqual([]);
+    const cards = cardsIn(column);
+    expect(cards).toHaveLength(1);
+    const card = cards[0] ?? "";
+    expect(textsOf(card)).not.toContain(t("account.weeks.empty"));
+    expect(textsOf(card)[0]).toBe(t("account.weeks.shareEmpty"));
+    const soon = t("account.weeks.shareSoon");
+    const hints = hintTexts(card).filter((hint) => hint.startsWith(soon));
+    expect(hints).toHaveLength(1);
+    expect(hints[0]?.slice(soon.length)).toContain(flat(formatPickupDate(confirmation.firstDay, "en")));
+  });
+
+  // "Any day from chargedDate on" (the spec's Lead line): from the charge's own Cleveland day to the season's last pickup day.
+  // After it loadShare gives null, the past-season fallback (Phase 4).
+  it.each<[string, Date]>([
+    ["on the day it was paid, a minute after", new Date(SHARE_PAID_AT.getTime() + 60_000)],
+    ["months before its first pickup week", NOW],
+    ["once its first pickup week has passed", new Date("2027-07-14T16:00:00.000Z")],
+    // 03:30 UTC on October 27 is 23:30 on Tuesday, October 26 in Cleveland (EDT): the season's last pickup day.
+    ["late on the season's last pickup day", new Date("2027-10-27T03:30:00.000Z")],
+  ])("AC4: %s, History holds exactly the share's one row: the season's name, the size, the paid badge and the charge, then the share's paid line carrying the day it was paid", async (_when, at) => {
+    expect(seasonPickupDays(season)?.last).toBe("2027-10-26");
+    vi.setSystemTime(at);
+    const confirmation = await shareOnlyAda();
+    const history = historyColumn((await render()).html);
+    const paid = monthDay(confirmation.chargedDate, "en");
+    const rows = listItems(history).map(textsOf);
+    expect(rows).toEqual([
+      [
+        season.name,
+        mealLabel(confirmation.options),
+        t(MARKER_BADGES.paid.key),
+        formatUsdWhole(confirmation.firstChargeCents),
+        t("account.history.sharePaid", { date: paid }),
+      ],
+    ]);
+    expect(flat(rows[0]?.at(-1) ?? "")).toContain(flat(paid));
+    expect(listItems(history)[0]).toContain(renderToStaticMarkup(createElement(Badge, { kind: MARKER_BADGES.paid.kind, children: t(MARKER_BADGES.paid.key) })));
+    expect(textsOf(history)).not.toContain(t("account.history.empty"));
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 290: a member holding both products, a Supper Club subscription and a paid share in the current season. Who holds
+// both is holdsBoth's (../subscriber.test.ts, which runs its edges); here one accepted case of each criterion goes through
+// the page, and the rejected one, a Supper Club member with no share, is the tests above, which read each row whole. The
+// product line is productLine's (../product-line.test.ts), so a row's first line is read against what it draws, and its
+// values, the product's name and the meal, as values. Which picks are in effect for a week is findOptionsForWeeks' and
+// listMemberWeeks' (src/adapters/week-credit-contract.ts) and the week a credit's meal reads upcomingRows'
+// (src/account-weeks.test.ts); here each goes through the page, as the menus' tests above do.
+
+/** The markup inside each Hint in `markup`, in order, as screenMarkup reads it: each span carrying the class a Hint draws, read to its own closing tag. */
+const hintMarkups = (markup: string): string[] => {
+  const hintClass = attributesOf(renderToStaticMarkup(createElement(Hint, { children: "x" })), "span")[0]?.class;
+  expect(hintClass).toBeDefined();
+  const tags = [...markup.matchAll(/<(\/?)span\b([^>]*)>/g)];
+  return tags.flatMap((tag, at) => {
+    if (tag[1] !== "" || attributesOf(`<span${tag[2] ?? ""}>`, "span")[0]?.class !== hintClass) return [];
+    let depth = 0;
+    for (const next of tags.slice(at)) {
+      depth += next[1] === "" ? 1 : -1;
+      if (depth === 0) return [screenMarkup(markup.slice(tag.index + tag[0].length, next.index))];
+    }
+    return [];
+  });
+};
+
+describe("AC2, AC3, AC5 (issue 290) — Upcoming weeks for a member holding both", () => {
+  const FEB_7 = "2027-02-07";
+  const FEB_14 = "2027-02-14";
+  const FEB_21 = "2027-02-21";
+  const FEB_28 = "2027-02-28";
+  const STANDARD = "3–4 people · Standard";
+  const VEGAN = "3–4 people · Vegan";
+
+  let season: ProductWithOptions;
+
+  beforeEach(() => {
+    season = services.repo.addProduct(SEASON);
+  });
+
+  /** Ada, signed in, subscribed from January 3 (3–4 people, Standard) with a card on file, and holding a paid Full share; her subscription's id and the share's confirmation. */
+  const bothAda = async (): Promise<{ subscriptionId: string; share: SignupConfirmation }> => {
+    const member = await ada();
+    const rows = await signup(member, "2027-01-03");
+    await services.repo.confirmSignupRows(rows.ledgerId, `PAYMENT_${rows.ledgerId}`, rows.amountCents, new Date("2026-12-01T17:00:05.000Z"), CARD);
+    const share = await buyShare(services.repo, member, season);
+    signIn(member);
+    return { subscriptionId: rows.subscriptionId, share };
+  };
+
+  /** Ada's picks switched to 3–4 people, Vegan, from `fromWeek` on. */
+  const switchToVegan = async (subscriptionId: string, fromWeek: string): Promise<void> => {
+    const choices = Object.fromEntries(product.optionTypes.map((type) => [type.id, type.options.find((option) => ["3–4 people", "Vegan"].includes(option.name))?.id ?? "no such option"]));
+    expect(await services.repo.switchPicks(subscriptionId, choices, fromWeek, 8000)).toBe("switched");
+  };
+
+  /** What productLine draws for the Supper Club and `meal`, as screenMarkup reads it. */
+  const productLineOf = (meal: string): string => screenMarkup(renderToStaticMarkup(createElement(Fragment, null, productLine(t, product.name, meal))));
+
+  /** Each Upcoming row as its title and the markup of its Hints, in order. */
+  const upcomingRows = async (): Promise<{ title: string; hints: string[] }[]> =>
+    listItems(upcomingColumn((await render()).html)).map((row) => ({ title: textsOf(row)[0] ?? "", hints: hintMarkups(row) }));
+
+  /** The row's first line holds the product line for `meal`: what productLine draws, carrying the product's name and the meal as values. */
+  const expectProductLine = (row: { title: string; hints: string[] } | undefined, meal: string): void => {
+    expect(row, "no such row").toBeDefined();
+    const first = row?.hints[0] ?? "";
+    expect(first).toBe(productLineOf(meal));
+    const text = flat(textsOf(first).join(" "));
+    expect(text).toContain(product.name);
+    expect(text).toContain(meal);
+  };
+
+  const rowOf = (rows: { title: string; hints: string[] }[], weekOf: string) => rows.find((row) => row.title === titleOf(weekOf));
+
+  it("AC2: each row's first line is the product line, naming the product and the meal in effect for its week after a switch, and its status line is the second", async () => {
+    const { subscriptionId } = await bothAda();
+    await switchToVegan(subscriptionId, FEB_21);
+    const rows = await upcomingRows();
+    const weeks = sundaysFrom(FEB_7, 12);
+    expect(rows.map((row) => row.title)).toEqual(weeks.map((weekOf) => titleOf(weekOf)));
+    for (const weekOf of weeks) {
+      const row = rowOf(rows, weekOf);
+      expectProductLine(row, weekOf < FEB_21 ? STANDARD : VEGAN);
+      // A coming week's status line names the Monday it is charged at the end of: lineOf's, as before.
+      const charged = new Date(Date.parse(`${weekOf}T00:00:00Z`) - 6 * DAY).toISOString().slice(0, 10);
+      expect(flat(textsOf(row?.hints[1] ?? "").join(" "))).toBe(flat(t("account.weeks.charged", { date: formatPickupDate(charged, "en", "short") })));
+      expect(row?.hints).toHaveLength(2);
+    }
+  });
+
+  it("AC2: a week a week credit has already paid names its paid row's picks, not those switched to since", async () => {
+    const { subscriptionId } = await bothAda();
+    await services.repo.addLedgerRow(subscriptionId, FEB_7, "paid", 4500);
+    await close(FEB_7);
+    await switchToVegan(subscriptionId, FEB_14);
+    expect((await services.repo.enrolWeek(product.id, FEB_14, cutoffInstant(product, FEB_14), 0)).byWeekCredit).toHaveLength(1);
+    const rows = await upcomingRows();
+    expectProductLine(rowOf(rows, FEB_14), STANDARD);
+    expect(flat(textsOf(rowOf(rows, FEB_14)?.hints[1] ?? "").join(" "))).toBe(flat(t("account.weeks.weekCredit")));
+    expectProductLine(rowOf(rows, FEB_21), VEGAN);
+  });
+
+  it("AC2: a week an unspent week credit lands on names the picks for the week it was granted for, not those switched to since", async () => {
+    // February 14 paid, then closed: its week credit lands on February 21.
+    const { subscriptionId } = await bothAda();
+    await services.repo.addLedgerRow(subscriptionId, FEB_14, "paid", 4500);
+    await close(FEB_14);
+    await switchToVegan(subscriptionId, FEB_21);
+    const rows = await upcomingRows();
+    expectProductLine(rowOf(rows, FEB_21), STANDARD);
+    expect(flat(textsOf(rowOf(rows, FEB_21)?.hints[1] ?? "").join(" "))).toBe(flat(t("account.weeks.weekCredit")));
+    expectProductLine(rowOf(rows, FEB_28), VEGAN);
+  });
+
+  /** The one Upcoming card's markup. */
+  const upcomingCard = (html: string): string => {
+    const cards = cardsIn(upcomingColumn(html));
+    expect(cards).toHaveLength(1);
+    return cards[0] ?? "";
+  };
+
+  /** The Hint carries the share's values: the season's name, the size, and the first pickup's date. */
+  const expectShareHint = (hint: string | undefined, share: SignupConfirmation): void => {
+    expect(hint, "no share Hint").toBeDefined();
+    expect(hint).toContain(season.name);
+    expect(hint).toContain(mealLabel(share.options));
+    expect(hint).toContain(flat(formatPickupDate(share.firstDay, "en")));
+  };
+
+  it("AC3: below the Supper Club list, the Upcoming card holds one Hint carrying the season's name, the share's size and its first pickup date", async () => {
+    const { share } = await bothAda();
+    const card = upcomingCard((await render()).html);
+    expect(listItems(card)).toHaveLength(12);
+    const below = card.slice(card.lastIndexOf("</ul>"));
+    expect(hintTexts(below)).toHaveLength(1);
+    expectShareHint(hintTexts(below)[0], share);
+    expect(hintTexts(card.slice(0, card.lastIndexOf("</ul>"))).filter((hint) => hint.includes(season.name))).toEqual([]);
+  });
+
+  it("AC3: a cancelled member with no week still to come: the card holds the empty line, then the one share Hint, and no list", async () => {
+    const { subscriptionId, share } = await bothAda();
+    await services.repo.cancelSubscription(subscriptionId, NOW);
+    const card = upcomingCard((await render()).html);
+    expect(attributesOf(card, "ul")).toEqual([]);
+    const hints = hintTexts(card);
+    expect(hints).toHaveLength(2);
+    expect(hints[0]).toBe(flat(t("account.weeks.empty")));
+    expectShareHint(hints[1], share);
+  });
+
+  it("AC3: with a Supper Club subscription and no share, nothing follows the list in the Upcoming card", async () => {
+    await subscribedAda();
+    const card = upcomingCard((await render()).html);
+    expect(listItems(card)).toHaveLength(12);
+    expect(textsOf(card.slice(card.lastIndexOf("</ul>")))).toEqual([]);
+  });
+
+  it("AC5: a share-only member's Upcoming card holds one Hint, the share-only one, and no Supper Club row", async () => {
+    const member = await ada();
+    await buyShare(services.repo, member, season);
+    signIn(member);
+    const card = upcomingCard((await render()).html);
+    expect(listItems(card)).toEqual([]);
+    const hints = hintTexts(card);
+    expect(hints).toHaveLength(1);
+    expect(hints[0]?.startsWith(t("account.weeks.shareSoon"))).toBe(true);
   });
 });

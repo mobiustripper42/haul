@@ -83,7 +83,7 @@ Same `production` checkout:
 npm run -s db:seed:supper-club -- "$OWNER_URL" --production
 ```
 
-It refuses unless `products` is empty, so it writes once; afterwards configuration is edited with
+It refuses when the Supper Club is already there, so it writes once; afterwards configuration is edited with
 SQL (DEC-007). Run from `main`, it would write `main`'s dev first-pickup date: `main`'s
 `db/seeds/supper-club.ts` is dev data.
 
@@ -207,6 +207,20 @@ npm run -s db:comp -- <email> "$OWNER_URL" --production
 
 It refuses a member already holding an active Supper Club subscription. `COMPS_COUNT_TOWARD_CAP=true`
 makes comps count toward the cap; unset, they do not.
+
+## Ending a share after a refund in Square
+
+A share can't be cancelled or refunded in the app (issue 361 holds the real cancel). When the farm refunds one in Square,
+the app still shows it active and counts it against the cap, so end it by SQL. Find the share by the member's email, then
+end it (`status` and `cancelled_at` are set together, and the ledger is not touched):
+
+```
+psql "$OWNER_URL" -c "select s.id, s.status from subscriptions s join members m on m.id = s.member_id join products p on p.id = s.product_id where m.email = '<email>' and p.billing = 'prepaid'"
+psql "$OWNER_URL" -c "update subscriptions set status = 'cancelled', cancelled_at = now() where id = '<id>' and status = 'active'"
+```
+
+It should print `UPDATE 1`; `UPDATE 0` means the id is wrong or the share is already ended. The spot is free for the next buyer
+once it is ended, and the member can buy again.
 
 ## Backups and restore
 

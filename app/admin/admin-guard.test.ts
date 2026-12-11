@@ -65,7 +65,7 @@ function unguarded(sources: Record<string, string>): string[] {
 
 describe("AC2 — every entry under app/admin/ calls requireAdmin first", () => {
   it("AC2: the scan reaches the page and the spreadsheet route, so an empty result is not an empty scan", () => {
-    expect(Object.keys(sourcesUnder(ROOT, "app/admin"))).toEqual(expect.arrayContaining(["app/admin/page.tsx", "app/admin/members.csv/route.ts"]));
+    expect(Object.keys(sourcesUnder(ROOT, "app/admin"))).toEqual(expect.arrayContaining(["app/admin/page.tsx", "app/admin/products/[product]/members.csv/route.ts"]));
   });
 
   it("AC2: every page, route and server action in app/admin/ opens with requireAdmin", () => {

@@ -3,7 +3,7 @@
 // src/pickup-week.test.ts; these hold the functions the screen, the actions and signup share.
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "./i18n.js";
-import { checkMove, cutoffDate, cutoffInstant, isMoved, nextWeekFirstDay, pickupWeek, upcomingWeeks, weekTitle, type ChangedWeek } from "./pickup-week.js";
+import { checkMove, cutoffDate, cutoffInstant, monthDay, nextWeekFirstDay, pickupWeek, upcomingWeeks, weekTitle, type ChangedWeek } from "./pickup-week.js";
 import type { ProductWithOptions } from "./products.js";
 
 const product = (over: Partial<ProductWithOptions> = {}): ProductWithOptions => ({
@@ -57,21 +57,21 @@ describe("AC1 — cutoffInstant", () => {
   });
 });
 
-describe("AC10 — isMoved", () => {
+describe("AC10 — a week's moved", () => {
   it("AC10: an ordinary week, its Sunday and the Monday after, is not moved", () => {
-    expect(isMoved(pickupWeek("2027-02-07", null))).toBe(false);
+    expect(pickupWeek(product(), "2027-02-07", null).moved).toBe(false);
   });
 
   it("AC10: a week on Saturday and Sunday is moved", () => {
-    expect(isMoved({ weekOf: "2027-02-07", firstDay: "2027-02-06", lastDay: "2027-02-07" })).toBe(true);
+    expect(pickupWeek(product(), "2027-02-07", week("2027-02-07", { firstDay: "2027-02-06", lastDay: "2027-02-07" })).moved).toBe(true);
   });
 
   it("AC10: a week on its Sunday only is moved", () => {
-    expect(isMoved({ weekOf: "2027-02-07", firstDay: "2027-02-07", lastDay: "2027-02-07" })).toBe(true);
+    expect(pickupWeek(product(), "2027-02-07", week("2027-02-07", { firstDay: "2027-02-07", lastDay: "2027-02-07" })).moved).toBe(true);
   });
 
   it("AC10: a week whose days are put back to its Sunday and Monday is not moved", () => {
-    expect(isMoved(pickupWeek("2027-02-07", week("2027-02-07", { firstDay: "2027-02-07", lastDay: "2027-02-08" })))).toBe(false);
+    expect(pickupWeek(product(), "2027-02-07", week("2027-02-07", { firstDay: "2027-02-07", lastDay: "2027-02-08" })).moved).toBe(false);
   });
 });
 
@@ -81,17 +81,26 @@ describe("AC14 — weekTitle", () => {
 
   // Issue 272, AC5 and AC6: each month held to its day, and a same-month week's last day held to its "and".
   it('AC14: an ordinary week is its two dates: "January 17 and 18"', () => {
-    expect(weekTitle(t, pickupWeek("2027-01-17", null), "en")).toBe("January 17 and 18");
+    expect(weekTitle(t, pickupWeek(product(), "2027-01-17", null), "en")).toBe("January 17 and 18");
   });
 
   it('AC14: a moved week names its days: "Saturday, February 6 and Sunday, February 7"', () => {
-    expect(weekTitle(t, { weekOf: "2027-02-07", firstDay: "2027-02-06", lastDay: "2027-02-07" }, "en")).toBe(
+    expect(weekTitle(t, { weekOf: "2027-02-07", firstDay: "2027-02-06", lastDay: "2027-02-07", moved: true }, "en")).toBe(
       "Saturday, February 6 and Sunday, February 7",
     );
   });
 
   it('AC14: a one-day week is that day only: "Sunday, February 7 only"', () => {
-    expect(weekTitle(t, { weekOf: "2027-02-07", firstDay: "2027-02-07", lastDay: "2027-02-07" }, "en")).toBe("Sunday, February 7 only");
+    expect(weekTitle(t, { weekOf: "2027-02-07", firstDay: "2027-02-07", lastDay: "2027-02-07", moved: true }, "en")).toBe("Sunday, February 7 only");
+  });
+});
+
+// Issue 283: a product picked up on one day of its week, the Thursday before its Sunday, has an ordinary week of one
+// date. Its title is that date alone; a one-day week that is moved still names its day "only" (AC14 above).
+describe("AC7 (issue 283) — an ordinary one-day week is titled by its one date", () => {
+  it.each(["en", "es"] as const)("AC7: the Thursday product's ordinary week of June 13 is titled monthDay of June 10, in %s", (language) => {
+    const ordinary = { weekOf: "2027-06-13", firstDay: "2027-06-10", lastDay: "2027-06-10", moved: false };
+    expect(weekTitle(createTranslator(language), ordinary, language)).toBe(monthDay("2027-06-10", language));
   });
 });
 
@@ -101,11 +110,11 @@ describe("AC5, AC6 (issue 272) — a week's name held together", () => {
   const t = createTranslator("en");
 
   it('AC5: across months each month is held to its day, and nothing holds the "and": "November 30 and December 1"', () => {
-    expect(weekTitle(t, pickupWeek("2025-11-30", null), "en")).toBe("November 30 and December 1");
+    expect(weekTitle(t, pickupWeek(product(), "2025-11-30", null), "en")).toBe("November 30 and December 1");
   });
 
   it('AC6: in a same-month week the month is held to the first day and the last day to its "and": "December 6 and 7"', () => {
-    expect(weekTitle(t, pickupWeek("2026-12-06", null), "en")).toBe("December 6 and 7");
+    expect(weekTitle(t, pickupWeek(product(), "2026-12-06", null), "en")).toBe("December 6 and 7");
   });
 });
 
@@ -263,6 +272,6 @@ describe("AC1, AC2 (issue 309) — a move's last day runs up to the next week's 
   });
 
   it("AC2 (issue 309): the next week's ordinary first day after the week of January 24 is Sunday, January 31", () => {
-    expect(nextWeekFirstDay("2027-01-24")).toBe("2027-01-31");
+    expect(nextWeekFirstDay(product(), "2027-01-24")).toBe("2027-01-31");
   });
 });

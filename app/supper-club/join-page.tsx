@@ -16,8 +16,8 @@ import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Panel } from "../../components/ui/panel";
 import { Photo } from "../../components/ui/photo";
+import { SalesColumns } from "../../components/ui/sales-columns";
 import { SectionTitle } from "../../components/ui/section-title";
-import { Shell } from "../../components/ui/shell";
 import { TextLink } from "../../components/ui/text-link";
 import week1 from "../../public/photos/supper-club-week-1.jpg";
 import { getTranslator } from "../language";
@@ -57,67 +57,68 @@ export async function JoinPage({
   const accountPane = pane === "create-account" || pane === "sign-in";
   if (accountPane && member) redirect(SUPPER_CLUB_PATH);
   const account = pane === "sign-in" ? "sign-in-current" : "sign-in";
-  const wide = pane === "none" ? "" : " wide-only";
   const contact = getFarmContactEmail();
   return (
     <>
       {await SiteHeader({ account, wideOnly: accountPane, ...(pane === "none" ? { current: "supper-club" as const } : {}) })}
-      <Shell width={pane === "none" ? "page" : "pane"}>
-        <section className={`flex min-w-0 flex-1 flex-col gap-5${wide}`}>
-          <div className="flex flex-col gap-2">
-            <Eyebrow tone="muted">{t("supperClub.eyebrow")}</Eyebrow>
-            <Heading>{t("supperClub.title")}</Heading>
-          </div>
-          <Photo file={week1} alt={t("supperClub.photoAlt")} />
-          <p>{t("supperClub.welcome")}</p>
-          <p className="narrow-only">
-            <Button kind="secondary" href="#join">
-              {t("supperClub.jump")}
-            </Button>
-          </p>
-          <Card width="fill">
-            <SectionTitle>{t("supperClub.everyWeek")}</SectionTitle>
-            <BulletList numbered items={EVERY_WEEK.map((key) => t(key))} />
-          </Card>
-          <Panel title={t("supperClub.sampleTitle")}>
-            <Hint>{t("supperClub.sampleNote")}</Hint>
-            <DishRows
-              rows={[
-                {
-                  kind: t("supperClub.sample.protein.kind"),
-                  dishes: [
-                    {
-                      mark: t("supperClub.sampleHerbivore"),
-                      name: t("supperClub.sample.protein.herbivore.name"),
-                      description: t("supperClub.sample.protein.herbivore.description"),
-                    },
-                    { mark: t("supperClub.sampleOmnivore"), name: t("supperClub.sample.protein.omnivore.name") },
-                  ],
-                },
-                ...SAMPLE_KINDS.map((kind) => ({
-                  kind: t(`supperClub.sample.${kind}.kind`),
-                  dishes: [{ name: t(`supperClub.sample.${kind}.name`), description: t(`supperClub.sample.${kind}.description`) }],
-                })),
-              ]}
-            />
-          </Panel>
-          <p>{t("supperClub.atLaunch")}</p>
-          <p>{t("supperClub.someWeeks")}</p>
-          <p>{t("supperClub.signUps")}</p>
-          <p>
-            <strong className="font-semibold">{t("supperClub.pickupWhen")}</strong> {t("supperClub.pickupWhere")}
-          </p>
-          {contact !== undefined && (
-            <p className="text-ink-muted">
-              {t("supperClub.contactLead")} <TextLink href={`mailto:${contact}`}>{contact}</TextLink>
-              {t("supperClub.contactEnd")}
+      {SalesColumns({
+        pane: pane !== "none",
+        rightId: "join",
+        left: (
+          <>
+            <div className="flex flex-col gap-2">
+              <Eyebrow tone="muted">{t("supperClub.eyebrow")}</Eyebrow>
+              <Heading>{t("supperClub.title")}</Heading>
+            </div>
+            <Photo file={week1} alt={t("supperClub.photoAlt")} />
+            <p>{t("supperClub.welcome")}</p>
+            <p className="narrow-only">
+              <Button kind="secondary" href="#join">
+                {t("supperClub.jump")}
+              </Button>
             </p>
-          )}
-        </section>
-        <section id="join" className="min-w-0 flex-1">
-          {children}
-        </section>
-      </Shell>
+            <Card width="fill">
+              <SectionTitle>{t("supperClub.everyWeek")}</SectionTitle>
+              <BulletList numbered items={EVERY_WEEK.map((key) => t(key))} />
+            </Card>
+            <Panel title={t("supperClub.sampleTitle")}>
+              <Hint>{t("supperClub.sampleNote")}</Hint>
+              <DishRows
+                rows={[
+                  {
+                    kind: t("supperClub.sample.protein.kind"),
+                    dishes: [
+                      {
+                        mark: t("supperClub.sampleHerbivore"),
+                        name: t("supperClub.sample.protein.herbivore.name"),
+                        description: t("supperClub.sample.protein.herbivore.description"),
+                      },
+                      { mark: t("supperClub.sampleOmnivore"), name: t("supperClub.sample.protein.omnivore.name") },
+                    ],
+                  },
+                  ...SAMPLE_KINDS.map((kind) => ({
+                    kind: t(`supperClub.sample.${kind}.kind`),
+                    dishes: [{ name: t(`supperClub.sample.${kind}.name`), description: t(`supperClub.sample.${kind}.description`) }],
+                  })),
+                ]}
+              />
+            </Panel>
+            <p>{t("supperClub.atLaunch")}</p>
+            <p>{t("supperClub.someWeeks")}</p>
+            <p>{t("supperClub.signUps")}</p>
+            <p>
+              <strong className="font-semibold">{t("supperClub.pickupWhen")}</strong> {t("supperClub.pickupWhere")}
+            </p>
+            {contact !== undefined && (
+              <p className="text-ink-muted">
+                {t("supperClub.contactLead")} <TextLink href={`mailto:${contact}`}>{contact}</TextLink>
+                {t("supperClub.contactEnd")}
+              </p>
+            )}
+          </>
+        ),
+        children,
+      })}
     </>
   );
 }

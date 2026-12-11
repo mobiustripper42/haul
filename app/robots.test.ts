@@ -3,6 +3,7 @@
 // with `$`, because an Allow matches by prefix: bare /menu would also open /menu-emails/….
 import { PRIVACY_PATH, TERMS_PATH } from "@core/legal-documents.js";
 import { describe, expect, it } from "vitest";
+import { CSA_PATH } from "./csa/paths";
 import { MENU_PATH, PREVIEW_IMAGE } from "./paths";
 import robots from "./robots";
 import { SUPPER_CLUB_PATH } from "./supper-club/paths";
@@ -11,14 +12,24 @@ import { SUPPER_CLUB_PATH } from "./supper-club/paths";
 const list = (value: string | string[] | undefined): string[] => (value === undefined ? [] : [value].flat());
 
 describe("AC2 (issue 334) — robots", () => {
-  it("AC2: one rule, for user agent *, disallows / and allows exactly the four public pages and the preview image, end-anchored", () => {
+  it("AC2, issue 98: one rule, for user agent *, disallows / and allows exactly the six public pages and the preview image, end-anchored", () => {
     const rules = [robots().rules].flat();
     expect(rules).toHaveLength(1);
     const [rule] = rules;
     expect(list(rule?.userAgent)).toEqual(["*"]);
     expect(list(rule?.disallow)).toEqual(["/"]);
-    const anchored = [SUPPER_CLUB_PATH, MENU_PATH, TERMS_PATH, PRIVACY_PATH, PREVIEW_IMAGE.path].map((path) => `${path}$`);
+    const anchored = ["/", SUPPER_CLUB_PATH, CSA_PATH, MENU_PATH, TERMS_PATH, PRIVACY_PATH, PREVIEW_IMAGE.path].map((path) => `${path}$`);
     expect(list(rule?.allow).sort()).toEqual(anchored.sort());
+  });
+});
+
+// Issue 98: the landing page at / and /csa are public, as /supper-club is. `/$` opens / alone: every
+// other path is longer, so it still falls to `Disallow: /`.
+describe("issue 98 — robots opens / and /csa", () => {
+  it("issue 98: / and /csa are allowed, and /account, /csa/continue and /sign-in are not", () => {
+    const allow = [robots().rules].flat().flatMap((rule) => list(rule.allow));
+    const allowed = (path: string) => allow.some((pattern) => allows(pattern, path));
+    expect(["/", CSA_PATH, "/account", `${CSA_PATH}/continue`, "/sign-in"].map(allowed)).toEqual([true, true, false, false, false]);
   });
 });
 

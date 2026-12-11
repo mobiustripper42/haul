@@ -1,5 +1,6 @@
+import { adminProductPath } from "./admin-paths.js";
 import { createTranslator, type Language, type Translator } from "./i18n.js";
-import { noteBlock, renderEmail, type EmailTemplates } from "./email-templates.js";
+import { noteBlock, renderEmail, siteLink, type EmailTemplates } from "./email-templates.js";
 import { menuEmailOffLink } from "./menu-email-link.js";
 import { mealLabel, SEPARATOR } from "./member-list.js";
 import type { Member } from "./members.js";
@@ -7,6 +8,7 @@ import { mealTitle, menuColumns, type Menu } from "./menus.js";
 import {
   addDays,
   clevelandDate,
+  firstWeek,
   formatPickupDate,
   latestCutoffWeek,
   menuEmailDate,
@@ -41,7 +43,6 @@ export type MenuRunDeps = {
   now: Date;
   siteUrl: string;
   accountWeeksUrl: string;
-  adminWeeksUrl: string;
   emailWeekday: number;
   sessionSecret: string;
 };
@@ -78,13 +79,16 @@ export async function currentWeekMenu(
   product: ProductWithOptions,
   now: Date,
 ): Promise<{ week: AdminWeek; menu: Menu | null; sentAt: Date | null } | null> {
-  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, product.firstPickupDate));
+  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, firstWeek(product)));
   const first = weeks[0];
   const week = first ? nextPickup(weeks, first.weekOf) : null;
   if (!week) return null;
   const found = await repo.findWeekMenu(product.id, week.weekOf);
   return { week, menu: found?.menu ?? null, sentAt: found?.sentAt ?? null };
 }
+
+/** The link the admins' alerts carry: the product's Weeks (issue 291), under the site's address. */
+const adminWeeksUrl = (deps: MenuRunDeps, product: ProductWithOptions): string => siteLink(deps.siteUrl, adminProductPath(product.id, "weeks"));
 
 /**
  * The week the menu email goes to (issue 309, DEC-066): the week whose cutoff last passed, found among the listed weeks
@@ -93,7 +97,7 @@ export async function currentWeekMenu(
 async function menuEmailWeek(repo: Repository, product: ProductWithOptions, now: Date): Promise<AdminWeek | null> {
   const weekOf = latestCutoffWeek(product, now);
   if (weekOf === null) return null;
-  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, product.firstPickupDate));
+  const weeks = upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, firstWeek(product)));
   const week = weeks.find((listed) => listed.weekOf === weekOf);
   return week && week.closedAt === null && !pickupOver(week, clevelandDate(now)) ? week : null;
 }
@@ -207,7 +211,7 @@ async function reminderWeeks(
   const today = clevelandDate(now);
   const last = addDays(today, days);
   const weeks: AdminWeek[] = [];
-  for (const week of upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, product.firstPickupDate))) {
+  for (const week of upcomingWeeks(product, now, await repo.listChangedWeeks(product.id, firstWeek(product)))) {
     if (week.closedAt === null && week.firstDay >= today && week.firstDay <= last && (await lacks(week))) weeks.push(week);
   }
   return weeks;
@@ -261,7 +265,7 @@ async function sendMissingMenuReminder(deps: MenuRunDeps, product: ProductWithOp
     values: (_t, language, titles) => ({
       weeks: titles,
       weekday: weekdayName(addDays(A_SUNDAY, deps.emailWeekday), language),
-      link: deps.adminWeeksUrl,
+      link: adminWeeksUrl(deps, product),
     }),
   });
 }
@@ -275,6 +279,6 @@ async function sendMissingNoteReminder(deps: MenuRunDeps, product: ProductWithOp
     template: "missingNote",
     weeks,
     kind: "note_reminder_sent",
-    values: (_t, _language, titles) => ({ weeks: titles, link: deps.adminWeeksUrl }),
+    values: (_t, _language, titles) => ({ weeks: titles, link: adminWeeksUrl(deps, product) }),
   });
 }

@@ -9,7 +9,8 @@ export default defineConfig({
       // Next's build turns an imported image file into its address and its width and height in pixels
       // (`next/image-types/global`); Vite gives a test the bare address. This gives a test the build's
       // shape, so a component is handed what the app hands it. The size is a stand-in, not the file's:
-      // the real one is read in a browser, by e2e/csa.spec.ts. A file that is not there fails the import,
+      // the real one is on the page a real build serves, where e2e/csa.spec.ts holds each drawn photo
+      // to the proportions of the width and height on its element. A file that is not there fails the import,
       // as it fails the build; an import with a query (`?url`, `?raw`) is left to Vite.
       name: "imported-image",
       enforce: "pre" as const,

@@ -1,5 +1,6 @@
 import { digitsOf } from "./phone.js";
 import type { Subscriber } from "./ports/repository.js";
+import type { ProductWithOptions } from "./products.js";
 
 export type SortKey = "name" | "meal" | "joined" | "status";
 export type SortDirection = "asc" | "desc";
@@ -107,4 +108,31 @@ export function sortMembers(rows: MemberRow[], sort: Sort): MemberRow[] {
 export function nextSort(current: Sort, key: SortKey): Sort {
   if (current.key === key) return { key, direction: current.direction === "asc" ? "desc" : "asc" };
   return { key, direction: SORT_CHOICES.find((choice) => choice.key === key)?.direction ?? "asc" };
+}
+
+/** Issue 292: a season's sort choices and their first direction, in the "Sort by" select's order: Name, Share, Bought. */
+export const SHARE_SORT_CHOICES: readonly Sort[] = [
+  { key: "name", direction: "asc" },
+  { key: "meal", direction: "asc" },
+  { key: "joined", direction: "desc" },
+];
+
+/** Issue 292: the subscriptions whose status is `active`, in the order given: a season's share holders over `listSubscribers`' rows. */
+export function activeSubscribers(subscribers: Subscriber[]): Subscriber[] {
+  return subscribers.filter((subscriber) => subscriber.status === "active");
+}
+
+/**
+ * Issue 292: each option of the product's first option type (by position), in position order, with the count of `rows` whose
+ * option of that type is it; zeros included.
+ */
+export function sizeCounts(product: ProductWithOptions, rows: Subscriber[]): { name: string; count: number }[] {
+  const type = [...product.optionTypes].sort((a, b) => a.position - b.position)[0];
+  if (!type) return [];
+  return [...type.options]
+    .sort((a, b) => a.position - b.position)
+    .map((option) => ({
+      name: option.name,
+      count: rows.filter((row) => row.options.some((picked) => picked.typeName === type.name && picked.optionName === option.name)).length,
+    }));
 }

@@ -19,10 +19,12 @@ export type EmailTemplates = {
   missingMenu: { weeks: string; weekday: string; link: string };
   // Issue 231: the reminder to admins that a week has no note.
   missingNote: { weeks: string; link: string };
+  // Issue 296: the admins' email about charges the run could not confirm; `count` and `rows` are already rendered.
+  chargeUnknown: { count: string; rows: string };
 };
 
-/** Issue 341: every email Haul sends, by name: the rendered templates and the signup confirmation, built by hand. */
-export type EmailTemplateName = keyof EmailTemplates | "signupConfirmation";
+/** Issue 341: every email Haul sends, by name: the rendered templates and the two confirmations, built by hand (issue 287's share). */
+export type EmailTemplateName = keyof EmailTemplates | "signupConfirmation" | "shareConfirmation";
 
 const KEYS = {
   signInCode: { subject: "email.signInCode.subject", body: "email.signInCode.body" },
@@ -38,6 +40,7 @@ const KEYS = {
   menuEmail: { subject: "email.menu.subject", body: "email.menu.body", unsubscribe: "email.menu.unsubscribe" },
   missingMenu: { subject: "email.missingMenu.subject", body: "email.missingMenu.body" },
   missingNote: { subject: "email.missingNote.subject", body: "email.missingNote.body" },
+  chargeUnknown: { subject: "email.chargeUnknown.subject", body: "email.chargeUnknown.body" },
 } as const satisfies Record<keyof EmailTemplates, { subject: MessageKey; body: MessageKey; closing?: MessageKey; unsubscribe?: MessageKey }>;
 
 /** The site's address and a path, with one slash between them whatever the address ends in. */

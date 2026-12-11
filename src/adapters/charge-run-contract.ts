@@ -597,6 +597,58 @@ export function runChargeRunContract(
       });
     });
 
+    // Issue 282: a product charged once up front is never enrolled a week, whatever enrolWeek would otherwise write: a
+    // charge, a comp's 0-cent row, a week credit's row or a locked row. The same subscription on BOX, weekly, is enrolled
+    // (the issue 150, 194 and 196 blocks above).
+    describe("AC9 (issue 282) — enrolWeek writes nothing for a prepaid product", () => {
+      const JAN_10 = "2027-01-10";
+      const none = { pending: 0, zeroCents: 0, byWeekCredit: [], locked: [] };
+      let season: ProductWithOptions;
+
+      beforeEach(async () => {
+        season = await addProduct({ ...BOX, name: "Season", billing: "prepaid", lastPickupDate: "2027-10-31" });
+      });
+
+      /** Every week the subscription holds a ledger row for, whatever its status. */
+      const weeksWithRows = async (who: Subscriber): Promise<string[]> => {
+        const weeks = await repo.listMemberWeeks(who.signup.subscriptionId);
+        const pending = (await pendingRows(season)).filter((row) => row.subscriptionId === who.signup.subscriptionId).map((row) => row.pickupDate);
+        return [...pending, ...weeks.paid.map((row) => row.weekOf), ...weeks.skipped, ...weeks.locked, ...weeks.declined];
+      };
+
+      it.each<[string, () => Promise<Subscriber>]>([
+        ["due the week at its picks", () => subscriber({ on: season })],
+        [
+          "comped",
+          async () => {
+            const who = await subscriber({ on: season });
+            await markComped(who.signup.subscriptionId);
+            return who;
+          },
+        ],
+        [
+          "holding an unspent week credit",
+          async () => {
+            const who = await subscriber({ on: season });
+            await repo.closePickupWeek(season.id, EARLIER, "Kitchen flooded", CLOSED_AT);
+            return who;
+          },
+        ],
+        [
+          "holding a declined row for an earlier week",
+          async () => {
+            const who = await subscriber({ on: season, firstWeek: JAN_10 });
+            await addLedgerRow(who.signup.subscriptionId, EARLIER, "declined", 5000);
+            return who;
+          },
+        ],
+      ])("AC9: an active subscription to a prepaid product %s gets nothing: every count 0, and no row for the week", async (_shown, make) => {
+        const who = await make();
+        expect(await enrol(WEEK, season)).toEqual(none);
+        expect(await weeksWithRows(who)).not.toContain(WEEK);
+      });
+    });
+
     // Issue 316: enrolWeek takes the employee discount as an argument and applies it in its own SQL, a second copy of
     // discountedCents' arithmetic (src/employee-discount.test.ts owns its edges) and of isEmployee's rule. These hold the
     // copies to the rule, on both adapters: who is an employee, the odd-cent rounding, the mark as it stands at enrolment,
@@ -832,6 +884,27 @@ export function runChargeRunContract(
     });
 
     // The delete's repository conditions; its date condition, the week's pickup over, is the run's.
+    // Issue 283: a product picked up the Thursday before its week's Sunday. Its week of June 13 is Thursday, June 10
+    // alone, so a pending row for that week's last pickup day is June 10. The row here is a signup's, its charge out.
+    describe("AC6 (issue 283) — a pending row's last pickup day is its product's", () => {
+      const JUNE_13 = "2027-06-13";
+      let thursday: ProductWithOptions;
+      let stranded: Subscriber;
+
+      beforeEach(async () => {
+        thursday = await addProduct({ ...BOX, name: "Thursday", firstPickupDate: "2027-06-10", pickupFirstOffset: -3, pickupLastOffset: -3 });
+        stranded = await subscriber({ on: thursday, firstWeek: JUNE_13, paid: false });
+      });
+
+      it("AC6: listPendingCharges gives the Thursday product's pending row for June 13 its last pickup day, June 10", async () => {
+        expect((await pendingRows(thursday)).map((row) => [row.ledgerId, row.pickupDate, row.lastPickupDay])).toEqual([[stranded.signup.ledgerId, JUNE_13, "2027-06-10"]]);
+      });
+
+      it("AC6: findPendingCharge gives the same row its last pickup day, June 10", async () => {
+        expect(await repo.findPendingCharge(stranded.signup.subscriptionId)).toMatchObject({ ledgerId: stranded.signup.ledgerId, pickupDate: JUNE_13, lastPickupDay: "2027-06-10" });
+      });
+    });
+
     describe("AC4a — dropClosedWeekRow", () => {
       it.each(["active", "cancelled"] as const)("AC4a: a pending row on an %s subscription in a closed week is deleted: true, and it is gone", async (status) => {
         const ada = await subscriber();

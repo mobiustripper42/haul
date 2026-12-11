@@ -24,8 +24,9 @@ export default defineConfig({
   ],
   webServer: {
     command: `./node_modules/.bin/next dev --webpack --port ${PORT}`,
-    // Not `/`: it redirects to /supper-club, which 500s on an empty e2e database until a test's fixture seeds it.
-    url: `${baseURL}/sign-in`,
+    // A URL that reads no database: Playwright waits on it before globalSetup creates and migrates the e2e database,
+    // and every page's header reads the current season (issue 98), so a page here 500s on a fresh database forever.
+    url: `${baseURL}/robots.txt`,
     reuseExistingServer: !ci,
     timeout: 120_000,
     env: {

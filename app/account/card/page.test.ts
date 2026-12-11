@@ -24,6 +24,7 @@ import { emptyRequest } from "../../next-headers-fake";
 import { Notice } from "../../../components/ui/notice";
 import { alertTexts, attributesOf, findAll, sentencesOf, textsOf } from "../../screen-test-helpers";
 import { SiteHeader } from "../../site-header";
+import { buyShare, SEASON } from "../share-fixture";
 import { CardForm } from "./card-form";
 import UpdateCard from "./page";
 
@@ -130,7 +131,7 @@ const cardFormOf = (element: ReactNode) => findAll(element, CardForm)[0]?.props 
 const hrefsOf = (html: string): string[] => attributesOf(html, "a").map((link) => link.href ?? "");
 const noticeIcons = (element: ReactNode) => findAll(element, Notice).map((notice) => notice.props.icon);
 
-const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(weekOf, null), "en");
+const titleOf = (weekOf: string): string => weekTitle(t, pickupWeek(product, weekOf, null), "en");
 
 /**
  * The weekly run's row, not settled, on Ada's subscription: her member linked to a Square customer, as every active one is,
@@ -168,14 +169,15 @@ describe("AC8 (issue 219) — the header on /account/card", () => {
 
 describe("AC2 — who reaches /account/card, and what it shows", () => {
   // Issue 260: a member with no active subscription stays here. What the Notice is is noSupperClubNotice's
-  // (../no-supper-club-notice.test.ts), so here it is which one, by its lead's catalog line, and where its button goes.
-  /** The page drawn with `query` sends nobody anywhere and holds the back link, then the heading, then the one Notice with `lead` and its link to /supper-club, and no card, card-on-file line or form. Its markup. */
-  const expectNoticePage = async (query: Parameters<typeof render>[0], lead: string): Promise<string> => {
+  // (../no-supper-club-notice.test.ts), so here it is which one, by its lead's catalog line, and where its button goes:
+  // `/` for the no-product Notice a member who never joined gets (issue 98, AC8), /supper-club for the cancelled one.
+  /** The page drawn with `query` sends nobody anywhere and holds the back link, then the heading, then the one Notice with `lead` and its link to `href`, and no card, card-on-file line or form. Its markup. */
+  const expectNoticePage = async (query: Parameters<typeof render>[0], lead: string, href: string): Promise<string> => {
     await expect(UpdateCard({ searchParams: Promise.resolve(query ?? {}) })).resolves.toBeDefined();
     const { element, html, sentences } = await render(query);
     expect(findAll(element, Notice).map(({ props }) => props.lead)).toEqual([lead]);
-    expect(hrefsOf(html)).toEqual(["/account", "/supper-club"]);
-    const at = ['href="/account"', "<h1", 'role="alert"', 'href="/supper-club"'].map((mark) => html.indexOf(mark));
+    expect(hrefsOf(html)).toEqual(["/account", href]);
+    const at = ['href="/account"', "<h1", 'role="alert"', `href="${href}"`].map((mark) => html.indexOf(mark));
     expect(at.every((n, i) => n >= 0 && (i === 0 || n > (at[i - 1] ?? -1)))).toBe(true);
     expect(html).not.toMatch(/<section\b|<form\b|<button\b/);
     expect(sentences.some((sentence) => sentence.startsWith(ON_FILE_OPENS))).toBe(false);
@@ -190,7 +192,7 @@ describe("AC2 — who reaches /account/card, and what it shows", () => {
     const heading = headingOf((await render()).html);
     await services.repo.cancelSubscription(subscriptionId, NOW);
     vi.mocked(SiteHeader).mockClear();
-    expect(headingOf(await expectNoticePage({}, t("account.cancelledNotice")))).toBe(heading);
+    expect(headingOf(await expectNoticePage({}, t("account.cancelledNotice"), "/supper-club"))).toBe(heading);
     expect(SiteHeader).toHaveBeenCalledWith(expect.objectContaining({ current: "account" }));
   });
 
@@ -200,9 +202,9 @@ describe("AC2 — who reaches /account/card, and what it shows", () => {
     await services.repo.addLedgerRow(subscriptionId, JAN_31, "declined", 4500);
     await runsRow(member, subscriptionId);
     await services.repo.cancelSubscription(subscriptionId, NOW);
-    const html = await expectNoticePage({}, t("account.cancelledNotice"));
+    const html = await expectNoticePage({}, t("account.cancelledNotice"), "/supper-club");
     for (const query of [{ state: "saved" }, { state: "paid", row: paid }, { state: "paidNoCard", row: paid }, { state: "declined" }, { state: "unknown" }, { state: "error" }]) {
-      expect(await expectNoticePage(query, t("account.cancelledNotice"))).toBe(html);
+      expect(await expectNoticePage(query, t("account.cancelledNotice"), "/supper-club")).toBe(html);
     }
   });
 
@@ -217,7 +219,7 @@ describe("AC2 — who reaches /account/card, and what it shows", () => {
 
   it("AC8 (issue 260): a member who never joined gets the back link to /account, the heading and the never-joined Notice, whatever the query says; no card form", async () => {
     signIn(await services.repo.saveAccount({ email: "ada@example.com", firstName: "Ada", lastName: "Lovelace", phone: "(216) 555-0134", language: "en" }));
-    for (const query of [{}, { state: "saved" }, { state: "error" }, { state: "unknown" }]) await expectNoticePage(query, t("account.noSupperClub"));
+    for (const query of [{}, { state: "saved" }, { state: "error" }, { state: "unknown" }]) await expectNoticePage(query, t("account.noProduct"), "/");
   });
 
   it("AC2: with no card's brand stored, the On file now line is left out; the rest of the page stays", async () => {
@@ -478,6 +480,34 @@ describe("AC8, AC10, AC11, AC26 (issue 254) — a charge out, the weekly run's r
     const { element, html } = await render({ state: "error" });
     expect(alertTexts(html)).toEqual([t("supperClub.retryNotice")]);
     expect(cardFormOf(element)).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Issue 289: a member with a paid share in the current season and no Supper Club subscription stays here (DEC-055). Which
+// share is held is loadShare's; which Notice the page draws for this member over the never-joined one is a choice, so its
+// lead and body are read by their catalog lines.
+describe("AC5 (issue 289) — Update your card, for a member with a share and no Supper Club", () => {
+  /** The page's one h1's words. */
+  const headingOf = (html: string): string => [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].map(([, inner = ""]) => textsOf(inner).join(" ")).join(" | ");
+
+  it("AC5: whatever the query says, the back link to /account, the heading an active member sees, then one info Notice with the share's lead and body and no button; no card form", async () => {
+    await subscribedAda();
+    const heading = headingOf((await render()).html);
+    const shari = await services.repo.createMember({ email: "shari@example.com" });
+    await buyShare(services.repo, shari, services.repo.addProduct(SEASON));
+    signIn(shari);
+    for (const query of [{}, { state: "saved" }, { state: "paid", row: "no such row" }, { state: "paidNoCard", row: "no such row" }, { state: "declined" }, { state: "unknown" }, { state: "error" }]) {
+      const { element, html } = await render(query);
+      expect(findAll(element, Notice).map(({ props }) => [props.icon, props.lead, props.action])).toEqual([["info", t("account.card.shareLead"), undefined]]);
+      expect(alertTexts(html)).toEqual([`${t("account.card.shareLead")} ${t("account.card.shareBody")}`]);
+      expect(hrefsOf(html)).toEqual(["/account"]);
+      const at = ['href="/account"', "<h1", 'role="alert"'].map((mark) => html.indexOf(mark));
+      expect(at.every((n, i) => n >= 0 && (i === 0 || n > (at[i - 1] ?? -1)))).toBe(true);
+      expect(headingOf(html)).toBe(heading);
+      expect(html).not.toMatch(/<section\b|<form\b|<button\b/);
+      expect(cardFormOf(element)).toBeUndefined();
+    }
   });
 });
 

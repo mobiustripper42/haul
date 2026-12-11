@@ -24,8 +24,9 @@ const STATES = ["admin.member.employeeNo", "admin.member.employeeYes", "admin.me
 
 const MEMBER_ID = "0b6c9f4e-2a51-4c8e-9d3f-5a7e1c2b8d40";
 const SUBSCRIPTION_ID = "6f1d2c3b-4a5e-4f60-8b7a-9c0d1e2f3a4b";
+const PRODUCT_ID = "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a98";
 
-type Props = { employee?: boolean; role: Role; subscriptionId?: string };
+type Props = { employee?: boolean; role: Role; productId?: string; subscriptionId?: string };
 const props = (over: Props) => ({ t, memberId: MEMBER_ID, ...over });
 const render = (over: Props) => renderToStaticMarkup(createElement(EmployeeMark, props(over)));
 
@@ -81,9 +82,9 @@ describe("AC7 (issue 315) — the Employee card", () => {
     expect(attributesOf(render({ employee: false, role: "member" }), "input").map((input) => input.name)).not.toContain("subscription");
   });
 
-  it("AC7: given a subscription id, the form carries it as a hidden subscription", () => {
-    expect(formsOf(render({ employee: true, role: "member", subscriptionId: SUBSCRIPTION_ID }))).toEqual([
-      { action: "setEmployeeMark", hidden: { member: MEMBER_ID, employee: "0", subscription: SUBSCRIPTION_ID }, submits: 1 },
+  it("AC7: given a product and a subscription id, the form carries them as a hidden product and subscription (issue 385)", () => {
+    expect(formsOf(render({ employee: true, role: "member", productId: PRODUCT_ID, subscriptionId: SUBSCRIPTION_ID }))).toEqual([
+      { action: "setEmployeeMark", hidden: { member: MEMBER_ID, employee: "0", product: PRODUCT_ID, subscription: SUBSCRIPTION_ID }, submits: 1 },
     ]);
   });
 });

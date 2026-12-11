@@ -14,25 +14,11 @@ import { loadLastPickup } from "./weeks/rows";
 /**
  * Issue 260: the Notice of a member with no active subscription, on Your account, Update your card and Cancel the Supper Club.
  * Null for an active subscription. A cancelled one gets the cancelled Notice (issue 238): its last pickup line when there is one,
- * and a Join again button. A member who never joined gets the info Notice with a way to join. Called inline, as `declinedNotice` is.
+ * and a Join again button. A member who never joined gets the no-product Notice (issue 98). Called inline, as `declinedNotice` is.
  */
 export async function noSupperClubNotice(account: Account, t: Translator, language: Language, now: Date): Promise<ReactElement | null> {
   const { product, confirmation } = account;
-  if (confirmation === null) {
-    return (
-      <Notice
-        icon="info"
-        lead={t("account.noSupperClub")}
-        action={
-          <Button kind="secondary" href={SUPPER_CLUB_PATH}>
-            {t("supperClub.joinTitle")}
-          </Button>
-        }
-      >
-        {t("account.noSupperClubJoin")}
-      </Notice>
-    );
-  }
+  if (confirmation === null) return noProductNotice(t);
   if (confirmation.status !== "cancelled") return null;
   const last = await loadLastPickup(product, confirmation.subscriptionId, now);
   const lastLine = last && t(last.passed ? "account.lastPickupWas" : "account.lastPickupIs", { week: listedWeekTitle(t, last.week, language) });
@@ -47,6 +33,53 @@ export async function noSupperClubNotice(account: Account, t: Translator, langua
       }
     >
       {[lastLine, t("account.cancel.nothingMore"), t("account.cancel.joinAgain")].filter(Boolean).join(" ")}
+    </Notice>
+  );
+}
+
+/** The info Notice with the never-joined lead, `body`, and a secondary button to join the Supper Club. */
+export function joinNotice(t: Translator, body: MessageKey): ReactElement {
+  return (
+    <Notice
+      icon="info"
+      lead={t("account.noSupperClub")}
+      action={
+        <Button kind="secondary" href={SUPPER_CLUB_PATH}>
+          {t("supperClub.joinTitle")}
+        </Button>
+      }
+    >
+      {t(body)}
+    </Notice>
+  );
+}
+
+/** Issue 98: the info Notice of a member with no product, naming none, with one secondary button to `/`, the landing page. */
+export function noProductNotice(t: Translator): ReactElement {
+  return (
+    <Notice
+      icon="info"
+      lead={t("account.noProduct")}
+      action={
+        <Button kind="secondary" href="/">
+          {t("account.noProductLink")}
+        </Button>
+      }
+    >
+      {t("account.noProductBody")}
+    </Notice>
+  );
+}
+
+/**
+ * Issue 289: the Notice a share-only member gets on Update your card (`"card"`) or Cancel (`"cancel"`). On the card page a share has no
+ * card to update, so the Notice is a plain one with no button; on Cancel it is the join Notice with the share's body.
+ */
+export function shareNotice(t: Translator, page: "card" | "cancel"): ReactElement {
+  if (page === "cancel") return joinNotice(t, "account.cancel.shareBody");
+  return (
+    <Notice icon="info" lead={t("account.card.shareLead")}>
+      {t("account.card.shareBody")}
     </Notice>
   );
 }
