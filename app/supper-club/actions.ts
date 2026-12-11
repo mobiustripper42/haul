@@ -41,7 +41,7 @@ export async function requestPaneAccountCode(formData: FormData): Promise<void> 
 }
 
 export async function verifyPaneAccountCode(formData: FormData): Promise<void> {
-  await verifyCodeFor(formData, PANE_CREATE_PAGES);
+  await verifyCodeFor(formData, PANE_CREATE_PAGES, { newAccount: true });
 }
 
 export async function resendPaneAccountCode(formData: FormData): Promise<void> {

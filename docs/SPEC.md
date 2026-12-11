@@ -379,8 +379,12 @@ link's one button signs them in and clears the lock. Members and admins sign in 
   same way when redeemed in the same browser within those 10 minutes. With no page held, a member lands on Your
   account and an admin on the product list, from `/sign-in` and from the Supper Club's sign-in alike. A page that
   needs sign-in sends a signed-out person to `/sign-in` holding the page they opened; a member who signs in held on an
-  admin address is sent to `/` by the admin guard. A form sent after the session has ended names no page, so it
-  lands as with none held. Sign out lands on `/`.
+  admin address is sent to `/` by the admin guard. A form sent after the session has ended is posted to the
+  page it is on, so the guard holds that page as any other. A new account confirmed through Create Account lands on
+  the page held only when it is a product's sales page (`/supper-club` or `/csa`, any query), and on `/` from anywhere
+  else; with no page held, from the Supper Club's pane on `/supper-club` and from `/create-account` on Your account.
+  On the Supper Club's sign-in and Create Account pages the header's Sign in carries the `returnTo` that page holds,
+  never the page's own address, and none when it holds none. Sign out lands on `/`.
 - The session is a signed cookie with no session table. It lasts 30 days from sign-in, is not
   extended by use, and cannot be ended for one member: sign-out clears the cookie, and only
   rotating `SESSION_SECRET` ends every session.
