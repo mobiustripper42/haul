@@ -89,6 +89,8 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
 
 Signed out, `/` is the landing page, a card per product, and every page's header carries the product links,
 Supper Club, and CSA shares while a season is current, before Sign in (DEC-074). Signed in, `/` goes to Your account.
+The header, signed in or out, is one bar: its links sit in the bar at 1024px and wider, and below that in a drawer
+the bar opens (DEC-047).
 
 An address with no page, and a page that finds nothing to show (a missing menu or member, or a menu emails page whose
 link does not match), answers 404 with the farm's Not Found page: the member header for everyone, an admin included,
