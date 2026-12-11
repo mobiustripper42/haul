@@ -23,7 +23,7 @@ Run `git fetch origin` to refresh remote state. Capture `BRANCH=$(git branch --s
 
 ### Step 0.5 — Orphan branch + PR-state scan
 
-Before stamping time, check for leftover work from prior sessions. The CC platform creates a new `claude/*` branch per session, so previous sessions' branches and PRs stay alive on the remote until explicitly merged or deleted. After a **squash merge** (used before the shell's merge-commit rule, and still possible where a repo allows it), the branch's original commits never appear on `$WORKING_BRANCH` — which has only the squashed commit — so a naive "commits not on main" scan flags every shipped branch as an orphan. Step 0.5 must cross-reference PR state to avoid that false alarm.
+Before stamping time, check for leftover work from prior sessions. The CC platform creates a new `claude/*` branch per session, so previous sessions' branches and PRs stay alive on the remote until explicitly merged or deleted. After a **squash merge** (possible where a repo allows it), the branch's original commits never appear on `$WORKING_BRANCH` — which has only the squashed commit — so a naive "commits not on main" scan flags every shipped branch as an orphan. Step 0.5 must cross-reference PR state to avoid that false alarm.
 
 **Resolve `WORKING_BRANCH`:**
 ```
@@ -52,7 +52,7 @@ For each Scan-A candidate, find the most recent PR whose `headRefName` matches t
 
 **Why the PR cross-reference still runs even though only one category surfaces.** Scan B is not optional decoration — it's what keeps **Orphan-without-PR** honest. Without the merged-state lookup, every squash-merged branch (whose original commits never land on `$WORKING_BRANCH`) would match "branch has commits, looks like no PR" and false-alarm every session. The cross-reference is what tells a genuinely-orphaned branch apart from a shipped-and-squashed one. Keep the scan; suppress the output.
 
-**Gating rule.** Surface **exactly one** category: **Orphan-without-PR**, and only when it's non-empty — that's real lost work with no shipping path, and it blocks the briefing until the user decides. Every other category is computed silently and produces **no output and no prompt**. The old per-session nag (merged-branch cleanup prompts, abandoned-PR advisories, stale-branch deletion suggestions) is gone — it printed "nothing wrong" every session and trained you to ignore it. If you ever want to reap merged/stale branches, that's an explicit ad-hoc ask, not a session-open ritual.
+**Gating rule.** Surface **exactly one** category: **Orphan-without-PR**, and only when it's non-empty — that's real lost work with no shipping path, and it blocks the briefing until the user decides. Every other category is computed silently and produces **no output and no prompt**: a line that says "nothing wrong" every session teaches the reader to skip the briefing.
 
 **Tool-outage fallback.** If `gh` and `mcp__github__list_pull_requests` are both unavailable, skip Scan B entirely and surface every Scan-A candidate as "branch has commits — PR state check unavailable, do not assume orphan." Don't false-alarm during a tool outage. Note the skipped check in the session Context section.
 
@@ -62,7 +62,7 @@ The session file lives on an orphan `sessions` branch checked out at `.sessions-
 
 **Check for worktree.** `[ -e .sessions-worktree/.git ] && echo present || echo missing`. (`-e`, not `-d`: in a linked worktree `.git` is a *file* — a `gitdir:` pointer — so `-d` reports `missing` on a worktree that is present, and sends the session into sub-case (a) below to fail on `already exists`.)
 
-**If present:** `git -C .sessions-worktree fetch origin sessions && git -C .sessions-worktree reset --hard origin/sessions`. Continue to Step 1. (`git -C`, not `cd` — shell state doesn't persist between Bash calls, and a stray `cd` that fails leaves the next command running in the wrong tree. The `&&` chain here made it safer than the unchained version but not correct.) This `reset --hard` is why the permission policy denies the `-C` spellings of force-push, `clean -f` and `branch -D` but not of `reset --hard`: denying it would stop every session from opening.
+**If present:** `git -C .sessions-worktree fetch origin sessions && git -C .sessions-worktree reset --hard origin/sessions`. Continue to Step 1. (`git -C`, not `cd` — shell state doesn't persist between Bash calls, and a stray `cd` that fails leaves the next command running in the wrong tree.) This `reset --hard` is why the permission policy denies the `-C` spellings of force-push, `clean -f` and `branch -D` but not of `reset --hard`: denying it would stop every session from opening.
 
 **If missing — three sub-cases:**
 
@@ -147,8 +147,6 @@ Use the **Glob** tool with `path: .sessions-worktree/sessions` and `pattern: *.m
 
 `SESSION_NUM = NEW_COUNT + 1`. Compute in head — no bash needed.
 
-(Glob + Grep replaces a chained `ls | wc -l` + `grep | grep | sort | tail` pipeline — same validator-silence reason as Step 4.)
-
 ## Step 4 — Capture the transcript path
 
 ```
@@ -157,9 +155,7 @@ echo "$HOME/.claude/projects/$(pwd | tr '/' '-')/$CLAUDE_CODE_SESSION_ID.jsonl"
 
 Capture as `TRANSCRIPT`. If `$CLAUDE_CODE_SESSION_ID` is empty, leave `transcript:` blank rather than guessing.
 
-**The session's own id, never a directory listing.** This step used to glob `*.jsonl` in that directory and take `result[0]`, which identifies a file by its position in a list and relies on an ordering nothing states. The id is sitting in the environment and the transcript is named after it, so there is no reason to search.
-
-It breaks on **two windows in the same checkout** — the case Step 2's concurrent-session check exists to handle, which means the skill anticipated the collision and then resolved the transcript in a way that could not survive it. (It does *not* break across linked worktrees: `JSONL_DIR` is derived from `pwd`, so each worktree reads its own project directory.) Either way the old `transcript:` values are unverifiable — nothing downstream could tell a right answer from a wrong one.
+**The session's own id, never a directory listing.** A listing picks a file by its position, and picks the wrong one when two windows share a checkout.
 
 `/its-dead` uses this same id to name the captured tape, so a wrong value here is a tape filed under the wrong session.
 
@@ -229,7 +225,7 @@ When a recommendation *is* wanted (cold open), grep `docs/PROJECT_PLAN.md`:
 - Priority: `grep "Next session priority" docs/PROJECT_PLAN.md -A 2`
 - Current phase: `grep -E "^## Phase " docs/PROJECT_PLAN.md | head -3`
 
-If the project uses phase-rituals: `gh issue list --label "phase:current" --state open --json number,title,labels --limit 50`.
+If the project uses phase-rituals: `gh issue list --label "phase:<N>" --state open --json number,title,labels --limit 50`, where `<N>` is the lowest phase whose label still has open issues, found as `/retro` Step 0 finds it.
 
 ## Step 7.5 — Drift against jig
 
@@ -243,7 +239,7 @@ Read-only. It prints which `logic`-class files differ from the templates, which 
 
 **Report it in the briefing only when there is something to report** — a `DRIFT` count, or a `jig-version` gap. Silence when clean; a line every session that always says "nothing differs" is a line nobody reads by the third one.
 
-**Why this check lives here rather than in jig.** A repo's drift only matters when you are about to work in it, and that is exactly when this runs. A dormant project can sit twelve template changes behind for months at no cost — the day you open it for a one-line bugfix, the briefing says so and you decide whether to sync first or ignore it. That also means there is no fleet list to maintain, and no report enumerating repos nobody has touched since spring.
+**Why this check lives here rather than in jig.** A repo's drift only matters when you are about to work in it, and that is exactly when this runs. A dormant project can sit twelve template changes behind for months at no cost — the day you open it for a one-line bugfix, the briefing says so and you decide whether to sync first or ignore it.
 
 **It reports; it does not act.** Do not sync, do not copy, do not offer to. Deciding what should cross is the part that needs a person, and this exists so that person is not guessing at the state. When they decide, the copy is done from a session *in jig*, which commits on a branch in this repo and opens the pull request here. Not from this session: the bytes that cross are what jig already reviewed, so a jig session copying them is moving reviewed code, while this session writing them is authoring a change to workflow files it does not own.
 
@@ -265,7 +261,7 @@ It compares against `.claude/settings.json` — the master — in the two places
 | `theme`, `effortLevel`, `tui`, `agentPushNotifEnabled`, `enabledPlugins` | user settings only — machine preferences | yes |
 | retired machinery still wired — a `SessionEnd` tape hook, a leftover queue | user settings only | **no** — remove by hand |
 
-**`outputStyle` is in `MACHINE_KEYS` and is deliberately absent from the master, so it is neither checked nor written.** It was in the master until 2026-09-18, and because a project-level `.claude/settings.json` beats the user-level one, every installed project carried jig's answer and no machine default was ever consulted. Whoever is at the keyboard picks the style; nothing that travels should carry one. Setting it is a hand-edit of `~/.claude/settings.json`, and `--write` will not touch it.
+**`outputStyle` is in `MACHINE_KEYS` and is deliberately absent from the master, so it is neither checked nor written.** Whoever is at the keyboard picks the style, and a value in the master would be written onto every machine. Setting it is a hand-edit of `~/.claude/settings.json`.
 
 A deliberate per-repo override in `.claude/settings.local.json` — `Explanatory` while designing, say — is **not** reported: those keys are read at the user level only.
 

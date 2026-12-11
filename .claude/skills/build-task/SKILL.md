@@ -19,8 +19,8 @@ stopping only where information turns out to be missing.
 `/save-this`: find the open session file the way `/kill-this` Step 0 does (none open: abort, the
 operator runs `/its-alive`; several: ask, as it does), read its Next Steps, restore its parking
 lot, and obey its standing rules from here on. Run in a fresh context on an issue whose spec is
-already written, this skill is the first thing that context does, and skipping the file is how a
-Haul run missed a standing rule about its branch and cut the wrong one.
+already written, this skill is the first thing that context does, and a standing rule there can
+name the branch to cut.
 
 **Then cut the branch, before the gate list.** The walk cuts nothing; this skill does. The branch is
 `task/<issue>-<slug>`, the slug from the issue title.
@@ -37,7 +37,7 @@ Haul run missed a standing rule about its branch and cut the wrong one.
     from `CLAUDE.md`'s Micro Workflow with `<cut-from>`.
   - **It names `<cut-from>`, and `base.mjs` printed another, `<new-branch>`:** stop and cut
     nothing. Print: `The spec says to cut from <cut-from>, but base.mjs now picks <new-branch>. Stopping. Update the spec's Cut from line, or tell me to go ahead with <cut-from>.`
-  - **There is no Cut from line** (a spec written before this rule): cut from what `base.mjs`
+  - **There is no Cut from line:** cut from what `base.mjs`
     printed, and print: `This spec has no Cut from line. Cutting from <branch>, which base.mjs picked.`
 
 The Branch gate below checks the result.
@@ -252,9 +252,9 @@ which.
 ## Step 5 — Ship
 
 First `git reset --soft "$START"`, so the work already in the tree, the tests and the code ship as
-one commit and `/kill-this`'s `git diff HEAD~1` shows all three. This is the only reset: by the
+one commit and `/kill-this`'s branch diff shows all three. This is the only reset: by the
 time a review route runs, `/kill-this` has pushed that commit, and folding again would rewrite a
-pushed branch (seen in Haul). A route's test commit and its fix commit ship as commits of their
+pushed branch. A route's test commit and its fix commit ship as commits of their
 own on top. Then run `/kill-this`. When it reaches code-review findings, route each one:
 
 | Finding | Goes to |
@@ -292,18 +292,17 @@ the time Step 0 printed:
 
 It reads this session's transcripts and writes the output tokens each role wrote and the active
 minutes, which include short waits on the operator but not long ones, into the file in place of
-`<cost.mjs>`. Never type or reshape those lines: in Haul they were retyped in four shapes, and the
-receipts could not be compared. Whatever it writes stays, `unavailable — <why>` included, and the
-run carries on. If it printed the `echo` line, it never ran: put that line where `<cost.mjs>` was.
-If it printed `no receipt file at`, `could not write receipt` or `no cost placeholder`, fix the file
+`<cost.mjs>`. Whatever it writes stays exactly as written, `unavailable — <why>` included, so
+receipts compare across runs, and the run carries on. If it printed the `echo` line, it never
+ran: put that line where `<cost.mjs>` was. If it printed `no receipt file at`, `could not write receipt` or `no cost placeholder`, fix the file
 and run it again; once more failing, the cost line is `unavailable — <what it printed>`. The new
 body for `gh pr edit` is the current body, then `## /build-task receipt`, then that file, then,
 unless `settled` is none, `### Settled, word for word` with each `[code]` and `[Lead]` line added
 during the run, one per line; print the file as the receipt.
 
-The receipt is also what this workflow spent, in a shape the old loop's session file can be
+The receipt is also what this workflow spent, in a shape the normal loop's session file can be
 compared against. `settled` is the operator's audit of the calls made without them — every
 `[Lead]` line, and a judgment call filed as `[code]`, shows up there. The lines go in the pull
-request body and not the printed receipt because in Haul the block ran long and hand-backs
-summarised it, and a summary of a call made without the operator is not an audit of it. The
-hand-back links to that section instead of restating it.
+request body, word for word: a hand-back summarises a long block, and a summary of a call made
+without the operator is not an audit of it. The hand-back links to that section instead of
+restating it.
