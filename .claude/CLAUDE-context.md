@@ -161,13 +161,16 @@ merged migration is fixed by the next file.
 - **Before creating one**, `gh pr list` for open pull requests touching the same table (the shell's rule)
 - **Tests never add files to `db/migrations/`** — `migrate` takes a directory, and its tests use a temporary one
 - **A merged migration is never edited, deleted or renamed** — `npm run check:migrations`, in `verify`, fails the branch that does (`scripts/check-migrations.mjs`)
+- **Every migration runs as the same database user.** The default privileges that give a new table's rights to `haul_app` bind to the user that set them (`db/migrations/20261115001527_app_role.sql`); a table made by anyone else has none of them. The schema check reports such a table when pointed at its database (`db/schema-check.ts`), but the build runs it only on test databases; production's guard is the runbook's rule that one user migrates (`docs/RUNBOOK.md`) (DEC-037)
 
 ## Conventions
 
 - **Money** — integer cents everywhere, never floats
-- **Time** — cutoffs and pickup windows are computed in America/New_York
+- **Time** — cutoffs and pickup windows are computed in America/New_York. A column holding a moment is `timestamptz`; a Cleveland wall-clock time (a pickup day, the cutoff) is `date` or `time`. The schema check fails a `timestamp` without time zone, and a text column named like a time (`_at`, `_date`, `_time`, `_since`, `_until`) (`db/schema-check.ts`, DEC-017)
 - **Ports** — every outside service sits behind a port with a permanent fake adapter; the fake is the test substrate. A contract runs the same assertions against the fake and the real adapter (`ls src/adapters/*-contract.ts`): Postgres in CI, Resend over a stubbed `fetch`, Square's sandbox by hand through `npm run test:square`
 - **Audit** — every table not on `AUDIT_EXEMPT` in `db/schema-check.ts` carries the audit trigger; a test enforces it (DEC-019)
+- **App database role** — the app connects as `haul_app`, which reads and writes the business tables, only reads `audit_log`, and cannot touch `_migrations`, truncate or change schema; dev reaches it through `asAppRole` (`app/services.ts`). A table whose rights differ goes on `APP_RIGHTS_EXCEPTIONS` in `db/schema-check.ts`, which fails the build on drifted rights (DEC-037)
+- **Admin pages** — every admin page, server action and route calls `requireAdmin()` (`app/session.ts`) first; no check lives in a layout, which would not cover a server action. `app/admin/admin-guard.test.ts` fails a page, route or server action under `app/admin/` that does not open with it (DEC-018)
 - **UI components** — every look a screen uses is one component in `components/ui/` (`ls components/ui/*.tsx`); a button's kind is a TypeScript prop, not a class; lint fails a raw `<a>`, `<button>`, `<input>` (a hidden one is exempt), `<label>`, `<h1>`–`<h6>`, `<main>` or `<img>`, and a component's class in a class string, outside that folder (DEC-024; DEC-050 for `<a>`, DEC-068 for `<img>`)
 - **UI classes** — token utilities only, from `app/globals.css`; lint fails a raw value, a `style` prop, a low-contrast text colour and a gold fill outside `btn-primary` (DEC-020)
 - **UI strings** — in `src/messages/`, rendered with `t()` from `getTranslator()` in `app/language.ts`; a bare string in a `.tsx` component fails lint (DEC-015)

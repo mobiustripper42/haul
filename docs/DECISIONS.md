@@ -25,24 +25,7 @@ in the sibling repo and are background, not rulings for Haul.
 - DEC-064 — A season is a product charged once up front
 
 ### Data model
-- DEC-006 — Product choices are option types and options, priced by sum
-- DEC-009 — Every table is audited by a Postgres trigger
-- DEC-013 — Migrations are plain SQL files, named by UTC timestamp, forward only
-- DEC-017 — A moment is timestamptz; a Cleveland wall-clock time is date and time
-- DEC-018 — An admin is a member with the role admin, checked on each admin page
-- DEC-019 — Audit by trigger, with an exempt list
-- DEC-025 — Sign-in events go in the audit log through audit_event()
-- DEC-026 — A member holds one or more subscriptions, to any product
-- DEC-027 — Product, option type and option names are data
-- DEC-028 — Every audit row names who acted; events only where the trigger can't tell
-- DEC-031 — A pickup week is named by its ordinary Sunday, moved or not
-- DEC-032 — A week credit is a meal of the picks that were charged
-- DEC-033 — A week credit holds the picks in effect for the week it answers for
-- DEC-037 — The app connects as haul_app, which cannot rewrite the audit log or truncate
 - DEC-065 — A product's pickup days are day counts from its week's Sunday
-- DEC-070 — A menu is one dish per kind, with a swap per later meal
-- DEC-071 — Every event on the system is recorded
-- DEC-072 — A sent email is recorded at the email port
 
 ### Product rules
 - DEC-007 — Configuration is edited with SQL and seeds, not admin screens
