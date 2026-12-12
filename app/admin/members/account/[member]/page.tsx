@@ -10,7 +10,7 @@ import { ADMIN_PATH } from "../../../../paths";
 import { getRepository } from "../../../../services";
 import { requireAdmin } from "../../../../session";
 import { SiteHeader } from "../../../../site-header";
-import { EmployeeBadge } from "../../../employee-badge";
+import { PersonBadge } from "../../../person-badge";
 import { EmployeeMark } from "../../../employee-mark";
 
 export const generateMetadata = titled("admin.members.title");
@@ -40,7 +40,7 @@ export default async function AdminAccount({ params }: { params: Promise<{ membe
           <div className="flex flex-wrap items-center gap-3">
             <Heading>{subscriberName(member)}</Heading>
             {member.emailConfirmedAt === null && <Badge kind="unconfirmed">{t("admin.members.notConfirmed")}</Badge>}
-            <EmployeeBadge person={member} label={t("admin.member.employeeBadge")} />
+            <PersonBadge person={member} words={{ admin: t("admin.member.adminBadge"), employee: t("admin.member.employeeBadge") }} />
           </div>
           <EmployeeMark t={t} memberId={member.id} employee={member.employee} role={member.role} />
         </div>

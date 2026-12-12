@@ -27,6 +27,10 @@ const LOOKS = {
   employee: OUTLINE,
   /** A menu a dish belongs to, Herbivore or Omnivore (issue 322): the plain outline, no icon. */
   menu: OUTLINE,
+  /** An admin (issue 375): the plain outline, no icon. */
+  admin: OUTLINE,
+  /** A comped subscription (issue 375): the plain outline, no icon. */
+  comp: OUTLINE,
 } as const;
 
 export type BadgeKind = keyof typeof LOOKS;

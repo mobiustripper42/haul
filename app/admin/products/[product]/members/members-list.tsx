@@ -6,6 +6,7 @@ import type { Language } from "@core/i18n.js";
 import { formatShortDate } from "@core/pickup-week.js";
 import { formatPhone } from "@core/phone.js";
 import type { Subscriber } from "@core/ports/repository.js";
+import { Badge } from "../../../../../components/ui/badge";
 import { Button } from "../../../../../components/ui/button";
 import { DataTable, type DataTableColumn } from "../../../../../components/ui/data-table";
 import { Field } from "../../../../../components/ui/field";
@@ -18,7 +19,7 @@ import { TextLink } from "../../../../../components/ui/text-link";
 import { fill } from "../../../../fill";
 import { adminMemberPath } from "../../../../paths";
 import { SubscriptionStatus } from "../../../../subscription-badges";
-import { EmployeeBadge } from "../../../employee-badge";
+import { PersonBadge } from "../../../person-badge";
 
 /**
  * The words the page has translated for this list, which a client component cannot get for itself. `noMatch`
@@ -42,6 +43,10 @@ export type MembersListText = {
   earlier: string;
   /** Issue 315: the Employee badge's word. */
   employee: string;
+  /** Issue 375: the Admin badge's word. */
+  admin: string;
+  /** Issue 375: the Comp badge's word. */
+  comp: string;
 };
 
 const SORT_BY_ID = "members-sort";
@@ -70,13 +75,16 @@ export function MembersList({ rows, text, language, productId }: { rows: MemberR
     });
   /** The person's name, linking to their current subscription's member page. */
   const nameOf = ({ current }: MemberRow) => <TextLink href={adminMemberPath(productId, current.subscriptionId)}>{subscriberName(current)}</TextLink>;
-  /** The Employee badge, for the person's current row. */
-  const employeeOf = ({ current }: MemberRow) => <EmployeeBadge person={current} label={text.employee} />;
-  /** The name with the Employee badge after it, for the table's name cell. */
+  /** The Admin or Employee badge, for the person's current row. */
+  const personBadgeOf = ({ current }: MemberRow) => <PersonBadge person={current} words={{ admin: text.admin, employee: text.employee }} />;
+  /** The Comp badge (issue 375), for a person whose current subscription is comped; an earlier one never draws it. */
+  const compOf = ({ current }: MemberRow) => (current.comped ? <Badge kind="comp">{text.comp}</Badge> : null);
+  /** The name with the person badge and the Comp badge after it, for the table's name cell. */
   const nameWithBadge = (person: MemberRow) => (
     <span className="flex flex-wrap items-center gap-2">
       {nameOf(person)}
-      {employeeOf(person)}
+      {personBadgeOf(person)}
+      {compOf(person)}
     </span>
   );
   /** A person's toggle, "{n} earlier". */
@@ -127,7 +135,7 @@ export function MembersList({ rows, text, language, productId }: { rows: MemberR
         </Button>
       </div>
       <DataTable
-        columns={[header("name", "name"), header("email"), header("phone"), header("meal", "meal"), header("joined", "joined"), header("status", "status")]}
+        columns={[header("name", "name"), header("email"), { ...header("phone"), nowrap: true }, header("meal", "meal"), header("joined", "joined"), header("status", "status")]}
         rows={shown.map((person) => ({
           id: person.current.subscriptionId,
           cells: [
@@ -172,7 +180,8 @@ export function MembersList({ rows, text, language, productId }: { rows: MemberR
           title: nameOf(person),
           badge: (
             <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-              {employeeOf(person)}
+              {personBadgeOf(person)}
+              {compOf(person)}
               {statusOf(person.current)}
             </span>
           ),

@@ -7,6 +7,8 @@ export type DataTableColumn = {
   sort?: { direction: "ascending" | "descending" | "none"; onSort: () => void };
   /** A column of numbers: its header and cells, and its footer cell, are right-aligned. */
   numeric?: boolean;
+  /** Issue 375: the column's body cells never wrap. */
+  nowrap?: boolean;
 };
 
 /**
@@ -59,7 +61,7 @@ export function DataTable({
               <Fragment key={row.id}>
                 <tr className={rowClass}>
                   {row.cells.map((cell, at) => (
-                    <td key={columns[at]?.id ?? at} className={at === 0 ? `whitespace-nowrap p-3 text-body-strong text-teal ${align(at)}` : `p-3 ${align(at)}`}>
+                    <td key={columns[at]?.id ?? at} className={at === 0 ? `whitespace-nowrap p-3 text-body-strong text-teal ${align(at)}` : `p-3 ${columns[at]?.nowrap ? "whitespace-nowrap " : ""}${align(at)}`}>
                       {cell}
                     </td>
                   ))}
@@ -67,7 +69,7 @@ export function DataTable({
                 {lines.map((line, n) => (
                   <tr key={line.id} className={n === lines.length - 1 ? "border-b border-divider" : ""}>
                     {line.cells.map((cell, at) => (
-                      <td key={columns[at]?.id ?? at} className={`px-3 py-2 text-ink-muted ${align(at)}`}>
+                      <td key={columns[at]?.id ?? at} className={`px-3 py-2 text-ink-muted ${columns[at]?.nowrap ? "whitespace-nowrap " : ""}${align(at)}`}>
                         {cell}
                       </td>
                     ))}

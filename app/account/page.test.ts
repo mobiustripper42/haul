@@ -44,7 +44,7 @@ import { emptyRequest } from "../next-headers-fake";
 import { alertTexts, attributesOf, escapeRegExp, findAll, redirectOf, screenMarkup, sentencesOf, textsOf } from "../screen-test-helpers";
 import { SiteHeader } from "../site-header";
 import { SUBSCRIPTION_BADGES } from "../subscription-badges";
-import { EmployeeBadge } from "../admin/employee-badge";
+import { PersonBadge } from "../admin/person-badge";
 import { SUPPER_CLUB_PATH } from "../supper-club/paths";
 import { addSupperClub } from "../admin/subscribers-fixture";
 import { payDeclinedWeek } from "./declined-fixture";
@@ -1656,10 +1656,10 @@ describe("AC1 (issue 290) — the Supper Club card is labelled when a share card
 });
 
 // Issue 315, AC13: the Employee badge on Your account. Who counts as an employee is isEmployee's (src/members.test.ts)
-// and what the badge is EmployeeBadge's (app/admin/employee-badge.test.ts), so here one marked member and one unmarked
+// and what the badge is PersonBadge's (app/admin/person-badge.test.ts), so here one marked member and one unmarked
 // go through the page, in each of the page's own cases: no subscription, an active one and a cancelled one. The badge is
 // read by its kind, never its label. findAll does not render function components, so the helper below calls each
-// EmployeeBadge element's type with its props: it holds whether the page draws the badge as an element or calls it.
+// PersonBadge element's type with its props: it holds whether the page draws the badge as an element or calls it.
 describe("AC13 (issue 315) — the Employee badge on Your account", () => {
   type State = "no subscription" | "an active subscription" | "a cancelled subscription";
   const STATES: State[] = ["no subscription", "an active subscription", "a cancelled subscription"];
@@ -1676,11 +1676,11 @@ describe("AC13 (issue 315) — the Employee badge on Your account", () => {
     return member;
   };
 
-  /** Every Badge of kind employee under `node`, each EmployeeBadge element drawn with its props. */
+  /** Every Badge of kind employee under `node`, each PersonBadge element drawn with its props. */
   const employeeBadgesIn = (node: ReactNode): ReactElement[] => {
     if (Array.isArray(node)) return node.flatMap((child) => employeeBadgesIn(child as ReactNode));
     if (!isValidElement<Record<string, unknown>>(node)) return [];
-    if (node.type === EmployeeBadge) return employeeBadgesIn(EmployeeBadge(node.props as Parameters<typeof EmployeeBadge>[0]));
+    if (node.type === PersonBadge) return employeeBadgesIn(PersonBadge(node.props as Parameters<typeof PersonBadge>[0]));
     const here = node.type === Badge && node.props.kind === "employee" ? [node] : [];
     return [...here, ...employeeBadgesIn(node.props.children as ReactNode)];
   };
@@ -1714,7 +1714,7 @@ describe("AC13 (issue 315) — the Employee badge on Your account", () => {
     const rows = headingRowsOf(element);
     expect(rows).toHaveLength(1);
     return flat(rows[0]?.props.children as ReactNode)
-      .filter((child) => isValidElement(child) && (child.type === EmployeeBadge || child.type === Badge))
+      .filter((child) => isValidElement(child) && (child.type === PersonBadge || child.type === Badge))
       .flatMap(employeeBadgesIn);
   };
 
@@ -1730,6 +1730,21 @@ describe("AC13 (issue 315) — the Employee badge on Your account", () => {
     await adaWith(state);
     const { element } = await render();
     expect(employeeBadgesIn(element)).toEqual([]);
+  });
+});
+
+// Issue 375, AC2: Your account draws PersonBadge where the Employee badge was, handed the signed-in member and both words.
+// Which badge a person gets is personBadge's (src/members.test.ts), what each looks like PersonBadge's
+// (app/admin/person-badge.test.ts), and that it sits beside the heading AC13's (issue 315) above. Read as the tree the page returns.
+describe("AC2 (issue 375) — Your account draws PersonBadge", () => {
+  it("AC2: a marked member's page draws one PersonBadge, handed the member and both words", async () => {
+    const member = await ada();
+    signIn(member);
+    await services.repo.setEmployee(member.id, true);
+    const { element } = await render();
+    expect(findAll(element, PersonBadge).map((badge) => ({ person: badge.props.person, words: badge.props.words }))).toEqual([
+      { person: expect.objectContaining({ employee: true, role: "member" }), words: { admin: t("admin.member.adminBadge"), employee: t("admin.member.employeeBadge") } },
+    ]);
   });
 });
 

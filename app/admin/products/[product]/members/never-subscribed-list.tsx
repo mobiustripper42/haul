@@ -12,7 +12,7 @@ import { RowList } from "../../../../../components/ui/row-list";
 import { TextLink } from "../../../../../components/ui/text-link";
 import { fill } from "../../../../fill";
 import { adminAccountPath } from "../../../../paths";
-import { EmployeeBadge } from "../../../employee-badge";
+import { PersonBadge } from "../../../person-badge";
 
 /**
  * Issue 263: the words the page has translated for the never-subscribed card. `accountMadeLine` holds `{date}`.
@@ -26,6 +26,8 @@ export type NeverSubscribedText = {
   accountMadeLine: string;
   /** Issue 315: the Employee badge's word. */
   employee: string;
+  /** Issue 375: the Admin badge's word. */
+  admin: string;
 };
 
 /**
@@ -36,7 +38,7 @@ export type NeverSubscribedText = {
 export function NeverSubscribedList({ rows, text, language }: { rows: UnsubscribedMember[]; text: NeverSubscribedText; language: Language }) {
   const notConfirmed = <Badge kind="unconfirmed">{text.notConfirmed}</Badge>;
   const nameOf = (row: UnsubscribedMember) => <TextLink href={adminAccountPath(row.memberId)}>{subscriberName(row)}</TextLink>;
-  const employeeOf = (row: UnsubscribedMember) => <EmployeeBadge person={row} label={text.employee} />;
+  const personBadgeOf = (row: UnsubscribedMember) => <PersonBadge person={row} words={{ admin: text.admin, employee: text.employee }} />;
   return (
     <Card width="fill">
       <Heading level={2}>{text.title}</Heading>
@@ -49,7 +51,7 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
             columns={[
               { id: "name", label: text.columns.name },
               { id: "email", label: text.columns.email },
-              { id: "phone", label: text.columns.phone },
+              { id: "phone", label: text.columns.phone, nowrap: true },
               { id: "accountMade", label: text.columns.accountMade },
             ]}
             rows={rows.map((row) => ({
@@ -57,7 +59,7 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
               cells: [
                 <span key="name" className="flex flex-wrap items-center gap-2">
                   {nameOf(row)}
-                  {employeeOf(row)}
+                  {personBadgeOf(row)}
                 </span>,
                 <span key="email" className="flex flex-wrap items-center gap-2">
                   {row.email}
@@ -74,7 +76,7 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
               title: nameOf(row),
               badge: (
                 <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                  {employeeOf(row)}
+                  {personBadgeOf(row)}
                   {!row.confirmed && notConfirmed}
                 </span>
               ),

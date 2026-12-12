@@ -177,6 +177,8 @@ export type Subscriber = {
   /** Issue 315: the member's employee mark and role, as stored. */
   employee: boolean;
   role: Role;
+  /** Issue 375: whether the subscription is comped (`subscriptions.comped`). */
+  comped: boolean;
 };
 
 /**

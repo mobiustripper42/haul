@@ -6,13 +6,48 @@
 // no DOM, so what is read here is the list as it loads; what a press does is e2e/admin-members.spec.ts.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MemberRow } from "@core/member-list.js";
 import type { Subscriber } from "@core/ports/repository.js";
 import { fill } from "../../../../fill";
-import { attributesOf, textsOf } from "../../../../screen-test-helpers";
+import { Badge } from "../../../../../components/ui/badge";
+import type { DataTableColumn } from "../../../../../components/ui/data-table";
+import { attributesOf, findAll, textsOf } from "../../../../screen-test-helpers";
+import { PersonBadge } from "../../../person-badge";
 import { MembersList, type MembersListText } from "./members-list";
 import { adminMemberPath } from "@core/admin-paths.js";
+
+// Issue 375: DataTable and RowList are the real ones wrapped in spies, so the markup is what they write and the spies record
+// what the list hands them: the table's columns and each row's cells, and each stacked row's badge slot.
+const tables = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+const stackedLists = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("../../../../../components/ui/data-table", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../../components/ui/data-table")>();
+  const { createElement: create } = await import("react");
+  return {
+    ...actual,
+    DataTable: function SpiedDataTable(props: Parameters<typeof actual.DataTable>[0]) {
+      tables.push(props);
+      return create(actual.DataTable, props);
+    },
+  };
+});
+vi.mock("../../../../../components/ui/row-list", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../../components/ui/row-list")>();
+  const { createElement: create } = await import("react");
+  return {
+    ...actual,
+    RowList: function SpiedRowList(props: Parameters<typeof actual.RowList>[0]) {
+      stackedLists.push(props);
+      return create(actual.RowList, props);
+    },
+  };
+});
+
+beforeEach(() => {
+  tables.length = 0;
+  stackedLists.length = 0;
+});
 
 const TEXT: MembersListText = {
   search: "Find a member",
@@ -28,6 +63,8 @@ const TEXT: MembersListText = {
   past: "Gone by",
   earlier: "{n} before",
   employee: "Staff",
+  admin: "Boss",
+  comp: "Free",
 };
 
 let made = 0;
@@ -48,6 +85,7 @@ const subscriber = (over: Partial<Subscriber> = {}): Subscriber => ({
   cardDeclined: false,
   employee: false,
   role: "member",
+  comped: false,
   ...over,
 });
 
@@ -285,7 +323,7 @@ describe("issue 263 — a person's row and their earlier subscriptions, as the l
 });
 
 // Issue 315, AC11: an employee carries the Employee badge after their name in the table and beside the status in the
-// stacked row. Who counts is isEmployee's (src/members.test.ts) and the badge is EmployeeBadge's (app/admin/employee-badge.test.ts);
+// stacked row. Who counts is isEmployee's (src/members.test.ts) and the badge is PersonBadge's (app/admin/person-badge.test.ts);
 // here one person it accepts and one it refuses go through the list.
 describe("AC11 (issue 315) — the Employee badge", () => {
   /** The stacked rows' items, each as its runs of text. */
@@ -305,5 +343,74 @@ describe("AC11 (issue 315) — the Employee badge", () => {
     expect(chidi[0]).toBe("Abara, Chidi");
     expect([...chidi.slice(1, 3)].sort()).toEqual([TEXT.employee, TEXT.status.active].sort());
     expect(rosa).not.toContain(TEXT.employee);
+  });
+});
+
+// Issue 375: what the list hands the table and the stacked rows, read from the spies: each person's table name cell and
+// stacked badge slot, by their current subscription's id, as the trees the list builds. findAll does not render function
+// components, so PersonBadge is found as the element the list draws, with what it is handed; a Comp badge is the Badge
+// element the list draws.
+describe("issue 375 — the person badge, the Comp badge and the phone column", () => {
+  /** Each person's table name cell and stacked badge slot, by their current subscription's id, from the last render. */
+  const slotsOf = (rows: MemberRow[]): Record<string, { nameCell: unknown; badgeSlot: unknown }> => {
+    render(rows);
+    const tableRows = (tables.at(-1)?.rows ?? []) as { id: string; cells: unknown[] }[];
+    const stackedRows = (stackedLists.at(-1)?.rows ?? []) as { id: string; badge: unknown }[];
+    return Object.fromEntries(
+      tableRows.map((row) => [row.id, { nameCell: row.cells[0], badgeSlot: stackedRows.find((stacked) => stacked.id === row.id)?.badge }]),
+    );
+  };
+  /** What each PersonBadge under `node` is handed. */
+  const personBadgesIn = (node: unknown) => findAll(node as never, PersonBadge).map((badge) => ({ person: badge.props.person, words: badge.props.words }));
+  /** What each Comp badge under `node` holds. */
+  const compsIn = (node: unknown) => findAll(node as never, Badge).filter((badge) => badge.props.kind === "comp").map((badge) => badge.props.children);
+
+  const LENNY = subscriber({ firstName: "Lenny", lastName: "Admin", email: "lenny@example.com", role: "admin" });
+  const WORDS = { admin: TEXT.admin, employee: TEXT.employee };
+
+  // Which badge a person gets is personBadge's (src/members.test.ts), what each looks like PersonBadge's
+  // (app/admin/person-badge.test.ts); here the list hands PersonBadge the person's current row and both words.
+  it("AC2: an admin's table name cell and stacked badge slot each draw one PersonBadge, handed their current row and both words", () => {
+    const slots = slotsOf(alone(LENNY));
+    const wanted = [{ person: expect.objectContaining({ role: "admin", employee: false }), words: WORDS }];
+    expect(personBadgesIn(slots[LENNY.subscriptionId]?.nameCell)).toEqual(wanted);
+    expect(personBadgesIn(slots[LENNY.subscriptionId]?.badgeSlot)).toEqual(wanted);
+  });
+
+  it("AC4: a person whose current subscription is comped has one Comp badge holding text.comp in the table's name cell and one in the stacked badge slot", () => {
+    const COMPED = subscriber({ firstName: "Chidi", lastName: "Abara", email: "chidi@example.com", comped: true });
+    const slots = slotsOf(alone(COMPED));
+    expect(compsIn(slots[COMPED.subscriptionId]?.nameCell)).toEqual([TEXT.comp]);
+    expect(compsIn(slots[COMPED.subscriptionId]?.badgeSlot)).toEqual([TEXT.comp]);
+  });
+
+  it("AC4: a person whose current subscription is not comped has no Comp badge in either", () => {
+    const slots = slotsOf(alone(ROSA));
+    expect(compsIn(slots[ROSA.subscriptionId]?.nameCell)).toEqual([]);
+    expect(compsIn(slots[ROSA.subscriptionId]?.badgeSlot)).toEqual([]);
+  });
+
+  it("AC4: a person whose earlier subscription is comped and current one is not has no Comp badge on their row", () => {
+    const now = subscriber({ memberId: "member-kit", firstName: "Kit", lastName: "Rejoined", email: "kit@example.com", joinedDate: "2026-12-11" });
+    const then = subscriber({ memberId: "member-kit", firstName: "Kit", lastName: "Rejoined", email: "kit@example.com", joinedDate: "2026-11-02", status: "cancelled", comped: true });
+    const slots = slotsOf([{ memberId: "member-kit", current: now, earlier: [then] }]);
+    expect(compsIn(slots[now.subscriptionId]?.nameCell)).toEqual([]);
+    expect(compsIn(slots[now.subscriptionId]?.badgeSlot)).toEqual([]);
+  });
+
+  it("AC4: an admin whose current subscription is comped draws both the PersonBadge and the Comp badge, in the name cell and in the badge slot", () => {
+    const COMPED_ADMIN = subscriber({ firstName: "Lenny", lastName: "Admin", email: "lenny@example.com", role: "admin", comped: true });
+    const slots = slotsOf(alone(COMPED_ADMIN));
+    const { nameCell, badgeSlot } = slots[COMPED_ADMIN.subscriptionId] ?? {};
+    const wanted = [{ person: expect.objectContaining({ role: "admin" }), words: WORDS }];
+    expect({ person: personBadgesIn(nameCell), comp: compsIn(nameCell) }).toEqual({ person: wanted, comp: [TEXT.comp] });
+    expect({ person: personBadgesIn(badgeSlot), comp: compsIn(badgeSlot) }).toEqual({ person: wanted, comp: [TEXT.comp] });
+  });
+
+  // That a nowrap column's cells don't wrap is DataTable's (components/ui/data-table.test.ts); here the phone column sets it.
+  it("AC5: the table's phone column sets nowrap", () => {
+    render(alone(ROSA));
+    const columns = (tables.at(-1)?.columns ?? []) as DataTableColumn[];
+    expect(columns.find((column) => column.id === "phone")?.nowrap).toBe(true);
   });
 });

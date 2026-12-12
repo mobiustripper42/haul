@@ -64,7 +64,7 @@ export function ShareHoldersList({ rows, text, language, productId }: { rows: Me
     <>
       <SearchField id={SEARCH_ID} label={text.search} placeholder={text.searchPlaceholder} value={query} onChange={(event) => setQuery(event.target.value)} />
       <DataTable
-        columns={[header("name", "name"), header("email"), header("phone"), header("share", "meal"), header("bought", "joined")]}
+        columns={[header("name", "name"), header("email"), { ...header("phone"), nowrap: true }, header("share", "meal"), header("bought", "joined")]}
         rows={shown.map((person) => ({
           id: person.current.subscriptionId,
           cells: [nameOf(person), person.current.email, formatPhone(person.current.phone), mealLabel(person.current.options), formatShortDate(person.current.joinedDate, language)],

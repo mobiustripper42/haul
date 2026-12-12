@@ -1776,13 +1776,14 @@ export class PostgresRepository implements Repository {
       card_declined: boolean;
       employee: boolean;
       role: Role;
+      comped: boolean;
     }>(
       `select s.id, s.member_id, m.first_name, m.last_name, m.email, m.phone,
               ${clevelandDay("paid.first_paid_at")} as joined, s.status,
               (s.status = 'cancelled'
                 and exists (select 1 from week_credits c where c.subscription_id = s.id and c.spent_on is null)) as refund_owed,
               (s.status = 'active' and ${HOLDS_DECLINED_ROW}) as card_declined,
-              m.employee, m.role
+              m.employee, m.role, s.comped
          from subscriptions s
          join members m on m.id = s.member_id
          join lateral (
@@ -1808,12 +1809,13 @@ export class PostgresRepository implements Repository {
       cardDeclined: row.card_declined,
       employee: row.employee,
       role: row.role,
+      comped: row.comped,
     }));
   }
 
   /**
-   * Issue 263: members whose role is member with no paid active or cancelled subscription to the product, `listSubscribers`'
-   * rule turned over, newest account first, ties on the member's id, descending.
+   * Issue 263: members with no paid active or cancelled subscription to the product, `listSubscribers`' rule turned over,
+   * newest account first, ties on the member's id, descending. Issue 375: an admin is one of them, whatever their role.
    */
   async listUnsubscribedMembers(productId: string): Promise<UnsubscribedMember[]> {
     const { rows } = await this.db.query<{
@@ -1831,8 +1833,7 @@ export class PostgresRepository implements Repository {
               ${clevelandDay("m.created_at")} as created, (m.email_confirmed_at is not null) as confirmed,
               m.employee, m.role
          from members m
-        where m.role = 'member'
-          and not exists (
+        where not exists (
             select 1 from subscriptions s
              where s.member_id = m.id and s.product_id = $1 and s.status in ('active', 'cancelled')
                and exists (select 1 from ledger l where l.subscription_id = s.id and l.status = 'paid' and l.paid_at is not null)

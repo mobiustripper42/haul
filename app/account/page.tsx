@@ -19,7 +19,7 @@ import { Shell } from "../../components/ui/shell";
 import { SizeRow } from "../../components/ui/size-row";
 import { TwoColumns } from "../../components/ui/two-columns";
 import { AccountFields, readDraft } from "../account-fields";
-import { EmployeeBadge } from "../admin/employee-badge";
+import { PersonBadge } from "../admin/person-badge";
 import { getLanguage, getTranslator } from "../language";
 import { MealPickers } from "../meal-pickers";
 import { titled } from "../page-title";
@@ -101,7 +101,7 @@ export default async function Account({ searchParams }: { searchParams?: Promise
         <div className="flex w-full max-w-page flex-col gap-5">
           <div className="flex flex-wrap items-center gap-3">
             <Heading>{t("account.title")}</Heading>
-            <EmployeeBadge person={member} label={t("admin.member.employeeBadge")} />
+            <PersonBadge person={member} words={{ admin: t("admin.member.adminBadge"), employee: t("admin.member.employeeBadge") }} />
           </div>
           {subscribed && switchError === ACCOUNT_WEEKS_CUTOFF_ERROR && <CutoffNotice t={t} />}
           {minutes !== null && limitedNotice(language, minutes)}
