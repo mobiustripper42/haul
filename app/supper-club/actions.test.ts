@@ -21,9 +21,9 @@ import type { ProductWithOptions } from "@core/products.js";
 import { hashCode } from "@core/sign-in/code.js";
 import { signSession, verifySession } from "@core/sign-in/session.js";
 import { emptyRequest, type CookieSet } from "../next-headers-fake";
-import { ACCOUNT_PATH } from "../paths";
+import { ACCOUNT_PATH, ADMIN_PATH } from "../paths";
 import { redirectOf } from "../screen-test-helpers";
-import { PANE_CREATE_PAGES, PANE_SIGN_IN_PAGES, PAY_ERROR_SOLD_OUT, SUPPER_CLUB_ALREADY_PATH, SUPPER_CLUB_FROM_PAY } from "./paths";
+import { PANE_CREATE_PAGES, PANE_SIGN_IN_PAGES, PAY_ERROR_SOLD_OUT } from "./paths";
 import { paymentWording } from "./payment-wording";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
@@ -141,7 +141,7 @@ describe("the pane's page sets", () => {
   });
 
   it(`AC2: PANE_SIGN_IN_PAGES is the sign-in pane, its code step, and ${ACCOUNT_PATH} when no return path is held`, () => {
-    expect(PANE_SIGN_IN_PAGES).toEqual({ start: SIGN_IN, code: `${SIGN_IN}/code`, done: ACCOUNT_PATH });
+    expect(PANE_SIGN_IN_PAGES).toEqual({ start: SIGN_IN, code: `${SIGN_IN}/code`, done: ACCOUNT_PATH, adminDone: ADMIN_PATH });
   });
 });
 
@@ -179,8 +179,9 @@ describe.each(VERIFY)("%s — a confirmed code", (name) => {
   });
 });
 
-// Issue 266, AC8: an admin who signs in on the Supper Club's sign-in lands where a member does: the pane's pages carry no
-// admin landing (pinned by "the pane's page sets" above). The Sign in page's admin landing is app/sign-in/actions.test.ts's.
+// Issue 266, AC8: an admin who signs in on the Supper Club's sign-in. Issue 267, AC5: with no return path held, they land on
+// the product list, as on the Sign in page (the pane's page sets, above, carry the admin landing). The Sign in page's admin
+// landing is app/sign-in/actions.test.ts's.
 describe("AC8 (issue 266) — an admin signing in on the Supper Club's sign-in", () => {
   /** An admin with a live code, and the email cookie the code step reads. */
   const adminAtCodeStep = async (): Promise<Member> => {
@@ -196,9 +197,9 @@ describe("AC8 (issue 266) — an admin signing in on the Supper Club's sign-in",
     return admin;
   };
 
-  it(`AC8: verifyPaneCode for an admin with no return path held lands on ${ACCOUNT_PATH}, signed in`, async () => {
+  it(`AC5 (issue 267): verifyPaneCode for an admin with no return path held lands on ${ADMIN_PATH}, signed in`, async () => {
     const admin = await adminAtCodeStep();
-    expect(await redirectOf((await load()).verifyPaneCode(form({ code: RIGHT_CODE })))).toBe(ACCOUNT_PATH);
+    expect(await redirectOf((await load()).verifyPaneCode(form({ code: RIGHT_CODE })))).toBe(ADMIN_PATH);
     expect(verifySession(setsNamed(SESSION)[0]?.value ?? "", services.secret, new Date())).toMatchObject({ ok: true, session: { subjectId: admin.id } });
   });
 
@@ -529,10 +530,10 @@ describe("issue 56 — the pay action", () => {
       expect(services.payments.charges).toEqual([]);
     });
 
-    it("AC5: a member who already has a box, from a second tab, lands on /supper-club/already, with one already_subscribed event", async () => {
+    it("AC11 (issue 267): a member who already has a box, from a second tab, lands on /supper-club with the Pay mark, with one already_subscribed event and no second payment", async () => {
       signIn();
       await join(pay());
-      expect(landed(await join(pay({ sourceId: "cnon:second-tab" }))).path).toBe(SUPPER_CLUB_ALREADY_PATH);
+      expect(await join(pay({ sourceId: "cnon:second-tab" }))).toBe("/supper-club?from=pay");
       expect(repo.events().map((event) => event.kind)).toEqual(["already_subscribed"]);
       expect(services.payments.charges).toHaveLength(1);
     });
@@ -680,13 +681,14 @@ describe("issue 56 — the pay action", () => {
     });
   });
 
-  // Issue 221: both refusals of a member who already has a subscription charged nothing, so both land on the already
-  // page with the Pay mark, the `from` value the page reads. Whether the page then says so is ./outcome-pages.test.ts's.
+  // Issue 221: both refusals of a member who already has a subscription charged nothing, so both land with the Pay mark, the
+  // `from` value the page reads; issue 267, AC11: on the Supper Club page itself, which draws the already card in place.
+  // Whether the page then says so is ./outcome-pages.test.ts's.
   describe("AC5 (issue 221) — the Pay mark", () => {
-    it("AC5 (issue 221): Pay from a member who already has a subscription lands on /supper-club/already with the Pay mark", async () => {
+    it("AC11 (issue 267): Pay from a member who already has a subscription lands on /supper-club with the Pay mark", async () => {
       signIn();
       await join(pay());
-      expect(landed(await join(pay({ sourceId: "cnon:second-tab" })))).toEqual({ path: SUPPER_CLUB_ALREADY_PATH, query: { from: SUPPER_CLUB_FROM_PAY } });
+      expect(await join(pay({ sourceId: "cnon:second-tab" }))).toBe("/supper-club?from=pay");
     });
   });
 
@@ -850,7 +852,7 @@ describe("issue 56 — the pay action", () => {
       it("AC3: a second tab after the first has paid is already subscribed, and the member has one email", async () => {
         signIn();
         await join(pay());
-        expect(landed(await join(pay({ sourceId: "cnon:second-tab" }))).path).toBe(SUPPER_CLUB_ALREADY_PATH);
+        expect(await join(pay({ sourceId: "cnon:second-tab" }))).toBe("/supper-club?from=pay");
         await runScheduled();
         expect(sent()).toHaveLength(1);
       });
@@ -1008,7 +1010,7 @@ describe("issue 56 — the pay action", () => {
         await join(pay());
         await runScheduled();
 
-        expect(landed(await payAgain()).path).toBe(SUPPER_CLUB_ALREADY_PATH);
+        expect(await payAgain()).toBe("/supper-club?from=pay");
         await runScheduled();
         expect(send).toHaveBeenCalledTimes(1);
       });

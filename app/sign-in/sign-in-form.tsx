@@ -8,6 +8,7 @@ import { Heading } from "../../components/ui/heading";
 import { Hint } from "../../components/ui/hint";
 import { Input } from "../../components/ui/input";
 import { Notice } from "../../components/ui/notice";
+import { RETURN_PARAM, withReturnTo } from "../current-path";
 import { getLanguage, getTranslator } from "../language";
 import { limitedMinutes, limitedText } from "./shared";
 
@@ -17,12 +18,15 @@ export async function SignInForm({
   error,
   createHref,
   back,
+  returnTo,
 }: {
   action: (formData: FormData) => Promise<void>;
   limited?: string;
   error?: string;
   createHref: string;
   back?: ReactNode;
+  /** The page this sign-in came from (issue 267): held in a hidden field the action reads, and carried on the link to Create Account. */
+  returnTo?: string;
 }) {
   const [t, language] = await Promise.all([getTranslator(), getLanguage()]);
   const minutes = limitedMinutes(limited);
@@ -34,6 +38,7 @@ export async function SignInForm({
       {minutes !== null && <Notice icon="lock">{limitedText(language, minutes)}</Notice>}
       {noticeKey && <Notice icon="clock">{t(noticeKey)}</Notice>}
       <form action={action} className="flex flex-col gap-6">
+        {returnTo !== undefined && <input type="hidden" name={RETURN_PARAM} value={returnTo} />}
         <Field label={t("signIn.emailLabel")} htmlFor="email">
           <Input id="email" name="email" type="email" autoComplete="email" required />
         </Field>
@@ -43,7 +48,7 @@ export async function SignInForm({
       </form>
       <Hint rule>
         {t("signIn.noAccount")}{" "}
-        <Button kind="quiet" href={createHref}>
+        <Button kind="quiet" href={withReturnTo(createHref, returnTo ?? null)}>
           {t("supperClub.createAccount")}
         </Button>
       </Hint>

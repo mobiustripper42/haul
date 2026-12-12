@@ -9,18 +9,15 @@ import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Heading } from "../components/ui/heading";
 import { Shell } from "../components/ui/shell";
-import { homePath } from "./home-path";
 import { getTranslator } from "./language";
 import { titled } from "./page-title";
-import { ACCOUNT_PATH } from "./paths";
 import { SiteHeader } from "./site-header";
 
 export const generateMetadata = titled("notFound.title");
 
-/** The title, one line and one link onward, to the landing page when signed out and to Your account when signed in. */
+/** The title, one line and one link onward, to the landing page for everyone (issue 267). */
 export default async function NotFound() {
   const t = await getTranslator();
-  const home = await homePath();
   return (
     <>
       {await SiteHeader({ account: "sign-in" })}
@@ -28,8 +25,8 @@ export default async function NotFound() {
         <Card>
           <Heading>{t("notFound.title")}</Heading>
           <p>{t("notFound.line")}</p>
-          <Button kind="secondary" href={home}>
-            {t(home === ACCOUNT_PATH ? "notFound.toAccount" : "notFound.toHome")}
+          <Button kind="secondary" href="/">
+            {t("notFound.toHome")}
           </Button>
         </Card>
       </Shell>

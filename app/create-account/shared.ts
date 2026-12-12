@@ -11,6 +11,7 @@ import { deliverSignInCode, deliverSignInLink, signInLinkUrl } from "@core/sign-
 import { ACCOUNT_DRAFT_COOKIE, SIGN_IN_EMAIL_COOKIE } from "../session";
 import { getEmail, getRepository, getSiteUrl } from "../services";
 import {
+  holdReturnTo,
   limiterStore,
   limitedRedirectMinutes,
   requestCodeFor,
@@ -46,6 +47,7 @@ export async function keepDraft(draft: { firstName: string; lastName: string; em
  * unconfirmed member and a confirmed one all get the same redirect, cookie and work after it.
  */
 export async function requestAccountCodeFor(formData: FormData, pages: FlowPages): Promise<void> {
+  await holdReturnTo(formData);
   const draft = {
     firstName: entered(formData, "firstName"),
     lastName: entered(formData, "lastName"),

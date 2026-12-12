@@ -12,9 +12,11 @@ import csaPhoto from "../public/photos/csa-harvest.avif";
 import supperClubPhoto from "../public/photos/supper-club-week-1.jpg";
 import { CSA_PATH } from "./csa/paths";
 import { findSeason } from "./csa/season";
+import { currentPath, withReturnTo } from "./current-path";
 import { getTranslator } from "./language";
 import { MENU_PATH } from "./paths";
 import { getRepository } from "./services";
+import { getSignedInMember } from "./session";
 import { SiteHeader } from "./site-header";
 import { PANE_SIGN_IN_PAGES, SUPPER_CLUB_PATH } from "./supper-club/paths";
 
@@ -57,12 +59,18 @@ const priceRange = (product: ProductWithOptions): { low: string; high: string } 
 };
 
 /**
- * The landing page at `/` for a visitor who is signed out (issue 98): what the farm sells, one card per product on sale, then Sign
- * in. The Supper Club's card is always there; the CSA's only while a season is current (`findSeason`), as the header's CSA shares
+ * The landing page at `/` (issue 98): what the farm sells, one card per product on sale, then, signed out, Sign in (its link holds
+ * the page, issue 267); signed in, `/` stays the landing and the line is left out. The Supper Club's card is always there; the CSA's only while a season is current (`findSeason`), as the header's CSA shares
  * link is. Phase 4's product builder redoes the page.
  */
 export async function Landing(): Promise<ReactElement> {
-  const [t, supperClub, season] = await Promise.all([getTranslator(), requireSupperClub(getRepository()), findSeason()]);
+  const [t, supperClub, season, member, path] = await Promise.all([
+    getTranslator(),
+    requireSupperClub(getRepository()),
+    findSeason(),
+    getSignedInMember(),
+    currentPath(),
+  ]);
   return (
     <>
       {await SiteHeader({ account: "sign-in" })}
@@ -106,9 +114,11 @@ export async function Landing(): Promise<ReactElement> {
               </ProductCard>
             )}
           </div>
-          <p className="text-ink-muted">
-            {t("landing.alreadyMember")} <TextLink href={PANE_SIGN_IN_PAGES.start}>{t("landing.signIn")}</TextLink>
-          </p>
+          {!member && (
+            <p className="text-ink-muted">
+              {t("landing.alreadyMember")} <TextLink href={withReturnTo(PANE_SIGN_IN_PAGES.start, path)}>{t("landing.signIn")}</TextLink>
+            </p>
+          )}
         </div>
       </Shell>
     </>

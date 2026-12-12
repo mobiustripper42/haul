@@ -22,7 +22,6 @@ import { signUp } from "@core/signup.js";
 import { emptyRequest } from "../next-headers-fake";
 import { ACCOUNT_PATH } from "../paths";
 import { redirectOf } from "../screen-test-helpers";
-import { SUPPER_CLUB_FROM_PAY } from "../supper-club/paths";
 import { shareWording } from "./payment-wording";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
@@ -260,7 +259,7 @@ describe("AC6 — the last share goes while they pay", () => {
 });
 
 describe("AC7 — no second share", () => {
-  it("AC7: pay from a stale tab by a member with an active share lands on /csa/already with the Pay mark, and nothing is charged", async () => {
+  it("AC11 (issue 267): pay from a stale tab by a member with an active share lands on /csa with the Pay mark, at the buy card, and nothing is charged", async () => {
     const row = await repo.savePendingSignup({
       memberId: member.id,
       productId: season.id,
@@ -273,7 +272,7 @@ describe("AC7 — no second share", () => {
     });
     await repo.confirmSignupRows(row.ledgerId, "PAYMENT_EARLIER", row.amountCents, T0);
     signIn();
-    expect(landed(await buy(pay()))).toEqual({ path: "/csa/already", query: { from: SUPPER_CLUB_FROM_PAY } });
+    expect(await buy(pay())).toBe("/csa?from=pay#buy");
     expect(services.payments.charges).toEqual([]);
   });
 });
@@ -358,7 +357,7 @@ describe("AC4 (issue 287) — no second email", () => {
     expect(services.email.sent).toEqual([]);
   });
 
-  it("AC4: a pay by a member whose share is already active lands on /csa/already and sends no email, then or after the response", async () => {
+  it("AC4: a pay by a member whose share is already active lands on /csa with the Pay mark and sends no email, then or after the response", async () => {
     const row = await repo.savePendingSignup({
       memberId: member.id,
       productId: season.id,
@@ -371,7 +370,7 @@ describe("AC4 (issue 287) — no second email", () => {
     });
     await repo.confirmSignupRows(row.ledgerId, "PAYMENT_EARLIER", row.amountCents, T0);
     signIn();
-    expect(landed(await buy(pay())).path).toBe("/csa/already");
+    expect(await buy(pay())).toBe("/csa?from=pay#buy");
     await runScheduled();
     expect(services.email.sent).toEqual([]);
   });

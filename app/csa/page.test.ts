@@ -8,7 +8,8 @@
 // sold-out card's own lines in app/supper-club/sold-out-card.test.ts, Photo in components/ui/photo.test.ts.
 //
 // Issue 286 adds what the page decides for a signed-in member: the payment step and what it is given (AC1–AC5, AC13), the
-// sold-out notice after a refused pay (AC6), the redirect of a member who holds a share (AC7, AC18), and the card that
+// sold-out notice after a refused pay (AC6), a member who holds a share (AC7, AC18; issue 267's AC10 and AC11 answer them in
+// place with the already card, where AC7 sent them away), and the card that
 // stands in the buy card's place when the season is not on sale (AC8–AC10). The words are shareWording's
 // (app/csa/payment-wording.test.ts), the section's own behaviour app/payment-section.test.ts's, and onSale's edges
 // src/season.test.ts's.
@@ -38,7 +39,7 @@ import { Shell } from "../../components/ui/shell";
 import { SiteBar } from "../../components/ui/site-bar";
 import { emptyRequest } from "../next-headers-fake";
 import { PaymentSection } from "../payment-section";
-import { alertTexts, findAll, redirectOf, textsOf } from "../screen-test-helpers";
+import { alertTexts, findAll, textsOf } from "../screen-test-helpers";
 import { SoldOutCard } from "../supper-club/sold-out-card";
 import harvestPhoto from "../../public/photos/csa-harvest.avif";
 import sharesPhoto from "../../public/photos/csa-shares.avif";
@@ -487,10 +488,27 @@ describe("AC6 (issue 286) — the last share went while they paid", () => {
   });
 });
 
+// Issue 267, AC10: a share holder is answered in place, the already card standing in the buy card's place; a redirect fails
+// the test on where it went.
+const inPlace = async (query: Record<string, string | string[] | undefined> = {}) => {
+  try {
+    const element = await render(query);
+    return { element, html: renderToStaticMarkup(element) };
+  } catch (e) {
+    const to = (e as { redirectTo?: unknown } | null)?.redirectTo;
+    if (typeof to === "string") expect.fail(`the page redirected to ${to}`);
+    throw e;
+  }
+};
+
 describe("AC7, AC18 (issue 286) — a member who holds a share", () => {
-  it("AC7: a member with an active share is sent to /csa/already", async () => {
+  it("AC10 (issue 267): a member with an active share sees the already card in place: its title, one link to /account, and no buy form", async () => {
     await holdOwnShare((await signIn()).id);
-    expect(await redirectOf(render())).toBe("/csa/already");
+    const { element, html } = await inPlace();
+    expect(textsOf(html)).toContain(line("csa.already.title"));
+    expect(findAll(findAll(element, Shell), Button).filter((button) => button.props.href === "/account")).toHaveLength(1);
+    expect(formsOf(element)).toEqual([]);
+    expect(textsOf(html)).not.toContain(line("csa.buyTitle"));
   });
 
   it("AC18: a member whose only subscription is the Supper Club's sees the payment step", async () => {
@@ -644,6 +662,12 @@ describe("AC20 (issue 286) — the card a refused pay lands on carries id=\"buy\
     await signIn();
     const { html } = await rendered({ payError: "declined", [typeId()]: optionId(1) });
     expect(textsUnderBuy(html)).toEqual(expect.arrayContaining([line("csa.buyTitle"), line("supperClub.payDeclined")]));
+  });
+
+  it("AC11 (issue 267): a share holder after a refused Pay, with the Pay mark: the one element with id=\"buy\" holds the already card's title and the nothing-was-charged line", async () => {
+    await holdOwnShare((await signIn()).id);
+    const { html } = await inPlace({ from: "pay" });
+    expect(textsUnderBuy(html)).toEqual(expect.arrayContaining([line("csa.already.title"), line("supperClub.already.nothing")]));
   });
 
   it("AC20: at the cap, after the last share went, the one element with id=\"buy\" holds the sold-out card's title and its notice", async () => {

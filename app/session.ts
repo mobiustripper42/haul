@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Member } from "@core/members.js";
 import { SESSION_TTL_MS, signSession, verifySession } from "@core/sign-in/session.js";
+import { currentPath, withReturnTo } from "./current-path";
 import { getRepository, getSessionSecret } from "./services";
 
 export const SESSION_COOKIE = "ocf_session";
@@ -25,7 +26,7 @@ export const getSignedInMember = cache(async (): Promise<Member | null> => {
 });
 
 /**
- * The signed-in admin. Signed out → `/sign-in`; a member whose role is not `admin` → `/`. Every admin
+ * The signed-in admin. Signed out → `/sign-in` holding the page they opened; a member whose role is not `admin` → `/`. Every admin
  * page and admin server action calls it first; no check lives in a layout (DEC-018).
  */
 export async function requireAdmin(): Promise<Member> {
@@ -34,10 +35,10 @@ export async function requireAdmin(): Promise<Member> {
   return member;
 }
 
-/** The signed-in member, any role. Signed out → `/sign-in`. Every member page calls it first (DEC-018). */
+/** The signed-in member, any role. Signed out → `/sign-in`, holding the page they opened (issue 267). Every member page calls it first (DEC-018). */
 export async function requireMember(): Promise<Member> {
   const member = await getSignedInMember();
-  if (!member) redirect("/sign-in");
+  if (!member) redirect(withReturnTo("/sign-in", await currentPath()));
   return member;
 }
 

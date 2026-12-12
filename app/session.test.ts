@@ -124,3 +124,25 @@ describe("AC1 (issue 136) — requireMember", () => {
     expect(await requireMember()).toEqual(member);
   });
 });
+
+// Issue 267: a signed-out person is sent to /sign-in holding the page they opened, which `proxy.ts` copies into the request
+// header `x-haul-path` (set by hand here). The cases above send no header, so they still go to /sign-in alone; how the
+// query is written is `withReturnTo`'s (app/current-path.test.ts), so here the redirect is read for its values.
+describe("AC3 (issue 267) — a guard sends a signed-out person to /sign-in with the page they opened", () => {
+  /** The redirect's path and its `returnTo`, read back from the query. */
+  const sentTo = (to: string) => {
+    const url = new URL(to, "https://members.example.test");
+    return { path: url.pathname, returnTo: url.searchParams.get("returnTo") };
+  };
+
+  it("AC3: requireMember on /account/weeks sends a signed-out person to /sign-in with returnTo /account/weeks", async () => {
+    request.current.headers = { "x-haul-path": "/account/weeks" };
+    expect(sentTo(await redirectOf(requireMember()))).toEqual({ path: "/sign-in", returnTo: "/account/weeks" });
+  });
+
+  it("AC3: requireAdmin on an admin product page with a two-parameter query sends a signed-out person to /sign-in with returnTo holding that path and query exactly", async () => {
+    const page = "/admin/products/5c000000-0000-4000-8000-000000000267/lists?week=2027-01-03&view=all";
+    request.current.headers = { "x-haul-path": page };
+    expect(sentTo(await redirectOf(requireAdmin()))).toEqual({ path: "/sign-in", returnTo: page });
+  });
+});

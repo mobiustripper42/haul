@@ -604,7 +604,6 @@ export const en = {
   "notFound.title": "Page not found",
   "notFound.line": "There is no page at this address.",
   "notFound.toHome": "Go to the home page",
-  "notFound.toAccount": "Go to Your account",
   // Issue 98: the landing page at `/`, English only.
   "landing.pageTitle": "Home Page",
   "landing.eyebrow": "OHIO CITY FARM · MEMBERS",

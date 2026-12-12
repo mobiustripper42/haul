@@ -15,7 +15,7 @@ import { Button } from "../../components/ui/button";
 import { Card } from "../../components/ui/card";
 import { Notice } from "../../components/ui/notice";
 import { emptyRequest } from "../next-headers-fake";
-import { alertTexts, findAll, redirectOf, textsOf } from "../screen-test-helpers";
+import { alertTexts, attributesOf, findAll, redirectOf, textsOf } from "../screen-test-helpers";
 import { limitedText } from "../sign-in/shared";
 import { requestPaneAccountCode, requestPaneCode, resendPaneAccountCode, verifyPaneAccountCode, verifyPaneCode } from "./actions";
 import PaneCreateAccountCode from "./create-account/code/page";
@@ -47,7 +47,7 @@ vi.mock("../services", () => ({
   getFarmContactEmail: () => undefined,
 }));
 
-type Params = { limited?: string; error?: string; sent?: string };
+type Params = { limited?: string; error?: string; sent?: string; returnTo?: string };
 type Page = (props: { searchParams: Promise<Params> }) => Promise<ReactNode>;
 
 const EMAIL = "ada@example.com";
@@ -144,6 +144,33 @@ describe("AC7 — the closing lines switch panes", () => {
     expect(buttonLabelled((await render(SIGN_IN.Pane)).element, en["supperClub.createAccount"])?.props.href).toBe(
       "/supper-club/create-account",
     );
+  });
+});
+
+// Issue 267: the page's `returnTo`, which the header's Sign in carries, reaches the form's hidden field; what each form does
+// with it, the hidden field and its closing link, is app/sign-in/sign-in-form.test.ts's and
+// app/create-account/account-form.test.ts's.
+describe("issue 267 — the panes hold the page they were opened from", () => {
+  const PAGE = "/menu?from=landings";
+  /** The values of the hidden returnTo fields inside the page's form, as rendered. */
+  const heldIn = async (Pane: Page) => {
+    const { element } = await render(Pane, { returnTo: PAGE });
+    const inputs = attributesOf(renderToStaticMarkup(findAll(element, "form")[0] ?? null), "input");
+    return inputs.filter((input) => input.name === "returnTo").map((input) => input.value);
+  };
+
+  it("AC1: the sign-in pane's returnTo reaches its form's hidden returnTo field", async () => {
+    expect(await heldIn(SIGN_IN.Pane)).toEqual([PAGE]);
+  });
+
+  it("AC4: the Create Account pane's returnTo reaches its form's hidden returnTo field", async () => {
+    expect(await heldIn(CREATE.Pane)).toEqual([PAGE]);
+  });
+
+  it("AC4: the sign-in pane's link to Create Account carries its returnTo", async () => {
+    const href = buttonLabelled((await render(SIGN_IN.Pane, { returnTo: PAGE })).element, en["supperClub.createAccount"])?.props.href;
+    const url = new URL(String(href), "https://members.example.test");
+    expect([url.pathname, url.searchParams.get("returnTo")]).toEqual(["/supper-club/create-account", PAGE]);
   });
 });
 

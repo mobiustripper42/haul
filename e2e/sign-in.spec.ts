@@ -174,7 +174,8 @@ test("AC16, AC4 (issue 97), AC9 (issue 98): signed in, the header's Sign out end
   await signOut(page);
 
   await expect(page).toHaveURL(onPath("/"));
-  await expect(page.getByRole("banner").locator('a[href="/supper-club/sign-in"]')).toHaveCount(2);
+  // Issue 267: each Sign in carries the page it is on as `returnTo`.
+  await expect(page.getByRole("banner").locator('a[href^="/supper-club/sign-in?returnTo="]')).toHaveCount(2);
   await expect(headerSignOut(page)).toHaveCount(0);
 
   // /terms shows Sign out to anyone signed in (AC6), so its absence there is the session gone.

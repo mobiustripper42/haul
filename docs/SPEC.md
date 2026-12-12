@@ -34,6 +34,8 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
   Phase 4 the product builder). A new number the farm or the operator tunes that is not one product's
   own (a product's price, cutoff and pickup days are columns on its row) is a settings row, written by
   SQL and the seed.
+- **A page shows what it can in place, and redirects only with a reason** (DEC-075). A form sent has to land somewhere,
+  and a signed-out person cannot see a signed-in page; nothing else sends a person away from the address they chose.
 - **Language-light for members who are not native English speakers.** Every UI string is
   translatable — in translation files, never hard-coded (§7.13 says which languages are filled in).
 
@@ -88,7 +90,7 @@ Volume: Supper Club capped at ~50, Summer CSA ~300, Fall CSA ~150.
 - **Operator** — the developer, editing configuration through SQL and seeds.
 
 Signed out, `/` is the landing page, a card per product, and every page's header carries the product links,
-Supper Club, and CSA shares while a season is current, before Sign in (DEC-074). Signed in, `/` goes to Your account.
+Supper Club, and CSA shares while a season is current, before Sign in (DEC-074). Signed in, `/` is the landing too, without its sign-in line (DEC-075).
 The header, signed in or out, is one bar: its links sit in the bar at 1024px and wider, and below that in a drawer
 the bar opens (DEC-047).
 
@@ -299,8 +301,11 @@ notice heads the account page and Upcoming weeks.
 
 A signed-in member with no active Supper Club subscription, never joined or cancelled, stays on the account page
 they asked for, which says so in place (DEC-055); for a member who never joined, Upcoming weeks and History hold no
-Supper Club rows. Lacking a subscription redirects a member only from `/supper-club/done` and `/supper-club/already`,
-to `/supper-club`; the account actions write nothing for them and return to the account pages.
+Supper Club rows. Lacking a subscription redirects a member only from `/supper-club/done`, to `/supper-club`; the
+account actions write nothing for them and return to the account pages. A member who already holds the product sees
+an already card in place on its sales page, `/supper-club` or `/csa`, with no redirect and none of the buy form; a
+refused Pay lands on that page with `?from=pay` (at `#buy` on `/csa`), and the card adds that nothing was charged.
+`/supper-club/already` and `/csa/already` have no page (DEC-075).
 
 Your details' Save is off until a field changes, and while off it reads Saved; that is the confirmation, so a save
 that lands shows no notice and its values become the new baseline. A form refilled after a refused save has Save on,
@@ -368,6 +373,18 @@ link's one button signs them in and clears the lock. Members and admins sign in 
   member's. The app deletes no unconfirmed account; the operator deletes one by hand once no sign-in
   code has been created for it in 24 hours, judged by `sign_in_codes.created_at`, not
   `members.created_at`, so a locked account is not reset.
+- Where a sign-in lands (DEC-075). On the page it started from, with its query: the header's Sign in and the pages that
+  need sign-in carry the page's address as `returnTo`, which the request-code action checks (an address that leads
+  off the site is dropped) and holds for 10 minutes, replacing any page a sales card held. The emailed link lands the
+  same way when redeemed in the same browser within those 10 minutes. With no page held, a member lands on Your
+  account and an admin on the product list, from `/sign-in` and from the Supper Club's sign-in alike. A page that
+  needs sign-in sends a signed-out person to `/sign-in` holding the page they opened; a member who signs in held on an
+  admin address is sent to `/` by the admin guard. A form sent after the session has ended is posted to the
+  page it is on, so the guard holds that page as any other. A new account confirmed through Create Account lands on
+  the page held only when it is a product's sales page (`/supper-club` or `/csa`, any query), and on `/` from anywhere
+  else; with no page held, from the Supper Club's pane on `/supper-club` and from `/create-account` on Your account.
+  On the Supper Club's sign-in and Create Account pages the header's Sign in carries the `returnTo` that page holds,
+  never the page's own address, and none when it holds none. Sign out lands on `/`.
 - The session is a signed cookie with no session table. It lasts 30 days from sign-in, is not
   extended by use, and cannot be ended for one member: sign-out clears the cookie, and only
   rotating `SESSION_SECRET` ends every session.

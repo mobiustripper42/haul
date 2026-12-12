@@ -14,8 +14,5 @@ export const CSA_CONTINUE_PATH = "/csa/continue";
 /** The purchase's confirmation: where a paid share lands (issue 286). */
 export const CSA_DONE_PATH = "/csa/done";
 
-/** What a member who already holds a share is told. */
-export const CSA_ALREADY_PATH = "/csa/already";
-
-/** The already page with the Pay mark, which the Supper Club's already page uses too: where a refused Pay lands. */
-export const CSA_ALREADY_FROM_PAY_PATH = `${CSA_ALREADY_PATH}?from=${SUPPER_CLUB_FROM_PAY}`;
+/** The sales page with the Pay mark, at the buy card, which holds the already card then: where a refused Pay lands (issue 267). */
+export const CSA_FROM_PAY_PATH = `${CSA_PATH}?from=${SUPPER_CLUB_FROM_PAY}${BUY_ANCHOR}`;

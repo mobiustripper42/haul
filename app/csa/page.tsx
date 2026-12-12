@@ -1,4 +1,4 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { resolveChoices } from "@core/choices.js";
 import type { Language, Translator } from "@core/i18n.js";
 import type { Member } from "@core/members.js";
@@ -10,21 +10,23 @@ import { onSale, seasonPickupDays } from "@core/season.js";
 import { Card } from "../../components/ui/card";
 import { Notice } from "../../components/ui/notice";
 import { SalesColumns } from "../../components/ui/sales-columns";
+import { AlreadyCard } from "../already-card";
 import { accountLegend, BuyForm } from "../buy-form";
 import { cardEntrySettings } from "../card-entry-settings";
 import { getLanguage, getTranslator } from "../language";
 import { titled } from "../page-title";
 import { PaymentSection } from "../payment-section";
+import { ACCOUNT_PATH } from "../paths";
 import { getFarmContactEmail, getRepository } from "../services";
 import { getSignedInMember } from "../session";
 import { signedInText } from "../signed-in-line";
 import { SiteHeader } from "../site-header";
-import { PAY_ERROR_SOLD_OUT, PAY_ERRORS } from "../supper-club/paths";
+import { PAY_ERROR_SOLD_OUT, PAY_ERRORS, SUPPER_CLUB_FROM_PAY } from "../supper-club/paths";
 import { boxOf, pickupWeekOf, picksOf } from "../supper-club/picks";
 import { SoldOutCard } from "../supper-club/sold-out-card";
 import { buyShare } from "./actions";
 import { CsaInfo } from "./info-column";
-import { BUY_ID, CSA_ALREADY_PATH, CSA_CONTINUE_PATH, CSA_PATH } from "./paths";
+import { BUY_ID, CSA_CONTINUE_PATH, CSA_PATH } from "./paths";
 import { shareWording, sizeNameOf } from "./payment-wording";
 import { findSeason } from "./season";
 
@@ -105,7 +107,7 @@ async function paymentSection({
  * the size picker, the account step and, for a signed-in member, the payment step (issue 286). The card is replaced, each
  * decided by the repository and never by the URL, by the sold-out card at the cap (with a notice after a refused pay), and
  * by the same card with other words when the season is not on sale (`onSale`: not open yet, closed, or its first pickup past
- * its last week). A member who holds a share goes to the already page. The season is the one charged up front (`findSeason`);
+ * its last week). A member who holds a share sees the already card in the buy card's place (issue 267), before either. The season is the one charged up front (`findSeason`);
  * with none to show the page is Not Found.
  */
 export default async function Csa({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -116,7 +118,7 @@ export default async function Csa({ searchParams }: { searchParams: Promise<Reco
   if (!days) throw new Error(`The season "${season.name}" has no last pickup date`);
   const repo = getRepository();
 
-  if (member && (await repo.findActiveSubscription(member.id, season.id))) redirect(CSA_ALREADY_PATH);
+  const holdsShare = member !== null && (await repo.findActiveSubscription(member.id, season.id)) !== null;
   const pending = member ? await repo.findPendingSignup(member.id, season.id) : null;
   // The charge went out and no answer came back: the member enters their card again, for the row's size.
   const stranded = pending !== null && isChargeOut(pending) ? pending : null;
@@ -125,7 +127,15 @@ export default async function Csa({ searchParams }: { searchParams: Promise<Reco
   const sales = onSale(season, now, await repo.listChangedWeeks(season.id, clevelandDate(now)));
   const email = getFarmContactEmail();
   let right;
-  if (sales === "not_open" && season.salesOpen) {
+  if (holdsShare) {
+    right = await AlreadyCard({
+      title: t("csa.already.title"),
+      href: ACCOUNT_PATH,
+      label: t("supperClub.done.account"),
+      fromPay: query.from === SUPPER_CLUB_FROM_PAY,
+      id: BUY_ID,
+    });
+  } else if (sales === "not_open" && season.salesOpen) {
     right = (
       <SoldOutCard
         t={t}
@@ -198,7 +208,7 @@ export default async function Csa({ searchParams }: { searchParams: Promise<Reco
   return (
     <>
       {await SiteHeader({ account: "sign-in", current: "csa" })}
-      {SalesColumns({ pane: false, left: CsaInfo({ t, language, days }), children: right })}
+      {SalesColumns({ pane: holdsShare, left: CsaInfo({ t, language, days }), children: right })}
     </>
   );
 }

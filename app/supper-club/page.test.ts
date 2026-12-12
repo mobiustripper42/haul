@@ -1,5 +1,5 @@
-// Issue 55, AC1–AC3 and AC14, issue 56 (the payment section's place, a charge that is out, the redirect of a member
-// who already has a subscription) and issue 57 (the sold-out card's place): /supper-club,
+// Issue 55, AC1–AC3 and AC14, issue 56 (the payment section's place, a charge that is out, a member who already has a
+// subscription, whom issue 267's AC9 shows the already card in place) and issue 57 (the sold-out card's place): /supper-club,
 // `await SupperClub(props)` rendered through react-dom/server with `next/headers` faked and the composition
 // root handing out an InMemoryRepository. This file holds what the page decides and what it passes in: the
 // pickers, the form and its target, which of the Join card, the card form over a charge that is out and the sold-out card shows, and
@@ -25,7 +25,7 @@ import { OptionPicker } from "../../components/ui/option-picker";
 import { Shell } from "../../components/ui/shell";
 import { emptyRequest } from "../next-headers-fake";
 import { PaymentSection } from "../payment-section";
-import { alertTexts, attributesOf, findAll, redirectOf } from "../screen-test-helpers";
+import { alertTexts, attributesOf, findAll, textsOf } from "../screen-test-helpers";
 import SupperClub from "./page";
 import { paymentWording } from "./payment-wording";
 import { SoldOutCard } from "./sold-out-card";
@@ -359,25 +359,49 @@ describe("AC5 — a member who already has a subscription", () => {
     await services.repo.confirmSignupRows(ledgerId, "PAYMENT_1", amountCents, SIGNUP_DAY);
   };
 
-  it("AC5: opening the page redirects to /supper-club/already", async () => {
+  // Issue 267, AC9: the page answers in place, with the already card; a redirect fails the test on where it went.
+  const inPlace = async (query: Record<string, string | string[] | undefined> = {}) => {
+    try {
+      return await render(query);
+    } catch (e) {
+      const to = (e as { redirectTo?: unknown } | null)?.redirectTo;
+      if (typeof to === "string") expect.fail(`the page redirected to ${to}`);
+      throw e;
+    }
+  };
+  /** Whether the page draws the already card, read by its title's catalog line. */
+  const hasAlreadyCard = (html: string) => textsOf(html).includes(t("supperClub.already.title"));
+  /** The page's own links to Upcoming weeks, inside the shell: the signed-in header holds one of its own. */
+  const weeksLinks = (element: ReactNode) => findAll(findAll(element, Shell), Button).filter((button) => button.props.href === "/account/weeks");
+
+  it("AC9 (issue 267): opening the page answers in place, with the already card and one link to /account/weeks, and no pickers and no form", async () => {
     await paidUp();
-    expect(await redirectOf(render())).toBe("/supper-club/already");
+    const { element, html } = await inPlace();
+    expect(hasAlreadyCard(html)).toBe(true);
+    expect(weeksLinks(element)).toHaveLength(1);
+    expect(pickersOf(element)).toEqual([]);
+    expect(formsOf(element)).toEqual([]);
   });
 
   it("AC5: straight after a code, with picks in the query, the picks are discarded", async () => {
     await paidUp();
-    expect(await redirectOf(render({ [typeId(0)]: optionId(0, 1) }))).toBe("/supper-club/already");
+    const { element, html } = await inPlace({ [typeId(0)]: optionId(0, 1) });
+    expect(hasAlreadyCard(html)).toBe(true);
+    expect(pickersOf(element)).toEqual([]);
+    expect(formsOf(element)).toEqual([]);
   });
 
   it("AC5: viewing writes no event", async () => {
     await paidUp();
-    await redirectOf(render());
+    await inPlace();
     expect(services.repo.events()).toEqual([]);
   });
 
-  it("AC4 (issue 57): at the cap they still go to the already page", async () => {
+  it("AC4 (issue 57): at the cap they still see the already card, and no sold-out card", async () => {
     await paidUp(1);
-    expect(await redirectOf(render())).toBe("/supper-club/already");
+    const { element, html } = await inPlace();
+    expect(hasAlreadyCard(html)).toBe(true);
+    expect(soldOutCardOf(element)).toBeUndefined();
   });
 });
 

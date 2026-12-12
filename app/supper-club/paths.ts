@@ -1,7 +1,7 @@
 // The Supper Club page's panes: the one home for their paths, imported by the actions, the pages, the
 // header link and the continue route. A plain file: a "use server" file exports only async functions.
 import type { FlowPages } from "../sign-in/shared";
-import { ACCOUNT_PATH } from "../paths";
+import { ACCOUNT_PATH, ADMIN_PATH } from "../paths";
 
 /** The Supper Club page: where a pane returns to when no return path is held. */
 export const SUPPER_CLUB_PATH = "/supper-club";
@@ -9,14 +9,11 @@ export const SUPPER_CLUB_PATH = "/supper-club";
 /** The signup confirmation, in the right pane. */
 export const SUPPER_CLUB_DONE_PATH = "/supper-club/done";
 
-/** What a member who already has a subscription is told, in the right pane. */
-export const SUPPER_CLUB_ALREADY_PATH = "/supper-club/already";
-
-/** The `from` value that marks the already page as reached from a refused Pay (issue 221). */
+/** The `from` value that marks the already card as shown after a refused Pay (issue 221). */
 export const SUPPER_CLUB_FROM_PAY = "pay";
 
-/** The already page with the Pay mark: where a refused Pay lands (issue 221). */
-export const SUPPER_CLUB_ALREADY_FROM_PAY_PATH = `${SUPPER_CLUB_ALREADY_PATH}?from=${SUPPER_CLUB_FROM_PAY}`;
+/** The Supper Club page with the Pay mark, which draws its already card there: where a refused Pay lands (issues 221, 267). */
+export const SUPPER_CLUB_FROM_PAY_PATH = `${SUPPER_CLUB_PATH}?from=${SUPPER_CLUB_FROM_PAY}`;
 
 /** The `payError` value a sold-out refusal lands on, and the only one the page reads as the sold-out notice. */
 export const PAY_ERROR_SOLD_OUT = "soldout";
@@ -34,9 +31,10 @@ export const PANE_CREATE_PAGES: FlowPages = {
   done: SUPPER_CLUB_PATH,
 };
 
-/** Sign-in in the pane; a confirmed code with no return path held lands on the member's account home. */
+/** Sign-in in the pane; a confirmed code with no return path held lands on the member's account home, an admin's on the product list. */
 export const PANE_SIGN_IN_PAGES: FlowPages = {
   start: "/supper-club/sign-in",
   code: "/supper-club/sign-in/code",
   done: ACCOUNT_PATH,
+  adminDone: ADMIN_PATH,
 };

@@ -8,6 +8,7 @@ import { SiteBar } from "../components/ui/site-bar";
 import { Wordmark } from "../components/ui/wordmark";
 import { CSA_PATH } from "./csa/paths";
 import { findSeason, loadShare } from "./csa/season";
+import { RETURN_PARAM, currentPath, withReturnTo } from "./current-path";
 import { getTranslator } from "./language";
 import {
   ACCOUNT_HISTORY_PATH,
@@ -15,13 +16,15 @@ import {
   ACCOUNT_WEEKS_PATH,
   ADMIN_HANDBOOK_PATH,
   ADMIN_PATH,
+  CREATE_ACCOUNT_PAGES,
   MENU_PATH,
+  SIGN_IN_PAGES,
   adminProductPath,
 } from "./paths";
 import { getRepository } from "./services";
 import { getSignedInMember } from "./session";
 import { signOut } from "./sign-in/actions";
-import { PANE_SIGN_IN_PAGES, SUPPER_CLUB_PATH } from "./supper-club/paths";
+import { PANE_CREATE_PAGES, PANE_SIGN_IN_PAGES, SUPPER_CLUB_PATH } from "./supper-club/paths";
 
 export type Current =
   | "supper-club"
@@ -103,6 +106,16 @@ function SwitchLink({ href, label, inBar }: { href: string; label: string; inBar
   return inBar ? <div className="ml-2">{button}</div> : button;
 }
 
+/** The four pages that start a sign-in or an account (issue 267, AC15): on these the header's Sign in returns to what they hold, not to themselves. */
+const FLOW_STARTS: readonly string[] = [SIGN_IN_PAGES.start, CREATE_ACCOUNT_PAGES.start, PANE_SIGN_IN_PAGES.start, PANE_CREATE_PAGES.start];
+
+/** The page a header's Sign in returns to: `path`, or on one of `FLOW_STARTS` the `returnTo` in its query, `null` when it has none. */
+function returnTarget(path: string | null): string | null {
+  if (path === null) return null;
+  const url = new URL(path, "https://site.invalid");
+  return FLOW_STARTS.includes(url.pathname) ? url.searchParams.get(RETURN_PARAM) : path;
+}
+
 /**
  * The header every public page opens with: the farm's name. Signed in, the header reads the session
  * itself and is one bar (issue 159): at 1024px and wider the member links (Your account, Upcoming weeks,
@@ -114,7 +127,7 @@ function SwitchLink({ href, label, inBar }: { href: string; label: string; inBar
  * leads back to the product list, and in the drawer the product's name first; the product list and the Handbook hand it none,
  * and it holds Handbook alone, with no band. `current` names the page showing: its link is marked
  * in both. Signed out (issue 98) the header has the same bar and drawer, holding the product links (`productLinks`), and `account` adds
- * a link after them: "sign-in" a secondary Sign in to the Supper Club's sign-in pane,
+ * a link after them: "sign-in" a secondary Sign in to the Supper Club's sign-in pane holding the page the header is on (`returnTo`, issue 267),
  * "sign-in-current" the same link marked as the page showing, "none" nothing. `wideOnly` leaves a Sign in
  * out of the drawer's foot, for a pane page whose card already is the sign-in. Called inline,
  * `{await SiteHeader({ account })}`, as `JoinPage` is.
@@ -130,9 +143,12 @@ export async function SiteHeader({
   current?: Current;
   product?: ProductWithOptions;
 }) {
-  const [t, member] = await Promise.all([getTranslator(), getSignedInMember()]);
+  const [t, member, path] = await Promise.all([getTranslator(), getSignedInMember(), currentPath()]);
+  // Sign in carries the page it is drawn on, so signing in lands back on it (issue 267). On a sign-in or Create Account page, whose
+  // own address is no page to return to, it carries the page that one holds in its query, and nothing when it holds none.
+  const signInHref = withReturnTo(PANE_SIGN_IN_PAGES.start, returnTarget(path));
   const signIn = (
-    <Button kind="secondary" href={PANE_SIGN_IN_PAGES.start} current={account === "sign-in-current"}>
+    <Button kind="secondary" href={signInHref} current={account === "sign-in-current"}>
       {t("home.signIn")}
     </Button>
   );

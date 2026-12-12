@@ -1,7 +1,8 @@
-// Issue 286, AC7, AC13 and AC14: /csa/done and /csa/already, each `await Page()` rendered through react-dom/server with
-// `next/headers` faked and the composition root handing out an InMemoryRepository, as app/supper-club/outcome-pages.test.ts
-// holds the Supper Club's. These hold who reaches the done page and the values each page shows: the size, the amount, the
-// dates, the weekday and (issue 287) the member's email address. The look at each width is the hand-back's (AC17).
+// Issue 286, AC7, AC13 and AC14: /csa/done, and the already card a share holder sees in place on /csa (issue 267, AC10 and
+// AC11, where /csa/already was), each `await Page()` rendered through react-dom/server with `next/headers` faked and the
+// composition root handing out an InMemoryRepository, as app/supper-club/outcome-pages.test.ts holds the Supper Club's.
+// These hold who reaches the done page and the values each page shows: the size, the amount, the dates, the weekday and
+// (issue 287) the member's email address. The look at each width is the hand-back's (AC17).
 //
 // The screen's translator is faked, as in app/csa/page.test.ts, to write each line as its key and values, «key»{values}: no
 // test here reads the catalog's words. A value inside a line is read on its own, and a line shown in some states and not in
@@ -17,8 +18,8 @@ import { signSession } from "@core/sign-in/session.js";
 import { emptyRequest } from "../next-headers-fake";
 import { redirectOf, textsOf } from "../screen-test-helpers";
 import { SUPPER_CLUB_FROM_PAY } from "../supper-club/paths";
-import CsaAlready from "./already/page";
 import CsaDone from "./done/page";
+import Csa from "./page";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../next-headers-fake").RequestState }));
 const services = vi.hoisted(() => ({
@@ -218,8 +219,17 @@ describe("AC6 (issue 287) — the thank-you line on /csa/done", () => {
   });
 });
 
-describe("AC7 — /csa/already", () => {
-  const alreadyTexts = async (query: { from?: string }) => textsOf(renderToStaticMarkup(await CsaAlready({ searchParams: Promise.resolve(query) })));
+describe("AC7 — the already card on /csa (issue 267, AC11)", () => {
+  /** What /csa shows, drawn in place: a redirect fails the test on where it went. */
+  const alreadyTexts = async (query: { from?: string }) => {
+    try {
+      return textsOf(renderToStaticMarkup(await Csa({ searchParams: Promise.resolve(query) })));
+    } catch (e) {
+      const to = (e as { redirectTo?: unknown } | null)?.redirectTo;
+      if (typeof to === "string") expect.fail(`/csa redirected to ${to}`);
+      throw e;
+    }
+  };
 
   it("AC7: with the Pay mark, the page says nothing was charged", async () => {
     await buyShare(await signIn());

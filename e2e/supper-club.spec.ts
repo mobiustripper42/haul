@@ -17,7 +17,7 @@ import { createTranslator } from "../src/i18n.js";
 import { en } from "../src/messages/en.js";
 import { requireSupperClub } from "../src/products.js";
 import { e2eDatabaseUrl } from "./database";
-import { expect, expectOnAccount, expectSignedIn, headerMenu, outboxCount, test, waitForSignInCode } from "./fixtures";
+import { expect, expectSignedIn, headerMenu, outboxCount, signOut, test, waitForSignInCode } from "./fixtures";
 
 const ERIC = "eric@ocf.xx";
 // The `members` seed's name for ERIC (db/seeds/members.ts).
@@ -203,18 +203,6 @@ test("AC2, AC9: Sign in opens the pane, a code lands back on the Supper Club pag
 
   await expectChoicesKept(page);
   await expect(page.getByText(signedInAs(ERIC_NAME, ERIC))).toBeVisible();
-});
-
-test("AC4, AC10 (issue 260): the header's Sign in goes to the pane, and a code confirmed with no return path lands on /account, signed in", async ({ page, request }, testInfo) => {
-  await page.goto("/supper-club");
-  // Issue 98: below lg the header's Sign in is at the drawer's foot.
-  if (testInfo.project.name === "mobile") await headerMenu(page).click();
-  await headerSignIn(page).click();
-  await expect(page).toHaveURL(onPath(SIGN_IN_PANE));
-
-  await enterSignInCode(page, await askForCode(page, request));
-
-  await expectOnAccount(page);
 });
 
 test("AC3: at lg the pane stands where the Join card stood, at its width, beside the left column", async ({ page, request }, testInfo) => {
@@ -547,14 +535,44 @@ test("AC8, AC13 (issue 56): below lg a paid signup shows the confirmation alone"
   await expectSignedIn(page);
 });
 
-test("AC5 (issue 56), AC9 (issue 97): a member with a box who opens /supper-club lands on the already page, which has no \"Go to your account\"", async ({ page, request }) => {
+test("AC5 (issue 56), AC9 (issue 97): a member with a box who opens /supper-club stays on it, with the already card, which has no \"Go to your account\"", async ({ page, request }) => {
   await signedIn(page, request);
   await pay(page);
   await expect(page).toHaveURL(onPath("/supper-club/done"));
 
   await page.goto("/supper-club");
-  await expect(page).toHaveURL(onPath("/supper-club/already"));
+  await expect(page).toHaveURL(onPath("/supper-club"));
   await expect(page.getByRole("main").locator('a[href="/account"]')).toHaveCount(0);
+});
+
+// Issue 267, AC2: an active member signed out on /supper-club lands back on it from either Sign in: the header's, through the
+// pane with the page as `returnTo`, and the card's, through the continue route that holds the picks. The already card's link
+// to /account/weeks is waited for first, in the page's main: the old already page held the same link, so the address is read
+// only once a page has drawn it.
+test("AC2 (issue 267): an active member signed out on /supper-club lands on /supper-club from the header's Sign in and from the card's", async ({ page, request }, testInfo) => {
+  await signedIn(page, request);
+  await pay(page);
+  await expect(page).toHaveURL(onPath("/supper-club/done"));
+  const expectBackOnSupperClub = async () => {
+    await expect(page.getByRole("main").locator('a[href="/account/weeks"]').filter({ visible: true })).toHaveCount(1);
+    await expect(page).toHaveURL(onPath("/supper-club"));
+    await expectSignedIn(page);
+  };
+
+  await signOut(page);
+  await expect(page).toHaveURL(onPath("/"));
+  await page.goto("/supper-club");
+  if (testInfo.project.name === "mobile") await headerMenu(page).click();
+  await headerSignIn(page).click();
+  await enterSignInCode(page, await askForCode(page, request));
+  await expectBackOnSupperClub();
+
+  await signOut(page);
+  await expect(page).toHaveURL(onPath("/"));
+  await page.goto("/supper-club");
+  await pressSignIn(page);
+  await enterSignInCode(page, await askForCode(page, request));
+  await expectBackOnSupperClub();
 });
 
 test("AC3, AC9 (issue 57): the last spot goes while a member is on the page: pay lands on the sold-out card and its notice, where the Join card stood, beside or after the farm copy", async ({ page, request }) => {
