@@ -38,7 +38,7 @@ export type NeverSubscribedText = {
 export function NeverSubscribedList({ rows, text, language }: { rows: UnsubscribedMember[]; text: NeverSubscribedText; language: Language }) {
   const notConfirmed = <Badge kind="unconfirmed">{text.notConfirmed}</Badge>;
   const nameOf = (row: UnsubscribedMember) => <TextLink href={adminAccountPath(row.memberId)}>{subscriberName(row)}</TextLink>;
-  const employeeOf = (row: UnsubscribedMember) => <PersonBadge person={row} words={{ admin: text.admin, employee: text.employee }} />;
+  const personBadgeOf = (row: UnsubscribedMember) => <PersonBadge person={row} words={{ admin: text.admin, employee: text.employee }} />;
   return (
     <Card width="fill">
       <Heading level={2}>{text.title}</Heading>
@@ -59,7 +59,7 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
               cells: [
                 <span key="name" className="flex flex-wrap items-center gap-2">
                   {nameOf(row)}
-                  {employeeOf(row)}
+                  {personBadgeOf(row)}
                 </span>,
                 <span key="email" className="flex flex-wrap items-center gap-2">
                   {row.email}
@@ -76,7 +76,7 @@ export function NeverSubscribedList({ rows, text, language }: { rows: Unsubscrib
               title: nameOf(row),
               badge: (
                 <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                  {employeeOf(row)}
+                  {personBadgeOf(row)}
                   {!row.confirmed && notConfirmed}
                 </span>
               ),

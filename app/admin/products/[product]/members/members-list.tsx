@@ -76,14 +76,14 @@ export function MembersList({ rows, text, language, productId }: { rows: MemberR
   /** The person's name, linking to their current subscription's member page. */
   const nameOf = ({ current }: MemberRow) => <TextLink href={adminMemberPath(productId, current.subscriptionId)}>{subscriberName(current)}</TextLink>;
   /** The Admin or Employee badge, for the person's current row. */
-  const employeeOf = ({ current }: MemberRow) => <PersonBadge person={current} words={{ admin: text.admin, employee: text.employee }} />;
+  const personBadgeOf = ({ current }: MemberRow) => <PersonBadge person={current} words={{ admin: text.admin, employee: text.employee }} />;
   /** The Comp badge (issue 375), for a person whose current subscription is comped; an earlier one never draws it. */
   const compOf = ({ current }: MemberRow) => (current.comped ? <Badge kind="comp">{text.comp}</Badge> : null);
   /** The name with the person badge and the Comp badge after it, for the table's name cell. */
   const nameWithBadge = (person: MemberRow) => (
     <span className="flex flex-wrap items-center gap-2">
       {nameOf(person)}
-      {employeeOf(person)}
+      {personBadgeOf(person)}
       {compOf(person)}
     </span>
   );
@@ -180,7 +180,7 @@ export function MembersList({ rows, text, language, productId }: { rows: MemberR
           title: nameOf(person),
           badge: (
             <span className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
-              {employeeOf(person)}
+              {personBadgeOf(person)}
               {compOf(person)}
               {statusOf(person.current)}
             </span>
