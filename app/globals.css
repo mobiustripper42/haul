@@ -562,6 +562,36 @@
   }
 }
 
+/*
+ * The type scale's two modes (issue 373; tokens.json's type.modes). Compact is the @theme's own values; comfortable
+ * raises the small styles on public and member pages wherever AC19's desktop rule does not apply. Admin chooses
+ * compact in one place, app/admin/layout.tsx. Every value here is a token's comfortable or own value, held to
+ * tokens.json by app/theme.test.ts. Unlayered, so it beats the theme layer's :root. The query is AC19's, negated;
+ * the test builds one from the other, so change both together.
+ */
+@media not all and (min-width: 1024px) and (pointer: fine) {
+  :root {
+    --text-small: 0.875rem;
+    --text-small--line-height: 1.375rem;
+    --text-label: 0.75rem;
+    --text-label--line-height: 1rem;
+    --text-field-label: 0.875rem;
+    --text-field-label--line-height: 1.25rem;
+    --text-byline: 0.75rem;
+    --text-byline--line-height: 0.9375rem;
+  }
+  .density-compact {
+    --text-small: 0.75rem;
+    --text-small--line-height: 1.125rem;
+    --text-label: 0.6875rem;
+    --text-label--line-height: 1rem;
+    --text-field-label: 0.75rem;
+    --text-field-label--line-height: 1.125rem;
+    --text-byline: 0.6875rem;
+    --text-byline--line-height: 0.875rem;
+  }
+}
+
 /* The members list: a table from 720px (45rem) up, stacked rows below it. Unlayered, for the reason above. */
 @media (width < 45rem) {
   .data-table {
