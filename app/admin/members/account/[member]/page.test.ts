@@ -1,19 +1,22 @@
 // Issue 315, AC4: any member's admin page, `await AdminAccount({ params })` with `next/headers` faked and the composition
 // root mocked, as app/admin/members/[subscription]/page.test.ts renders a subscriber's page. Who counts as an admin is
 // app/session.test.ts's; the page's address is adminAccountPath's (app/paths.test.ts); what the Employee card shows for
-// each person is app/admin/employee-mark.test.ts's and the badge's rule EmployeeBadge's (app/admin/employee-badge.test.ts).
+// each person is app/admin/employee-mark.test.ts's and the badge's rule PersonBadge's (app/admin/person-badge.test.ts).
 // Here the page hands them this member, and holds its own parts: the back link, the name and the unconfirmed badge.
 // `Badge` is the real one wrapped in a spy, so the markup is what it writes and the spy records the kind it was given.
-import { createElement } from "react";
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryRepository } from "@core/adapters/in-memory-repository.js";
+import { createTranslator } from "@core/i18n.js";
 import { subscriberName } from "@core/member-list.js";
 import type { Member, Role } from "@core/members.js";
 import type { ProductWithOptions } from "@core/products.js";
 import { signSession } from "@core/sign-in/session.js";
 import { emptyRequest } from "../../../../next-headers-fake";
-import { attributesOf, redirectOf, textsOf } from "../../../../screen-test-helpers";
+import { Heading } from "../../../../../components/ui/heading";
+import { attributesOf, findAll, redirectOf, textsOf } from "../../../../screen-test-helpers";
+import { PersonBadge } from "../../../person-badge";
 import { addSupperClub, pendingSignup } from "../../../subscribers-fixture";
 import AdminAccount from "./page";
 
@@ -213,5 +216,42 @@ describe("AC11 (issue 315) — the Employee badge on the account page", () => {
     const html = await render(member.id);
     expect(titlesOf(html)).toEqual([subscriberName(member)]);
     expect(kindsOf()).not.toContain("employee");
+  });
+});
+
+// Issue 375, AC2: the page draws PersonBadge where the Employee badge was, beside the level 1 heading, handed the member and
+// both words. Which badge a person gets is personBadge's (src/members.test.ts), what each looks like PersonBadge's
+// (app/admin/person-badge.test.ts). Read as the tree the page returns.
+describe("AC2 (issue 375) — the page draws PersonBadge", () => {
+  const t = createTranslator("en");
+
+  /** Every element under `node`, outermost first. */
+  const elementsIn = (node: ReactNode): ReactElement<Record<string, unknown>>[] =>
+    Array.isArray(node)
+      ? node.flatMap((child) => elementsIn(child as ReactNode))
+      : isValidElement<Record<string, unknown>>(node)
+        ? [node, ...elementsIn(node.props.children as ReactNode)]
+        : [];
+  /** `node`'s direct children, arrays flattened. */
+  const childrenOf = (node: ReactNode): ReactNode[] => (Array.isArray(node) ? node.flatMap((child) => childrenOf(child as ReactNode)) : [node]);
+
+  /** The PersonBadge elements among the direct children of the element that holds the level 1 Heading. */
+  const besideHeading = (tree: ReactNode) => {
+    const rows = elementsIn(tree).filter((element) =>
+      childrenOf(element.props.children as ReactNode).some((child) => isValidElement<{ level?: number }>(child) && child.type === Heading && child.props.level === undefined),
+    );
+    expect(rows).toHaveLength(1);
+    return childrenOf(rows[0]?.props.children as ReactNode).filter((child): child is ReactElement<Record<string, unknown>> => isValidElement(child) && child.type === PersonBadge);
+  };
+
+  it("AC2: a marked member's page draws one PersonBadge beside the heading, handed the member and both words", async () => {
+    await signInAs("admin");
+    const member = await eric();
+    await services.repo.setEmployee(member.id, true);
+    const tree = await pageOf(member.id);
+    expect(findAll(tree, PersonBadge)).toHaveLength(1);
+    expect(besideHeading(tree).map((badge) => ({ person: badge.props.person, words: badge.props.words }))).toEqual([
+      { person: expect.objectContaining({ employee: true, role: "member" }), words: { admin: t("admin.member.adminBadge"), employee: t("admin.member.employeeBadge") } },
+    ]);
   });
 });

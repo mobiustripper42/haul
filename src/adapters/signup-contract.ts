@@ -1078,8 +1078,23 @@ export function runSignupContract(
             cardDeclined: false,
             employee: false,
             role: "member",
+            comped: false,
           },
         ]);
+      });
+
+      // Issue 375, AC3: whether each subscription is comped, as stored (db:comp sets it).
+      it("AC3 (issue 375): each row says whether its subscription is comped: true for a comped one, false for one not comped", async () => {
+        const comp = await activeOn(product, memberId);
+        await markComped(comp.subscriptionId);
+        const paying = await activeOn(product, await newMember("grace@example.com"));
+
+        const rows = await repo.listSubscribers(product.id);
+
+        expect(Object.fromEntries(rows.map((row) => [row.subscriptionId, row.comped]))).toEqual({
+          [comp.subscriptionId]: true,
+          [paying.subscriptionId]: false,
+        });
       });
 
       it("AC3: a member with no details reads as nulls, and is listed however their email stands", async () => {
@@ -1452,9 +1467,15 @@ export function runSignupContract(
           expect(await repo.listUnsubscribedMembers(product.id)).toEqual([expect.objectContaining({ memberId, confirmed: true })]);
         });
 
-        it("AC7: an admin is not listed", async () => {
+        // Issue 375, AC1: the member-only filter is gone, so an admin with no paid subscription is listed, as stored, in the
+        // same order as everyone else.
+        it("AC1 (issue 375): an admin with no paid subscription is listed with role admin, the newest account first", async () => {
+          await tick();
           await repo.createMember({ email: "lenny@example.com", role: "admin" });
-          expect(await unsubscribed()).toEqual(["ada@example.com"]);
+          expect((await repo.listUnsubscribedMembers(product.id)).map((row) => ({ email: row.email, role: row.role }))).toEqual([
+            { email: "lenny@example.com", role: "admin" },
+            { email: "ada@example.com", role: "member" },
+          ]);
         });
 
         it("AC7: a member with an active subscription, and one whose subscription is cancelled, are not listed", async () => {

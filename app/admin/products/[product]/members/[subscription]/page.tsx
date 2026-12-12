@@ -24,7 +24,7 @@ import { getRepository } from "../../../../../services";
 import { requireAdmin } from "../../../../../session";
 import { SiteHeader } from "../../../../../site-header";
 import { SUBSCRIPTION_BADGES, SubscriptionStatus } from "../../../../../subscription-badges";
-import { EmployeeBadge } from "../../../../employee-badge";
+import { PersonBadge } from "../../../../person-badge";
 import { EmployeeMark } from "../../../../employee-mark";
 import { cancelForMember } from "./actions";
 
@@ -87,7 +87,7 @@ export default async function AdminMember({
                 words={{ status: t(SUBSCRIPTION_BADGES[row.status].key), refundOwed: t("admin.members.refundOwed"), cardDeclined: t("admin.members.cardDeclined") }}
               />
             )}
-            {!season && <EmployeeBadge person={row} label={t("admin.member.employeeBadge")} />}
+            {!season && <PersonBadge person={row} words={{ admin: t("admin.member.adminBadge"), employee: t("admin.member.employeeBadge") }} />}
           </div>
           {season && confirmation && (
             <Card width="reading">

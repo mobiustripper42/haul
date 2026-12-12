@@ -24,6 +24,7 @@ import { attributesOf, findAll, redirectOf, sentencesOf, textsOf } from "../../.
 import { SiteHeader } from "../../../../../site-header";
 import { holdShare } from "../../../../share-holders-fixture";
 import { addSupperClub, pendingSignup } from "../../../../subscribers-fixture";
+import { PersonBadge } from "../../../../person-badge";
 import AdminMember from "./page";
 
 const request = vi.hoisted(() => ({ current: { cookies: {}, headers: {}, sets: [] } as import("../../../../../next-headers-fake").RequestState }));
@@ -366,7 +367,7 @@ describe("issue 291 — the member page under its product", () => {
 });
 
 // Issue 315: the Employee card and the Employee badge on a subscriber's page. What the card shows for each person is
-// app/admin/employee-mark.test.ts's and the badge's rule EmployeeBadge's; here the page hands them this row's member.
+// app/admin/employee-mark.test.ts's and the badge's rule PersonBadge's; here the page hands them this row's member.
 describe("AC6 (issue 315) — the subscriber's page holds the Employee card", () => {
   /** The forms that post to setEmployeeMark: the Employee card's. */
   const employeeFormsOf = (html: string) => formsOf(html).filter((found) => found.action === "setEmployeeMark");
@@ -416,5 +417,34 @@ describe("AC11 (issue 315) — the Employee badge on the subscriber's page", () 
     const subscriptionId = await rosa();
     await render(subscriptionId);
     expect(employeeBadges()).toEqual([]);
+  });
+});
+
+// Issue 375, AC2: the heading draws PersonBadge where the Employee badge was, beside the level 1 heading, handed the row's
+// person and both words. Which badge a person gets is personBadge's (src/members.test.ts), what each looks like
+// PersonBadge's (app/admin/person-badge.test.ts). Read as the tree the page returns.
+describe("AC2 (issue 375) — the heading draws PersonBadge", () => {
+  /** `node`'s direct children, arrays and fragments flattened. */
+  const childrenOf = (node: ReactNode): ReactNode[] =>
+    Array.isArray(node) ? node.flatMap((child) => childrenOf(child as ReactNode)) : [node];
+
+  /** The PersonBadge elements among the direct children of the element that holds the level 1 Heading. */
+  const besideHeading = (tree: ReactNode) => {
+    const rows = elementsOf(tree).filter((element) =>
+      childrenOf(element.props.children as ReactNode).some((child) => isValidElement<{ level?: number }>(child) && child.type === Heading && child.props.level === undefined),
+    );
+    expect(rows).toHaveLength(1);
+    return childrenOf(rows[0]?.props.children as ReactNode).filter((child): child is ReactElement<Record<string, unknown>> => isValidElement(child) && child.type === PersonBadge);
+  };
+
+  it("AC2: a marked member's subscription page draws one PersonBadge beside the heading, handed the row's person and both words", async () => {
+    await signInAs("admin");
+    const subscriptionId = await rosa();
+    await services.repo.setEmployee((await services.repo.findMemberByEmail(ROSA.email))?.id ?? "no member", true);
+    const tree = await pageOf(subscriptionId);
+    expect(findAll(tree, PersonBadge)).toHaveLength(1);
+    expect(besideHeading(tree).map((badge) => ({ person: badge.props.person, words: badge.props.words }))).toEqual([
+      { person: expect.objectContaining({ employee: true, role: "member" }), words: { admin: t("admin.member.adminBadge"), employee: t("admin.member.employeeBadge") } },
+    ]);
   });
 });

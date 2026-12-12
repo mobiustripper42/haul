@@ -33,6 +33,12 @@ export function isEmployee(member: { employee?: boolean; role: Role }): boolean 
   return member.employee === true || member.role === "admin";
 }
 
+/** Issue 375: which badge the person carries: `admin` for an admin, `employee` for a marked member, `null` otherwise. */
+export function personBadge(person: { employee?: boolean; role: Role }): "admin" | "employee" | null {
+  if (person.role === "admin") return "admin";
+  return person.employee === true ? "employee" : null;
+}
+
 /** The member's name as a person reads it, "First Last", whichever is stored; `null` with neither. */
 export function memberDisplayName(member: Pick<Member, "firstName" | "lastName">): string | null {
   const name = [member.firstName, member.lastName].filter((part) => part !== null && part !== "").join(" ");

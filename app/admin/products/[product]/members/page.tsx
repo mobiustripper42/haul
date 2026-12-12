@@ -120,6 +120,8 @@ export default async function Admin({ params }: { params: Promise<{ product: str
                   past: t("admin.members.past"),
                   earlier: t("admin.members.earlier", { n: "{n}" }),
                   employee: t("admin.member.employeeBadge"),
+                  admin: t("admin.member.adminBadge"),
+                  comp: t("admin.members.compBadge"),
                 }}
               />
             )}
@@ -141,6 +143,7 @@ export default async function Admin({ params }: { params: Promise<{ product: str
                 notConfirmed: t("admin.members.notConfirmed"),
                 accountMadeLine: t("admin.members.accountMadeLine", { date: "{date}" }),
                 employee: t("admin.member.employeeBadge"),
+                admin: t("admin.member.adminBadge"),
               }}
             />
           )}

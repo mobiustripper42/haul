@@ -1137,14 +1137,15 @@ export class InMemoryRepository implements Repository {
         cardDeclined: subscription.status === "active" && this.holdsDeclinedRow(subscription.id),
         employee: member.employee === true,
         role: member.role,
+        comped: subscription.comped === true,
       }));
   }
 
-  /** Issue 263: `listSubscribers`' rule turned over, over the members whose role is member, newest account first. */
+  /** Issue 263: `listSubscribers`' rule turned over, newest account first. Issue 375: an admin is listed too. */
   async listUnsubscribedMembers(productId: string): Promise<UnsubscribedMember[]> {
     const subscribed = new Set((await this.listSubscribers(productId)).map((row) => row.memberId));
     return [...this.members.values()]
-      .filter((member) => member.role === "member" && !subscribed.has(member.id))
+      .filter((member) => !subscribed.has(member.id))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
       .map((member) => ({
         memberId: member.id,

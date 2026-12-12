@@ -327,18 +327,20 @@ describe("issue 59 — /admin, signed in as an admin", () => {
       ]);
     });
 
-    it("AC7: the never-subscribed card gets the members with no paid subscription: one who never signed up, and not the subscriber", async () => {
+    // Issue 375, AC1: the signed-in admin (Lenny, made in the beforeEach) has no paid subscription, so the card holds them too.
+    // The two accounts can be made in the same millisecond, so the order is listUnsubscribedMembers' and not read here.
+    it("AC7: the never-subscribed card gets the members with no paid subscription: one who never signed up and the signed-in admin, and not the subscriber", async () => {
       const product = addSupperClub(services.repo);
       await activeSubscriber(services.repo, product, ROSA, PICKS);
       await services.repo.createMember({ email: "never@example.com" });
 
       const [card] = findAll(await Admin(), NeverSubscribedList);
 
-      expect(((card?.props.rows ?? []) as { email: string }[]).map((row) => row.email)).toEqual(["never@example.com"]);
+      expect(((card?.props.rows ?? []) as { email: string }[]).map((row) => row.email).sort()).toEqual(["lenny@example.com", "never@example.com"]);
     });
 
     it.each([
-      ["with a subscriber and nobody in the card", true, false],
+      ["with a subscriber and only the signed-in admin in the card", true, false],
       ["with no subscriber and a member who never signed up", false, true],
     ])("AC7, AC8: the never-subscribed card is on the page once, after the members card and outside it, %s", async (_what, subscribed, neverSigned) => {
       const product = addSupperClub(services.repo);
@@ -377,10 +379,15 @@ describe("issue 59 — /admin, signed in as an admin", () => {
       const rosa = await pendingSignup(services.repo, product, ROSA, PICKS);
       await services.repo.confirmSignupRows(rosa.ledgerId, `PAYMENT_${rosa.ledgerId}`, rosa.amountCents, new Date("2026-12-01T17:00:00.000Z"));
 
-      const hrefs = [...renderToStaticMarkup(await Admin()).matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map(([, href]) => href);
+      const hrefsIn = (node: ReactNode) => [...renderToStaticMarkup(node).matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map(([, href]) => href);
+      const element = await Admin();
+      // Issue 375, AC1: the signed-in admin is in the never-subscribed card, whose names link to /admin/members/account/<id>,
+      // so the ban on /admin/members/ links is the subscribers list's.
+      const [list] = findAll(element, MembersList);
 
-      expect(hrefs).toContain(adminMemberPath(product.id, rosa.subscriptionId));
-      expect(hrefs.filter((href) => href?.startsWith("/admin/members/"))).toEqual([]);
+      expect(hrefsIn(element)).toContain(adminMemberPath(product.id, rosa.subscriptionId));
+      expect(list).toBeDefined();
+      expect(hrefsIn(list).filter((href) => href?.startsWith("/admin/members/"))).toEqual([]);
     });
 
     it("AC1: a season's id opens its Members page", async () => {

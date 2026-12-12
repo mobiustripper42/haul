@@ -6,14 +6,34 @@
 // badge each stacked row carries is the same for every holder: it is checked at the hand-back, not here.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { adminMemberPath } from "@core/admin-paths.js";
 import type { MemberRow } from "@core/member-list.js";
 import { formatShortDate } from "@core/pickup-week.js";
 import type { Subscriber } from "@core/ports/repository.js";
+import type { DataTableColumn } from "../../../../../components/ui/data-table";
 import { fill } from "../../../../fill";
 import { attributesOf, textsOf } from "../../../../screen-test-helpers";
 import { ShareHoldersList, type ShareHoldersListText } from "./share-holders-list";
+
+// Issue 375: DataTable is the real one wrapped in a spy, so the markup is what it writes and the spy records the columns the
+// list hands it.
+const tables = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("../../../../../components/ui/data-table", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../../components/ui/data-table")>();
+  const { createElement: create } = await import("react");
+  return {
+    ...actual,
+    DataTable: function SpiedDataTable(props: Parameters<typeof actual.DataTable>[0]) {
+      tables.push(props);
+      return create(actual.DataTable, props);
+    },
+  };
+});
+
+beforeEach(() => {
+  tables.length = 0;
+});
 
 const TEXT: ShareHoldersListText = {
   search: "Find a holder",
@@ -43,6 +63,7 @@ const share = (over: Partial<Subscriber> = {}): Subscriber => ({
   cardDeclined: false,
   employee: false,
   role: "member",
+  comped: false,
   ...over,
 });
 
@@ -156,5 +177,15 @@ describe("AC4 — the list as it loads", () => {
     const buttons = attributesOf(html, "button");
     expect(buttons.filter((button) => button["aria-expanded"] !== undefined || button["aria-pressed"] !== undefined)).toEqual([]);
     expect(textsOf(html).join(" ")).not.toContain("rosa.then@example.com");
+  });
+});
+
+// Issue 375, AC5: the phone never wraps. That a nowrap column's cells don't is DataTable's (components/ui/data-table.test.ts);
+// here the list's phone column sets it.
+describe("AC5 (issue 375) — the phone column", () => {
+  it("AC5: the table's phone column sets nowrap", () => {
+    render(alone(ROSA));
+    const columns = (tables.at(-1)?.columns ?? []) as DataTableColumn[];
+    expect(columns.find((column) => column.id === "phone")?.nowrap).toBe(true);
   });
 });

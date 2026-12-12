@@ -41,6 +41,7 @@ const row = (over: Partial<Subscriber> = {}): Subscriber => ({
   cardDeclined: false,
   employee: false,
   role: "member",
+  comped: false,
   ...over,
 });
 
